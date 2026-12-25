@@ -383,10 +383,10 @@ var productDataFiles = []productDataFile{
 	},
 	{
 		path:             "policy/Verbs.txt",
-		ceilingKilobytes: 100,
-		reason: "WordNet's verbs, how often each is used and their irregular forms, embedded by policy/verbs.go: " +
-			"what the rule on an Api's keys passes a first word by and suggests in its place. NotVerbs.txt's " +
-			"generator writes it from the same pinned release, so it has no reason to grow.",
+		ceilingKilobytes: 105,
+		reason: "WordNet's verbs, how often each is used, their forms and the words joined to them, embedded by " +
+			"policy/verbs.go: what the rule on an Api's keys passes a first word by and suggests in its place. " +
+			"NotVerbs.txt's generator writes it from the same pinned release, so it has no reason to grow.",
 	},
 	{
 		path:             "internal/typescript_language/option_schema/schemas.json",

@@ -182,8 +182,8 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 		{"a nested Api's key that opens small",
 			orderApi("refund: Api.fromEntity(Refund, { Create: Api.write(true) })"),
 			one("requireUpperCamelCase", "refund", "`Refund`")},
-		{"casing before an initialism, both mended by one name", orderApi("readURL: Api.read(1)"),
-			one("requireUpperCamelCase", "readURL", "`ReadUrl`")},
+		{"casing before an initialism, both mended by one name", orderApi("cancelURL: Api.write(true)"),
+			one("requireUpperCamelCase", "cancelURL", "`CancelUrl`")},
 		{"a key of capitals and an underscore", orderApi("CANCEL_ALL: Api.write(true)"),
 			one("requireUpperCamelCase", "CANCEL_ALL", "`CancelAll`")},
 		{"a key that opens on a number", orderApi("'2ndAttempt': Api.write(true)"),
@@ -200,6 +200,21 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 		{"two functions before a verb misspelled", orderApi("CancleOrRefund: Api.write(true)"),
 			one("noTwoFunctions", "CancleOrRefund", "`Or`")},
 
+		{"two functions, the second a verb under a prefix", orderApi("TagOrUntagAll: Api.write(true)"),
+			one("noTwoFunctions", "TagOrUntagAll", "`Or`")},
+
+		{"a quality alone", orderApi("Deep: Api.write(true)"), one("requireVerb", "Deep", "`Create`")},
+		{"a quality before a thing", orderApi("DeepShelf: Api.write(true)"),
+			one("requireVerb", "DeepShelf", "`Create`")},
+		{"a quality before a small word", orderApi("DeepDown: Api.write(true)"),
+			one("requireVerb", "DeepDown", "`Create`")},
+		{"a thing before a verb", orderApi("LibraryPrint: Api.write(true)"),
+			one("requireVerb", "LibraryPrint", "`Create`")},
+		{"a thing that only ends as a verb and a small word", orderApi("Carton: Api.write(true)"),
+			one("requireVerb", "Carton", "`Create`")},
+		{"a British verb in another form", orderApi("Favourited: Api.write(true)"),
+			one("requirePlainVerb", "Favourited", "`Favourite`")},
+
 		{"a write named for a thing", orderApi("Thing: Api.write(true)"), one("requireVerb", "Thing", "`Create`")},
 		{"a streamed write named for a thing", orderApi("Thing: Api.writeStream(true)"),
 			one("requireVerb", "Thing", "`Create`")},
@@ -207,13 +222,27 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 			one("requireSpelledVerb", "Publsh", "`Publish`")},
 		{"a misspelled verb with a word after it", orderApi("PublshDraft: Api.write(true)"),
 			one("requireSpelledVerb", "PublshDraft", "`PublishDraft`")},
-		{"a slip near two verbs", orderApi("AproveAll: Api.write(true)"),
-			one("requireSpelledVerbEither", "AproveAll", "`ApproveAll` or `ProveAll`")},
+		{"a slip near two verbs, one of them what programs do", orderApi("AproveAll: Api.write(true)"),
+			one("requireSpelledVerb", "AproveAll", "mean `ApproveAll`?")},
 		{"a verb run together before another verb", orderApi("BackupDelete: Api.write(true)"),
-			one("requireVerbFirst", "BackupDelete",
-				"If `Delete` is what the function does, write `DeleteBackup`. If `BackUp` is, write `BackUpDelete`.")},
+			one("requireVerbFirstAlone", "BackupDelete", "does: `DeleteBackup`.")},
+		{"one no dictionary has as a thing", orderApi("LoginUpdate: Api.write(true)"),
+			one("requireVerbFirstAlone", "LoginUpdate", "does: `UpdateLogin`.")},
+		{"a thing that is a verb's form too, before a verb", orderApi("MeetingCancel: Api.write(true)"),
+			one("requireVerbFirstAlone", "MeetingCancel", "does: `CancelMeeting`.")},
 		{"a verb's form before another verb", orderApi("NotesUpdate: Api.write(true)"),
 			one("requireVerbFirst", "NotesUpdate", "write `UpdateNotes`. If `Note` is, write `NoteUpdate`.")},
+		{"a verb's form that is a quality too, before a verb that names a thing as often",
+			orderApi("CancelledOrder: Api.write(true)"),
+			one("requirePlainVerb", "CancelledOrder", "`CancelOrder`")},
+		{"a thing that is a verb's form too, in a longer thing's name", orderApi("MeetingRoom: Api.write(true)"),
+			one("requireVerb", "MeetingRoom", "`Create`")},
+		{"a thing that is a verb's form too, alone", orderApi("Meeting: Api.write(true)"),
+			one("requirePlainVerb", "Meeting", "`Meet`")},
+		{"a verb run together before a thing that is a verb too", orderApi("CheckoutOrder: Api.write(true)"),
+			one("requireVerbApart", "CheckoutOrder", "`CheckOutOrder`")},
+		{"a plural before a verb that says how something is too", orderApi("ShelvesClear: Api.write(true)"),
+			one("requireVerbFirst", "ShelvesClear", "write `ClearShelves`. If `Shelve` is, write `ShelveClear`.")},
 		{"a verb's form before its particle", orderApi("LoggedOut: Api.write(true)"),
 			one("requirePlainVerb", "LoggedOut", "`LogOut`")},
 		{"an Api placed in another, whose placement holds no key",
@@ -241,6 +270,79 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 	})
 }
 
+// A name is told only where the rule accepts it and the Api has no key of it yet. A name with a mistake of its own is
+// followed to the one that mends both, and where none is left the message gives none.
+func TestConsistencyRequireApiKeyNameTellsOnlyANameItAccepts(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name    string
+		members string
+		id      string
+		key     string
+		says    string
+		unsaid  string
+	}{
+		{"a read cased and shortened at once", "readNewest: Api.read(1)",
+			"requireUpperCamelCaseRenamed", "readNewest", "does: `Newest`.", "`ReadNewest`"},
+		{"a write cased and in its plain form at once", "cancelled: Api.write(true)",
+			"requireUpperCamelCaseRenamed", "cancelled", "does: `Cancel`.", "`Cancelled`"},
+		{"a write cased, near two verbs", "lsitAll: Api.write(true)",
+			"requireUpperCamelCaseUnspelled", "lsitAll", "`CheckOut`", "`LsitAll`"},
+		{"a write cased that no name mends", "thing: Api.write(true)",
+			"requireUpperCamelCaseUnspelled", "thing", "`CheckOut`", "`Thing`"},
+		{"a read cased that no name mends", "readById: Api.read(1)",
+			"requireUpperCamelCaseUnspelled", "readById", "`CheckOut`", "`ReadById`"},
+		{"a cased name another rule refuses", "'fetch-order': Api.write(true)",
+			"requireUpperCamelCaseUnspelled", "'fetch-order'", "`CheckOut`", "`FetchOrder`"},
+		{"a cased name the Api has", "cancel: Api.write(true), Cancel: Api.write(true)",
+			"requireUpperCamelCaseUnspelled", "cancel", "`CheckOut`", "`Cancel`"},
+		{"a read after a read", "ReadListNewest: Api.read(1)",
+			"requireNameOfWhatIsRead", "ReadListNewest", "Is it `Newest`?", "`ListNewest`"},
+		{"a plain form the Api has", "Cancelled: Api.write(true), Cancel: Api.write(true)",
+			"requirePlainVerbUnnamed", "Cancelled", "as in `Create`", "`: `Cancel`"},
+		{"a verb apart the Api has", "Checkout: Api.write(true), CheckOut: Api.write(true)",
+			"requireVerb", "Checkout", "Open it with a verb", "`CheckOut`"},
+		{"a verb brought first the Api has", "MeetingCancel: Api.write(true), CancelMeeting: Api.write(true)",
+			"requireVerb", "MeetingCancel", "Open it with a verb", "`CancelMeeting`"},
+		{"two readings, one of which the Api has", "NotesUpdate: Api.write(true), UpdateNotes: Api.write(true)",
+			"requireVerbFirstAlone", "NotesUpdate", "does: `NoteUpdate`.", "`UpdateNotes`"},
+		{"two readings, both of which the Api has",
+			"NotesUpdate: Api.write(true), UpdateNotes: Api.write(true), NoteUpdate: Api.write(true)",
+			"requirePlainVerbUnnamed", "NotesUpdate", "as in `Create`", "`NoteUpdate`"},
+		{"a spelling the Api has", "Publsh: Api.write(true), Publish: Api.write(true)",
+			"requireSpelledVerbUnnamed", "Publsh", "Open it with a verb", "`Publish`"},
+		{"two spellings, one of which the Api has", "Lsit: Api.write(true), List: Api.write(true)",
+			"requireSpelledVerb", "Lsit", "mean `Slit`?", "`List`"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := apiKeyFiles(orderApi(row.members))
+			expectApiKeyFindings(test, files, []apiKeyFinding{{id: row.id, key: row.key, suggests: row.says}})
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireApiKeyName, files, apiKeySubject)
+			if said := result.Diagnostics[0].Message.Description; strings.Contains(said, row.unsaid) {
+				test.Errorf("the message %q says %q", said, row.unsaid)
+			}
+		})
+	}
+}
+
+// What follows `Read` or `List` is asked about where it can be a thing's name, and never where it opens with a small
+// word that can't.
+func TestConsistencyRequireApiKeyNameAsksForTheThingRead(test *testing.T) {
+	test.Parallel()
+	for _, word := range apiKeyNoNames {
+		key := "List" + word + "Shelf"
+		expectApiKeyFindings(test, apiKeyFiles(orderApi(key+": Api.read(1)")), []apiKeyFinding{{
+			id: "requireNameOfWhatIsReadUnnamed", key: key, suggests: "the thing you get, as in `Newest`",
+		}})
+	}
+	for _, name := range []string{"Inbox", "Allowances", "Onboarding", "Tomorrow"} {
+		expectApiKeyFindings(test, apiKeyFiles(orderApi("Read"+name+": Api.read(1)")), []apiKeyFinding{{
+			id: "requireNameOfWhatIsRead", key: "Read" + name, suggests: "Is it `" + name + "`?",
+		}})
+	}
+}
+
 // Each neighbor of a mistake is left alone: what a read may be named that a write may not, words that only open as
 // Read, List, Or and And do, and the things the rule misses on purpose.
 func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
@@ -255,6 +357,15 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 		quiet("a read whose thing holds And", orderApi("TermsAndConditions: Api.read(1), ProfitOrLoss: Api.read(2)")),
 		quiet("a write whose words only open as Or and And", orderApi("SortOrders: Api.write(true), "+
 			"SyncAndroid: Api.write(true)")),
+		quiet("And further on, in a thing's name or not", orderApi("PrintBlackAndWhite: Api.write(true), "+
+			"SaveOrderAndClose: Api.write(true)")),
+		quiet("And before a word that is no verb", orderApi("SyncAndThings: Api.write(true), "+
+			"PageAndBack: Api.write(true), CleanAnd: Api.write(true)")),
+		quiet("a quality before a verb", orderApi("DeepClone: Api.write(true), ForcedRefresh: Api.write(true), "+
+			"DeepUnarchive: Api.write(true)")),
+		quiet("a British spelling of a verb", orderApi("Favourite: Api.write(true), "+
+			"FavouriteOrder: Api.write(true)")),
+		quiet("a plural that is no verb's form, before a verb", orderApi("LibrariesPrint: Api.write(true)")),
 		quiet("a write named for a thing that is a verb too", orderApi("Order: Api.write(true)")),
 		quiet("a verb no dictionary has", orderApi("Upsert: Api.write(true), Unarchive: Api.write(true), "+
 			"Slugify: Api.write(true)")),

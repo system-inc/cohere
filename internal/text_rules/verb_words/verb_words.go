@@ -35,8 +35,9 @@ const (
 // Reading is what a word is and the words to write instead.
 type Reading struct {
 	Kind Kind
-	// Words are what to write instead, in lowercase: the two words of one RunTogether, the plain form of an OtherForm,
-	// and the one or two nearest verbs of a Misspelled word. The others have none.
+	// Words are what to write instead, in lowercase: the two words of one RunTogether where the two are a verb WordNet
+	// has, as check out is and cart on isn't, the plain form of an OtherForm, and the one or two nearest verbs of a
+	// Misspelled word. The others have none.
 	Words []string
 }
 
@@ -83,11 +84,14 @@ func Read(word string, commands map[string]bool) Reading {
 		return Reading{Kind: MayBeVerb}
 	}
 	verbs := policy.KnownVerbs()
-	isVerb := func(candidate string) bool { return verbs.Has(candidate) || commands[candidate] }
+	isVerb := verbTest(commands)
 	if isVerb(word) {
 		return Reading{Kind: MayBeVerb}
 	}
 	if verb, particle, isRunTogether := splitAtParticle(word, isVerb); isRunTogether {
+		if !verbs.HasJoined(verb, particle) {
+			return Reading{Kind: RunTogether}
+		}
 		return Reading{Kind: RunTogether, Words: []string{verb, particle}}
 	}
 	if verb, isIrregular := verbs.OfIrregularForm(word); isIrregular {
@@ -109,10 +113,40 @@ func Read(word string, commands map[string]bool) Reading {
 	return Reading{Kind: MayBeVerb}
 }
 
-// IsVerbAlone reports whether word is a verb, one of WordNet's or of commands, that says something without another
-// beside it. `out` and `back` are verbs too, and after another word they are its particle, `LoggedOut`.
+// verbTest is the question whether a word is a verb in its plain form: one of WordNet's, which has the British
+// spellings too, or one of commands, also with `our` where that has `or`, since a British writer's `favourite` is the
+// verb an American's `favorite` is.
+func verbTest(commands map[string]bool) func(word string) bool {
+	verbs := policy.KnownVerbs()
+	return func(word string) bool {
+		return verbs.Has(word) || commands[word] || commands[strings.Replace(word, "our", "or", 1)]
+	}
+}
+
+// IsVerbAlone reports whether word is shown to be a verb that says something without another beside it: one of
+// WordNet's or of commands, one under a prefix, or one with an ending that makes verbs. `out` and `back` are verbs too,
+// and after another word they are its particle, `LoggedOut`.
 func IsVerbAlone(word string, commands map[string]bool) bool {
-	return (policy.KnownVerbs().Has(word) || commands[word]) && !slices.Contains(particles, word)
+	isVerb := verbTest(commands)
+	switch {
+	case slices.Contains(particles, word):
+		return false
+	case isVerb(word):
+		return true
+	}
+	return !policy.KnownNotVerbs().Has(word) && (isPrefixedVerb(word, isVerb) || hasVerbMakingEnding(word))
+}
+
+// IsThing reports whether word is the name of a thing by itself, whatever verb it is a form of: `meeting` is, and
+// `cancelled` isn't.
+func IsThing(word string) bool {
+	return policy.KnownNotVerbs().HasThing(word)
+}
+
+// IsQuality reports whether word is no verb and says how something is or is done, as `deep` and `forced` do, so that
+// before a verb it says how the verb is done.
+func IsQuality(word string) bool {
+	return policy.KnownNotVerbs().HasQuality(word)
 }
 
 // hasVerbMakingEnding reports whether word ends as a verb made of another word does.

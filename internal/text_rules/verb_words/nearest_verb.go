@@ -15,6 +15,9 @@ const suggestionLimit = 2
 // WordNet's texts use, or one of the caller's, counts: a word near nothing but rare verbs is a name or a new word far
 // more often than a slip, as `vimeo` is. A word shorter than shortestLetterSlip is a slip only by a swap.
 //
+// Where any of them is one of the caller's, only those are told: the caller lists what programs do, so `delte` is
+// delete and not delve.
+//
 // The likeliest is one of the same letters in another order, as two letters swapped are the commonest slip, then one
 // with the same first letter, which people rarely miss, then the one used most.
 func nearestVerbs(word string, verbs policy.Verbs, commands map[string]bool) []string {
@@ -31,6 +34,9 @@ func nearestVerbs(word string, verbs policy.Verbs, commands map[string]bool) []s
 		if isNear(verb) && !slices.Contains(near, verb) {
 			near = append(near, verb)
 		}
+	}
+	if slices.ContainsFunc(near, func(verb string) bool { return commands[verb] }) {
+		near = slices.DeleteFunc(near, func(verb string) bool { return !commands[verb] })
 	}
 	slices.SortStableFunc(near, func(left string, right string) int {
 		return slipRank(word, left) - slipRank(word, right)

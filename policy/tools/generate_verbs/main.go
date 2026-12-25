@@ -12,7 +12,11 @@
 //
 // A word is no verb when WordNet has it as a noun, an adjective or an adverb and never as a verb, Words.txt holds it,
 // since a word no spelling list holds is one nobody writes, and Words.txt lacks its `-ing` form. The last is a second
-// opinion on what people use as a verb: WordNet has snapshot only as a noun, and `snapshotting` says otherwise.
+// opinion on what people use as a verb: WordNet has snapshot only as a noun, and `snapshotting` says otherwise. The
+// words are listed by what WordNet has each as: a thing, a noun; a quality, an adjective or an adverb; or both.
+//
+// A verb and a second word that WordNet has as one verb, `check_out`, is kept beside its verb where Words.txt holds the
+// two written together, `checkout`, since only that spelling has to be told apart.
 package main
 
 import (
@@ -90,11 +94,13 @@ func run(archivePath string) error {
 	outputs := map[string]string{
 		"policy/Verbs.txt": listOf([]string{
 			"# The English verbs of one word, the most used first, each with how often WordNet's texts use it as a verb and",
-			"# then its irregular forms.",
+			"# then its irregular forms. A plus opens a word WordNet joins to the verb to make another, `check +out`,",
+			"# where Words.txt has the two written as one.",
 		}, verbLines),
 		"policy/NotVerbs.txt": listOf([]string{
 			"# The words that are no verb: a noun, an adjective or an adverb in WordNet, held by policy/Words.txt, whose",
-			"# `-ing` form Words.txt lacks. One a line, sorted.",
+			"# `-ing` form Words.txt lacks. One a line, sorted, under what WordNet has it as: a thing is a noun, and a",
+			"# quality an adjective or an adverb.",
 		}, notVerbs),
 		"policy/Verbs.NOTICE": noticeOf(files[verbIndex]),
 	}
@@ -103,7 +109,8 @@ func run(archivePath string) error {
 			return writeError
 		}
 	}
-	_, printError := fmt.Printf("wrote %d verbs and %d words that are no verb\n", len(verbLines), len(notVerbs))
+	_, printError := fmt.Printf(
+		"wrote %d lines of verbs and %d of words that are no verb\n", len(verbLines), len(notVerbs))
 	return printError
 }
 
@@ -159,8 +166,9 @@ func isPlainWord(word string) bool {
 	return len(word) > 1 && strings.Trim(word, "abcdefghijklmnopqrstuvwxyz") == ""
 }
 
-// verbLinesOf is Verbs.txt's lines: each verb, its uses and its irregular forms, the most used first and then by
-// spelling. A verb's uses are how often WordNet's tagged texts use it as a verb, over all its senses.
+// verbLinesOf is Verbs.txt's lines: each verb, its uses, its irregular forms and the words that make another verb with
+// it, the most used first and then by spelling. A verb's uses are how often WordNet's tagged texts use it as a verb,
+// over all its senses.
 func verbLinesOf(files map[string]string) ([]string, error) {
 	verbs := wordsOf(files[verbIndex])
 	uses, usesError := verbUsesOf(files[senseIndex])
@@ -176,6 +184,9 @@ func verbLinesOf(files map[string]string) ([]string, error) {
 			}
 		}
 	}
+	for _, joined := range joinedVerbsOf(files[verbIndex]) {
+		forms[joined.verb] = append(forms[joined.verb], policy.JoinedWordMark+joined.second)
+	}
 	ordered := slices.SortedFunc(maps.Keys(verbs), func(left string, right string) int {
 		return cmp.Or(cmp.Compare(uses[right], uses[left]), cmp.Compare(left, right))
 	})
@@ -184,6 +195,25 @@ func verbLinesOf(files map[string]string) ([]string, error) {
 		lines = append(lines, strings.Join(append([]string{verb, strconv.Itoa(uses[verb])}, forms[verb]...), " "))
 	}
 	return lines, nil
+}
+
+// joinedVerb is a verb of two words, check and out.
+type joinedVerb struct {
+	verb   string
+	second string
+}
+
+// joinedVerbsOf is the verbs of two words an index lists, in its order, that Words.txt also holds written as one.
+func joinedVerbsOf(index string) []joinedVerb {
+	var joined []joinedVerb
+	for line := range strings.Lines(index) {
+		phrase, _, _ := strings.Cut(line, " ")
+		verb, second, _ := strings.Cut(phrase, "_")
+		if isPlainWord(verb) && isPlainWord(second) && policy.KnownWords().Has(verb+second) {
+			joined = append(joined, joinedVerb{verb: verb, second: second})
+		}
+	}
+	return joined
 }
 
 // verbUsesOf is how often each verb is used, summed over its senses. A line of the sense index is a sense's key,
@@ -209,19 +239,34 @@ func verbUsesOf(senses string) (map[string]int, error) {
 	return uses, lines.Err()
 }
 
-// notVerbsOf is NotVerbs.txt's words, sorted.
+// notVerbsOf is NotVerbs.txt's lines: its words under the heading of what WordNet has them as, sorted under each.
 func notVerbsOf(files map[string]string) []string {
 	verbs := wordsOf(files[verbIndex])
 	known := policy.KnownWords()
-	words := map[string]bool{}
-	for _, index := range []string{nounIndex, adjectiveIndex, adverbIndex} {
-		for word := range wordsOf(files[index]) {
-			if !verbs[word] && known.Has(word) && !slices.ContainsFunc(continuousFormsOf(word), known.Has) {
-				words[word] = true
-			}
+	things, qualities := wordsOf(files[nounIndex]), wordsOf(files[adjectiveIndex])
+	maps.Copy(qualities, wordsOf(files[adverbIndex]))
+	under := map[string][]string{}
+	words := maps.Clone(things)
+	maps.Copy(words, qualities)
+	for word := range words {
+		if verbs[word] || !known.Has(word) || slices.ContainsFunc(continuousFormsOf(word), known.Has) {
+			continue
 		}
+		heading := policy.ThingsHeading
+		switch {
+		case things[word] && qualities[word]:
+			heading = policy.ThingsAndQualitiesHeading
+		case qualities[word]:
+			heading = policy.QualitiesHeading
+		}
+		under[heading] = append(under[heading], word)
 	}
-	return slices.Sorted(maps.Keys(words))
+	var lines []string
+	for _, heading := range []string{policy.ThingsHeading, policy.ThingsAndQualitiesHeading, policy.QualitiesHeading} {
+		lines = append(lines, heading)
+		lines = append(lines, slices.Sorted(slices.Values(under[heading]))...)
+	}
+	return lines
 }
 
 // continuousFormsOf is how word's `-ing` form may be spelled if word is a verb: benchmarking, caching, dying,

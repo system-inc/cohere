@@ -8,21 +8,26 @@ import (
 
 // The rule's messages, whose wording lives in `policy/messages/typescript/consistency-require-api-key-name.json`.
 var (
-	apiKeyCasingText           = apiKeyMessage("requireUpperCamelCase")
-	apiKeyCasingUnspelledText  = apiKeyMessage("requireUpperCamelCaseUnspelled")
-	apiKeyTwoFunctionsText     = apiKeyMessage("noTwoFunctions")
-	apiKeyReadGoesOnText       = apiKeyMessage("requireNameOfWhatIsRead")
-	apiKeyReadGoesOnTakenText  = apiKeyMessage("requireNameOfWhatIsReadTaken")
-	apiKeyNoVerbText           = apiKeyMessage("requireVerb")
-	apiKeyRunTogetherText      = apiKeyMessage("requireVerbApart")
-	apiKeyOtherFormText        = apiKeyMessage("requirePlainVerb")
-	apiKeyVerbLastText         = apiKeyMessage("requireVerbFirst")
-	apiKeyMisspelledText       = apiKeyMessage("requireSpelledVerb")
-	apiKeyMisspelledEitherText = apiKeyMessage("requireSpelledVerbEither")
+	apiKeyCasingText            = apiKeyText("requireUpperCamelCase")
+	apiKeyCasingRenamedText     = apiKeyText("requireUpperCamelCaseRenamed")
+	apiKeyCasingUnspelledText   = apiKeyText("requireUpperCamelCaseUnspelled")
+	apiKeyTwoFunctionsText      = apiKeyText("noTwoFunctions")
+	apiKeyReadGoesOnText        = apiKeyText("requireNameOfWhatIsRead")
+	apiKeyReadGoesOnTakenText   = apiKeyText("requireNameOfWhatIsReadTaken")
+	apiKeyReadGoesOnUnnamedText = apiKeyText("requireNameOfWhatIsReadUnnamed")
+	apiKeyNoVerbText            = apiKeyText("requireVerb")
+	apiKeyRunTogetherText       = apiKeyText("requireVerbApart")
+	apiKeyOtherFormText         = apiKeyText("requirePlainVerb")
+	apiKeyOtherFormUnnamedText  = apiKeyText("requirePlainVerbUnnamed")
+	apiKeyVerbLastText          = apiKeyText("requireVerbFirst")
+	apiKeyVerbLastAloneText     = apiKeyText("requireVerbFirstAlone")
+	apiKeyMisspelledText        = apiKeyText("requireSpelledVerb")
+	apiKeyMisspelledEitherText  = apiKeyText("requireSpelledVerbEither")
+	apiKeyMisspelledUnnamedText = apiKeyText("requireSpelledVerbUnnamed")
 )
 
-// apiKeyMessage is one of the rule's messages by its id.
-func apiKeyMessage(id string) policy.MessageHandle {
+// apiKeyText is one of the rule's messages by its id.
+func apiKeyText(id string) policy.MessageHandle {
 	return policy.MessageOf("nexus/consistency-require-api-key-name", id)
 }
 
@@ -55,16 +60,23 @@ func apiKeyMessage(id string) policy.MessageHandle {
 // small word run together, `Checkout`. A word nobody knows passes, so a project never has to teach the rule a word, and
 // so do a thing that is a verb too, `Order`, initials, `OtpSend`, and a word with a number in it, `E2eRun`. A word of
 // four letters is a slip only when it is a verb's letters with two swapped, `Lsit`, since `Totp` and `Iban` are
-// initials.
+// initials. A quality right before a verb says how the verb is done, so `DeepClone` passes and `DeepShelf` doesn't
+// (saysHowVerbIsDone).
 //
-// `Or` and `And` as a word of a write's key say it is two functions. A read's key may hold one, since a thing's own
-// name can: `TermsAndConditions`.
+// `Or` and `And` right after a write's first word and right before another verb say it is two functions,
+// `SaveAndClose`. Anywhere else they are part of a thing's name, `PrintBlackAndWhite`, so `SaveOrderAndClose` passes
+// too.
 //
 // # A thing whose own name opens with Read or List
 //
-// `ReadReceipts`, `ReadStatus` and `ListPrice` can be what a read gets, and the rule still tells them to drop their
-// first word, since nothing in the key says which was meant. Name the thing by another word: `SeenReceipts`,
-// `SeenStatus`, `CatalogPrice`.
+// `ReadReceipts`, `ReadStatus` and `ListPrice` can be what a read gets, and nothing in the key says which was meant, so
+// the rule asks: is it `Receipts`? Where it isn't, name the thing by another word: `SeenReceipts`, `SeenStatus`,
+// `CatalogPrice`. What follows is no name to ask about where it opens with a small word, `ReadById` (apiKeyNoNames).
+//
+// # The names it tells
+//
+// Each is one the rule accepts and the Api has no key of (apiKeyJudge.freeNames), so a key is mended once. Where there
+// is none, the message gives none.
 //
 // # One finding for a key
 //
@@ -101,7 +113,7 @@ var ConsistencyRequireApiKeyName = rule.Rule[rule.NoOptions]{
 			ast.KindCallExpression: func(node *ast.Node) {
 				keys := apiKeysOf(ruleContext.TypeChecker, ruleContext.Program, node)
 				for _, key := range keys {
-					message, isMistaken := apiKeyMistake(key.text, keys, func() apiFunctionKind {
+					message, isMistaken := apiKeyMessage(key.text, keys, func() apiFunctionKind {
 						return apiFunctionKindOf(ruleContext.TypeChecker, ruleContext.Program, key)
 					})
 					if isMistaken && !isApiKeyToldItsWords(key.text) {
