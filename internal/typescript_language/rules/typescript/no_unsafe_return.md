@@ -123,6 +123,11 @@ Adding `async` or taking it away changes nothing.
 - `any` or `unknown` is promised.
 - Nothing is what's promised, `Promise<void>`, as an event handler or a test often does with a promise it's done with.
   Nobody reads what it resolves to. An `async` function that returns one there is still reported, as upstream has it.
+- Nobody reads what a callback gives back, since the type of its place says `() => void`. `(event) => event.data` is
+  reported there by `strict-void-return` alone, which says that nobody wants the value, and here where that rule is off,
+  only warns, or is told `allowReturnAny`. `(event) => (last = event.data)` is quiet, since the value is kept
+  (#gz30c3q). Upstream reports both. A comment that turns `strict-void-return` off for the line leaves the line with no
+  finding, since this rule reads the settings and not the comments.
 - A callback in the returned chain is already reported for the same data, as `data.person` is in
   `return get(url).then((reply) => reply.json()).then((data) => data.person)`.
 - The type is written on that callback's parameter: `return reply.json().then((person: Person) => person)`. Nobody has

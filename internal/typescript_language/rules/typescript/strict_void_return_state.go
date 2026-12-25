@@ -367,12 +367,15 @@ func (state *strictVoidReturnState) reportReturns(function *ast.Node, arePromise
 	}
 }
 
-// isLeftToPromiseRule is whether no-misused-promises reports node, a function where nothing should be given back, so
-// that one place has one finding. That rule says what goes wrong with a promise, and this one only that a value isn't
-// wanted. Its own judgment is asked, so a place it doesn't look at, an item of a list or what a short arrow function
-// gives back, stays this rule's.
+// isLeftToPromiseRule is whether no-misused-promises has judged node, a function where nothing should be given back, so
+// that one place has one finding at most. That rule says what goes wrong with a promise, and this one only that a value
+// isn't wanted. Its own judgment is asked, so a place it doesn't look at, an item of a list or what a short arrow
+// function gives back, stays this rule's.
+//
+// A promise that rule finds and leaves alone, because nothing is lost, is left alone here too. Reporting it would only
+// bring the finding back under another name.
 func (state *strictVoidReturnState) isLeftToPromiseRule(node *ast.Node) bool {
-	return voidPlaces{typeChecker: state.ruleContext.TypeChecker}.isReported(node, state.placesLeft())
+	return voidPlaces{typeChecker: state.ruleContext.TypeChecker}.isJudged(node, state.placesLeft())
 }
 
 // placesLeftToPromiseRule is the kinds of place no-misused-promises looks at in this file, by its own options, and none

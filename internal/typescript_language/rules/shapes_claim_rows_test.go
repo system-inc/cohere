@@ -29,6 +29,10 @@ type shapesClaimRow struct {
 	option string
 	// worker is the file a Cloudflare worker of the project starts from, empty for a project with none.
 	worker string
+	// isBesideGuards is whether every rule this one asks about (rule.Traits.Guards) is on beside it at an error, with
+	// no options. A row without it runs the rule alone, where each of them reads as off, so what a rule does only
+	// while another is on is never reached there.
+	isBesideGuards bool
 	// stylesheets are the files of the design system a Tailwind rule reads, by name, nil for a row whose finding needs
 	// none. Tailwind reads them off the disk, where no fixture is, so they are written to a folder of their own, which
 	// option names as stylesheetsFolder.
@@ -134,6 +138,9 @@ func TestARuleOnShapesReadsOnlyWhatAShapeHolds(test *testing.T) {
 			// all. The harness binds the rule again in the folder of each project it derives from this one, so
 			// each is left out.
 			written := func(files map[string]string) string {
+				if row.isBesideGuards {
+					return findingsWritten(runBesideGuards(test, entries, entry, files, row))
+				}
 				var folders []string
 				result := rule_testing.RunTypedVerbatimFilesBoundAt(test, func(directory string) rule.Bound {
 					folders = append(folders, directory)
@@ -153,8 +160,33 @@ func TestARuleOnShapesReadsOnlyWhatAShapeHolds(test *testing.T) {
 				test.Errorf("the edit to another file changed nothing it found, so the row never reached what the "+
 					"rule reads there:\n%s", before)
 			}
+			if row.isBesideGuards && before != "" && after != "" {
+				test.Errorf("a row beside its guards is quiet before its edit or after it, since a message naming the "+
+					"fixture's folder would differ by that alone:\nbefore:\n%s\nafter:\n%s", before, after)
+			}
 		})
 	}
+}
+
+// runBesideGuards runs entry over a row's files with every rule it asks about on at an error, each with no options.
+func runBesideGuards(
+	test *testing.T,
+	entries map[string]rule.Entry,
+	entry rule.Entry,
+	files map[string]string,
+	row shapesClaimRow,
+) rule_testing.Result {
+	test.Helper()
+	if len(entry.Guards) == 0 || row.option != "" {
+		test.Fatalf("%s asks about no other rule, or its row gives it an option, which a row beside its guards can't",
+			entry.Name)
+	}
+	guards, options := rule_testing.Guards{}, rule_testing.GuardOptions{}
+	for _, guard := range entry.Guards {
+		guards[guard] = rule_testing.GuardOnEverywhere
+		options[guard] = entries[guard].Unconfigured
+	}
+	return rule_testing.RunTypedVerbatimFilesGuarded(test, entry.Unconfigured, files, row.judged, guards, options)
 }
 
 // findingsWritten is a run's findings, a line each, and a line for each edit they propose: whether a repair is a fix or

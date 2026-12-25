@@ -32,10 +32,74 @@ whose type it is:
 
 Whose type it is goes by where it's declared. One in a declaration file is a library's, and any other is yours.
 
+## Deliberate divergence: a function that loses nothing
+
+```ts
+setInterval(async () => {
+    try {
+        await poll();
+    } catch (error) {
+        show(error);
+    }
+}, 1000); // quiet
+```
+
+Upstream reports this too. Nothing is lost by it, so here it's quiet (#gz30c3q). Three things have to be seen, all of
+them in the one file:
+
+1. **Nothing gets out of the function.** Its work sits in one `try` with a `catch`, or it ends in `.catch(...)`, or it
+   only calls a function that does. React's `useCallback` is looked through.
+2. **It has no answer to give.** One that gives back `Promise<boolean>` is reported, since the answer is what gets lost.
+3. **A library calls it:** a timer, a server, a listener, a DOM or a React handler. Nobody there could have waited. A
+   function or a component of your own could, so those are reported, whoever's type they take, and so is `forEach`,
+   where the code after it runs too early. A `ref.current`, a state, a context's `value`, a `Map` and a list only hold
+   the function, and it's your code that calls it, so those are reported too.
+
+**What still counts as getting out**
+
+- A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches. A call that
+  gives back `never` is taken to throw. Node's own `process.exit()` and `process.abort()` are not, since nothing comes
+  after the program ends.
+- A wait, a throw, `JSON.parse` or `new URL` before the `try` or after it, and a default value that calls something.
+- A promise made inside that nothing there waits for: `save();`, `void save()`, `return save()`, `jobs.push(save())`. The
+  function goes on, and the `catch` never sees it fail. A call that gives `any` is taken for one, since it may be.
+- A promise kept in a variable, unless the next `await` after it takes it in. After `const answer = load();` you may show
+  that it's loading and then `await answer`. With another `await` or a `return` in between, `answer` can fail with nobody
+  there to hear. So of two started together and awaited in turn, the second is lost where the first fails. Await them at
+  once, with `await Promise.all([first, second])`.
+- `.catch(options.onError)` where `onError` may be left out, or is `any`. `.catch(undefined)` catches nothing. Write
+  `.catch((error) => options.onError?.(error))`, or `.catch(options.onError ?? report)` if the failure should be heard
+  of either way.
+- `.catch(() => {})`, and the same in other words, `.catch(() => undefined)`, unless a comment in it says why. `no-empty`
+  says the same of `catch {}`. `.catch(() => null)` counts too where nobody reads the `null`. In
+  `const old = await load().catch(() => null)` it tells the code after it that there is no `old`, and that is fine.
+  Where the `.catch` is all that's wrong, the finding says so: "Nothing hears of a failure in this function: the
+  `.catch` at its end does nothing with it."
+- Whatever can't be seen: a function from another file, a parameter, a method, one out of a hook's result.
+
+**What others have to say**
+
+- `no-floating-promises` reports a promise let go in a statement of its own, `save();`, at that line. It says nothing of
+  one that is kept, or of `void save()`.
+- `catch {}` is quiet here and reported by `no-empty`. Where that is off, a failure can be lost with no word from
+  anyone.
+
+**Known limits**
+
+- Work that catches everything may still be waited for by somebody. A stream's `'data'` listener is followed by `'end'`
+  before its work is done, and what `process.on('exit')` starts never finishes. Both are a library's, so both are quiet.
+  `beforeunload` on `window` is quiet too, though the page is gone before the work is done.
+- A function that throws by another name than `JSON.parse` and `new URL` is taken for an ordinary call.
+- `.catch(() => null)` inside other code may drop a failure in silence, since its `null` is taken to be read there:
+  `ready && save().catch(() => null);`, and `.catch((error) => report(error).catch(() => null))`.
+- Without `strictNullChecks` a type doesn't say that a handler may be left out, so `.catch(options.onError)` is quiet.
+
 ## Who speaks where
 
-`strict-void-return` also reports a function that gives back a value where none is wanted. Where this rule reports a
-promise, that one leaves the place to it, so one place has one finding. It leaves only what this rule really reports:
+`strict-void-return` also reports a function that gives back a value where none is wanted. Where this rule finds a
+promise, that one leaves the place to it, so one place has one finding at most, as long as this rule is as severe. Set to
+`warn` beside an error of `strict-void-return`'s, both speak: otherwise a gate that was red would pass. That rule leaves
+only the places this one judges, and it doesn't pick up a promise this one sees lose nothing:
 
 | The place                                                                | Who reports it       |
 | ------------------------------------------------------------------------ | -------------------- |
