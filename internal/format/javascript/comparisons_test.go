@@ -37,6 +37,17 @@ var javaScriptReadAsTyped = []struct {
 		"const two = /** @type {number} */ (f(a < b, c > d));\n"},
 	// A pragma counts only ahead of the file's code.
 	{"a.js", "f();\n// @flow\nf<string>(a);\n", "f();\n// @flow\nf < string > a;\n"},
+	// What reads like TypeScript and is JavaScript: accessor, and TypeScript's words as names.
+	{"a.js", "class A {\n    accessor b = f(a<b, c>(d));\n    declare;\n    readonly = this.b;\n}\n",
+		"class A {\n    accessor b = f(a < b, c > d);\n    declare;\n    readonly = this.b;\n}\n"},
+	{"a.js", "type = f(a<b, c>(d));\n", "type = f(a < b, c > d);\n"},
+	// A file whose only types are in its comments.
+	{"a.js", "/**\n * @template T\n * @implements {B<T>}\n */\nclass A {\n" +
+		"    /** @readonly @private @type {T} */\n    b = f(a<b, c>(d));\n}\n",
+		"/**\n * @template T\n * @implements {B<T>}\n */\nclass A {\n" +
+			"    /** @readonly @private @type {T} */\n    b = f(a < b, c > d);\n}\n"},
+	{"a.js", "/**\n * @overload\n * @param {string} a\n */\nfunction g(a) {\n    return f(a<b, c>(d));\n}\n",
+		"/**\n * @overload\n * @param {string} a\n */\nfunction g(a) {\n    return f(a < b, c > d);\n}\n"},
 	// JSDoc in a .jsx file, with no comparison near it.
 	{"a.jsx", "/** @param {string} name */\nconst  View = () => <b>one</b>;\n",
 		"/** @param {string} name */\nconst View = () => <b>one</b>;\n"},
@@ -74,9 +85,27 @@ func TestJavaScriptWithTypesIsRefused(test *testing.T) {
 		// No JavaScript, though no type is written out in them, so the call may well be a typed one.
 		"import type { T } from 't';\nf<T>(a);\n",
 		"import { type T } from 't';\nf<T>(a);\n",
-		"class A {\n    private b = f<string>(a);\n}\n",
+		"import type B = require('b');\nf<string>(a);\n",
+		"import B = require('b');\nf<string>(a);\n",
+		"export type { T } from 't';\nf<string>(a);\n",
+		"export { type T } from 't';\nf<string>(a);\n",
+		"declare const b;\nf<string>(a);\n",
+		"declare function g();\nf<string>(a);\n",
 		"abstract class A {}\nf<string>(a);\n",
+		"class A extends B {\n    override b = f<string>(a);\n}\n",
+		"class A {\n    private b = f<string>(a);\n}\n",
+		"class A {\n    readonly b = f<string>(a);\n}\n",
+		"class A implements B {\n    b = f<string>(a);\n}\n",
+		"class A {\n    b!: T;\n    c = f<string>(a);\n}\n",
+		"class A {\n    b!;\n    c = f<string>(a);\n}\n",
+		"let b!;\nf<string>(a);\n",
+		"class A {\n    b?;\n    c = f<string>(a);\n}\n",
+		"class A {\n    [key: string];\n    b = f<string>(a);\n}\n",
+		"class A {\n    b();\n    b() {\n        f<string>(a);\n    }\n}\n",
+		"class A {\n    constructor(private b) {\n        f<string>(a);\n    }\n}\n",
+		"function g();\nfunction g() {\n    f<string>(a);\n}\n",
 		"function g(b?) {\n    return f<string>(b);\n}\n",
+		"function g(this, b) {\n    f<string>(a);\n}\n",
 	} {
 		formatted, formatError := FormatJavaScript("a.js", input, format_testing.StandardForPrinterTests(), nil)
 		if !printing.IsSyntax(formatError) {

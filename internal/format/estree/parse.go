@@ -160,7 +160,7 @@ func ParseJavaScript(fileName string, text string, nodes *Arena) (*Node, []*Node
 // different comments don't agree on what is code, and then neither is trusted. In a Flow file `f<string>(value)` is the
 // typed call it looks like, so that is refused as it was, never printed as comparisons. So is one in a file that holds
 // what only TypeScript or Flow has, `import type` or `private`, which the parser lists for a file it's told is
-// JavaScript.
+// JavaScript (and what it leaves off that list, holdsUnlistedTypedSyntax).
 func parseComparisons(read *ast.SourceFile, fileName string, comments []*Node, nodes *Arena) (*Node, bool) {
 	if isFlowFile(read, comments) {
 		return nil, false
@@ -178,12 +178,20 @@ func parseComparisons(read *ast.SourceFile, fileName string, comments []*Node, n
 		return nil, false
 	}
 	program, found, convertError := convert(asJavaScript, castEnds, nodes)
-	if convertError != nil || findTypeScriptNode(program) != nil {
+	if convertError != nil || findTypeScriptNode(program) != nil || holdsUnlistedTypedSyntax(program) {
 		return nil, false
 	}
 	return program, slices.EqualFunc(comments, found, func(first *Node, second *Node) bool {
 		return first.Range == second.Range
 	})
+}
+
+// holdsUnlistedTypedSyntax is whether the tree under node holds what only TypeScript has, though the parser doesn't
+// list it for a JavaScript file and no node's type says so: a definite `b!` with no type, or a parameter named `this`,
+// the one identifier that can be.
+func holdsUnlistedTypedSyntax(node *Node) bool {
+	return node.Bool("definite") || node.Is("Identifier") && node.String("name") == "this" ||
+		slices.ContainsFunc(ChildNodes(node), holdsUnlistedTypedSyntax)
 }
 
 var flowPragmaPattern = regexp.MustCompile(`@(?:no)?flow\b`)
