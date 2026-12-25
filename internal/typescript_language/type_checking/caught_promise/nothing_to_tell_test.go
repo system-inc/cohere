@@ -50,9 +50,12 @@ func TestWhatAFunctionHasToTell(test *testing.T) {
 		},
 		"no function": {`judge('save');`, "Tells"},
 
-		"the null of its catch": {`declare function save(): Promise<void>; judge(() => save().catch(() => null));`, "Nothing"},
+		"the null of its catch": {
+			`declare function save(): Promise<void>; judge(() => save().catch(() => null));`, "Nothing",
+		},
 		"the null of its catch, and why": {
-			`declare function save(): Promise<void>; judge(() => save().catch(() => null /* tried again */));`, "Nothing",
+			`declare function save(): Promise<void>; judge(() => save().catch(() => null /* tried again */));`,
+			"Nothing",
 		},
 		"the null of a catch in what it calls": {
 			`declare function save(): Promise<void>;

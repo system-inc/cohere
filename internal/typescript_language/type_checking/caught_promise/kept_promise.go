@@ -17,8 +17,8 @@ type keptPromise struct {
 	variable *ast.Symbol
 }
 
-// waitsOrLeaves is whether the function may stop at node, to wait for something or for good. `await using file = open()`
-// waits as the block it stands in ends, to close the file (isPassed).
+// waitsOrLeaves is whether the function may stop at node, to wait for something or for good.
+// `await using file = open()` waits as the block it stands in ends, to close the file (isPassed).
 func waitsOrLeaves(node *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindAwaitExpression, ast.KindYieldExpression, ast.KindReturnStatement, ast.KindThrowStatement,

@@ -11,7 +11,8 @@ import (
 
 // caughtPromiseLibrary is what the rows import: React's hook, another package's of the same name, and a function
 // written somewhere else. Node's own `process` is declared the way Node declares it, and what `await using` closes the
-// way TypeScript does in a library the rows aren't given. A type that isn't there is `any`, which is reported by itself.
+// way TypeScript does in a library the rows aren't given. A type that isn't there is `any`, which is reported by
+// itself.
 const caughtPromiseLibrary = `interface SymbolConstructor { readonly asyncDispose: unique symbol }
 interface AsyncDisposable { [Symbol.asyncDispose](): PromiseLike<void> }
 declare namespace NodeJS {
