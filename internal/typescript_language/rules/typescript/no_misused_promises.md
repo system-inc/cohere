@@ -88,6 +88,7 @@ them in the one file:
 
 - Work that catches everything may still be waited for by somebody. A stream's `'data'` listener is followed by `'end'`
   before its work is done, and what `process.on('exit')` starts never finishes. Both are a library's, so both are quiet.
+  `beforeunload` on `window` is quiet too, though the page is gone before the work is done.
 - A function that throws by another name than `JSON.parse` and `new URL` is taken for an ordinary call.
 - Without `strictNullChecks` a type doesn't say that a handler may be left out, so `.catch(options.onError)` is quiet.
 
