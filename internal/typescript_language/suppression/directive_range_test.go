@@ -115,7 +115,7 @@ func TestARangeRunsFromItsCommentToItsEnable(test *testing.T) {
 		{"a disable-line beside an enable", "debugger; /* eslint-disable-line no-debugger */ " + ends + "\ndebugger;\n",
 			[]string{"2:1 no-debugger"}},
 	} {
-		// A file parsed as JSX has its comments found from its tree and any other from its text, and both count alike.
+		// Ranges count alike in a file parsed as JSX and in any other.
 		for _, fileName := range []string{"/repository/Source.ts", "/repository/View.tsx"} {
 			test.Run(row.name+" in "+fileName, func(test *testing.T) {
 				test.Parallel()
