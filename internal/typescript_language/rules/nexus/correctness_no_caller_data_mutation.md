@@ -259,7 +259,8 @@ Nobody can see the change when all three hold:
 - **The file keeps the helper to itself.** It isn't exported, nor handed on by its name, and isn't a method that code
   outside the class can call. A `private` method counts where the file only calls it by a dot, and not where it's also
   reached by `hand['add']` or `const { add } = this`. What another file does with `hand['add'](cards)` can't be seen, so
-  `private` is taken at its word there.
+  `private` is taken at its word there. Nor is a decorator seen that keeps the class or its prototype and calls the
+  method through a cast to another type, `(kept as AdderType).add(cards)`, or from another file.
 - **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
   `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
   `withJoker(freshDeck())`. So does `new Dial()` where the file declares the class with no base class, decorator or
