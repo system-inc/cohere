@@ -186,7 +186,7 @@ func (code *PartedCode) whatToDo(directiveIndex int) string {
 			above, below = "the first of the statements they are in", "the last"
 		}
 		keep = fmt.Sprintf("write `/* cohere-disable %s -- why */` on a line above %s and its comments, and "+
-			"`/* cohere-enable %s */` on a line below %s", names, above, names, below)
+			"`/* cohere-enable %s -- why */` on a line below %s", names, above, names, below)
 		if !isInUse {
 			keep += ", in place of the comment"
 		}

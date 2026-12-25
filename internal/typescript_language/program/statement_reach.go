@@ -55,7 +55,7 @@ func newStatementReach(
 		reach.beforeAnchor = scanner.SkipTrivia(source, braces.Pos())
 		reach.before = append(reach.before, core.NewTextRange(scanner.SkipTrivia(source, sibling.Pos()), sibling.End()))
 	} else {
-		reach.readBefore(scanner.SkipTrivia(source, braces.Pos()))
+		reach.readBefore(scanner.SkipTrivia(source, firstOfComments(source, braces).Pos()))
 	}
 	if sibling := siblingOf(source, braces, 1); sibling != nil {
 		reach.afterStart = braces.End()
@@ -64,20 +64,39 @@ func newStatementReach(
 	return reach
 }
 
-// siblingOf is the nearest child of a JSX element to braces, one of its children, in the direction of step, past blanks
-// and the `{' '}` that formatting writes for a space where it breaks a line. So a comment in braces has the element it
-// stood beside, though formatting gives each a line of its own.
+// siblingOf is the nearest child of a JSX element to braces, one of its children, in the direction of step, past
+// blanks, the `{' '}` that formatting writes for a space where it breaks a line, and other comments in braces. So a
+// comment in braces has the element it stood beside, though formatting gives each a line of its own.
 func siblingOf(source string, braces *ast.Node, step int) *ast.Node {
 	children := braces.Parent.Children().Nodes
 	for place := slices.Index(children, braces) + step; place >= 0 && place < len(children); place += step {
 		child := children[place]
-		if child.Kind == ast.KindJsxText && strings.Trim(source[child.Pos():child.End()], jsxBlanks) == "" ||
-			child.Kind == ast.KindJsxExpression && source[child.Pos():child.End()] == "{' '}" {
+		if isJsxBlank(source, child) || isEmptyJsxExpression(child) {
 			continue
 		}
 		return child
 	}
 	return nil
+}
+
+// firstOfComments is the first of the comments in braces that braces is among, with nothing but blanks between them.
+func firstOfComments(source string, braces *ast.Node) *ast.Node {
+	first := braces
+	children := braces.Parent.Children().Nodes
+	for _, child := range slices.Backward(children[:slices.Index(children, braces)]) {
+		if isEmptyJsxExpression(child) {
+			first = child
+		} else if !isJsxBlank(source, child) {
+			break
+		}
+	}
+	return first
+}
+
+// isJsxBlank is whether a child of a JSX element is only blanks, or the `{' '}` that formatting writes for one.
+func isJsxBlank(source string, child *ast.Node) bool {
+	return child.Kind == ast.KindJsxText && strings.Trim(source[child.Pos():child.End()], jsxBlanks) == "" ||
+		child.Kind == ast.KindJsxExpression && source[child.Pos():child.End()] == "{' '}"
 }
 
 // holds is whether the code at position may have shared the comment's line: it is in what the comment stands on, on
@@ -129,12 +148,9 @@ func fitsOneLine(code string) bool {
 // as `else` or `.then`, the rest of that statement.
 func (reach *statementReach) readAfter(end int) {
 	source := reach.sourceFile.Text()
-	first := end
-	for first < len(source) && reach.index.LineOf(first) <= reach.directive.StartLine {
-		if reach.index.LineOf(first) == reach.directive.StartLine && text.WhitespaceSize(source, first) == 0 {
-			break
-		}
-		first++
+	first := reach.pastComments(end)
+	for first < len(source) && reach.index.LineOf(first) < reach.directive.StartLine {
+		first = reach.pastComments(first + 1)
 	}
 	if first >= len(source) || reach.index.LineOf(first) != reach.directive.StartLine {
 		return
@@ -168,7 +184,7 @@ func (reach *statementReach) readAfter(end int) {
 func (reach *statementReach) readBefore(start int) {
 	source := reach.sourceFile.Text()
 	reach.beforeAnchor = start
-	end := len(strings.TrimRightFunc(source[:start], text.IsWhitespace))
+	end := reach.beforeComments(start)
 	if end == 0 {
 		return
 	}
@@ -196,6 +212,38 @@ func (reach *statementReach) readBefore(start int) {
 	if ended != nil {
 		reach.before = append(reach.before, core.NewTextRange(scanner.SkipTrivia(source, ended.Pos()), start))
 	}
+}
+
+// pastComments is the first place from position on that is no blank and in no comment.
+func (reach *statementReach) pastComments(position int) int {
+	source := reach.sourceFile.Text()
+	place := position
+	for place < len(source) {
+		if size := text.WhitespaceSize(source, place); size > 0 {
+			place += size
+			continue
+		}
+		next := slices.IndexFunc(reach.comments(), func(comment comment_ranges.Range) bool {
+			return comment.Start == place
+		})
+		if next < 0 {
+			break
+		}
+		place = reach.comments()[next].End
+	}
+	return place
+}
+
+// beforeComments is the end of the code in front of position, past blanks and comments.
+func (reach *statementReach) beforeComments(position int) int {
+	source := reach.sourceFile.Text()
+	end := len(strings.TrimRightFunc(source[:position], text.IsWhitespace))
+	for _, comment := range slices.Backward(reach.comments()) {
+		if comment.End == end {
+			end = len(strings.TrimRightFunc(source[:comment.Start], text.IsWhitespace))
+		}
+	}
+	return end
 }
 
 // statementAround is the innermost statement, class member or JSX element that position is in, other than a block,
