@@ -270,6 +270,10 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 		{"another name takes the answer", in(
 			"let kept = [...entries]; let next: unknown; next = turn(kept); return [kept, next];"), false},
 		{"what a pattern takes out", in("const [first] = [entries]; return turn(first!);"), false},
+		{"what a pattern takes out of what the module holds", []string{
+			"const held: number[][] = [[1]];",
+			callerDataMutationDealing("const [first] = held; return turn(first!);"),
+		}, false},
 		{"it's also given the caller's", given("if(isNew) kept = entries; return turn(kept);"), false},
 		{"it's given its value along with another name", in(
 			"let kept: EntryInterface[]; const other = kept = [...entries]; use(turn(kept)); return other;"), false},
@@ -395,6 +399,11 @@ func TestAHelperHandedWhatAFunctionMakes(test *testing.T) {
 			"function drop(items: number[]): number[] { items.pop(); return items.slice(); }",
 			"use(drop(drop([1])));",
 		}, nil},
+		{"what the helper itself answers, by a name that a loop gives what the module holds", []string{
+			"const held: number[][] = [];",
+			"function drop(items: number[]): number[] { items.pop(); let mine = items; for(mine of held) use(1); return mine; }",
+			"use(drop(drop([1])));",
+		}, []string{"items.pop"}},
 		{"what the helper itself answers, by another name", []string{
 			"function drop(items: number[]): number[] { const mine = items; mine[0] = mine[1]!; use(mine[0]); return mine; }",
 			"use(drop(drop([1])));",
