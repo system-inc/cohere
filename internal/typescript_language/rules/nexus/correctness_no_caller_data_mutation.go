@@ -140,6 +140,8 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     in the file are judged as a helper's are (caller_data_mutation_act_reader.go says what counts as doing
 //     something more). A function that stands in a list or a record the file keeps to itself, whose calls can't
 //     be followed, is quiet too.
+//  5. Once for each parameter, at the first write or call in the file that changes what it holds, and once for each
+//     of React's states. One answer, a marker or a copy, answers for all of them (callerDataMutationFindings).
 //
 // # What it declines
 //
@@ -280,6 +282,10 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		markers := type_checking.NewContractMarkers(ruleContext.TypeChecker)
+		findings := callerDataMutationFindings{}
+		checkWrite := func(node *ast.Node) {
+			correctnessNoCallerDataMutationCheckWrite(ruleContext, markers, findings, node)
+		}
 		return rule.Listeners{
 			// A contract tag is read nowhere, so it is refused wherever a doc comment carries it.
 			ast.KindSourceFile: func(node *ast.Node) {
@@ -295,15 +301,10 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 					}
 				}
 			},
-			ast.KindPropertyAccessExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckWrite(ruleContext, markers, node)
-			},
-			ast.KindElementAccessExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckWrite(ruleContext, markers, node)
-			},
-			ast.KindCallExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckWrite(ruleContext, markers, node)
-			},
+			ast.KindPropertyAccessExpression: checkWrite,
+			ast.KindElementAccessExpression:  checkWrite,
+			ast.KindCallExpression:           checkWrite,
+			ast.KindEndOfFile:                func(node *ast.Node) { findings.report(ruleContext) },
 		}
 	},
 }
@@ -332,9 +333,12 @@ var correctnessNoCallerDataMutationDataShapes = map[string]bool{
 var correctnessNoCallerDataMutationWriterNames = callerDataMutationNamesOf(correctnessNoCallerDataMutationWriters)
 
 // correctnessNoCallerDataMutationCheckWrite judges the change a node makes, where it makes one.
+//
+// Mutates: findings what is to be reported is kept there until the file's end
 func correctnessNoCallerDataMutationCheckWrite(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
+	findings callerDataMutationFindings,
 	node *ast.Node,
 ) {
 	write, isWritten := callerDataMutationWriteAt(node)
@@ -352,7 +356,7 @@ func correctnessNoCallerDataMutationCheckWrite(
 		ruleContext.Note(accessor)
 	}
 	if isData {
-		callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, write)
+		callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, findings, reached, write)
 	}
 }
 
@@ -387,9 +391,11 @@ func correctnessNoCallerDataMutationExemption(
 // value and for an element.
 //
 // isCopy says the value is a copy one level deep, and shared is the property in it that is still the parameter's, empty
-// where its elements are.
+// where its elements are. state is the call that gives a component its state, in the parameter's place, where the walk
+// asked for that.
 type callerDataMutationReached struct {
 	parameter *ast.Symbol
+	state     *ast.Node
 	depth     int
 	property  string
 	isCopy    bool
@@ -454,7 +460,7 @@ func correctnessNoCallerDataMutationOrigin(
 		}
 		if walk.isStateAsked && depth > 0 && unwrapped.Kind == ast.KindCallExpression &&
 			callerDataMutationIsStateCall(ruleContext, walk.program, unwrapped) {
-			return &callerDataMutationReached{depth: depth, property: property}
+			return &callerDataMutationReached{state: unwrapped, depth: depth, property: property}
 		}
 		sources := callerDataMutationHandedSource(ruleContext, walk.program, unwrapped, depth, property)
 		for _, source := range sources {

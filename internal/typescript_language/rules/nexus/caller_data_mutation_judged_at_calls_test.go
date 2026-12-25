@@ -80,7 +80,62 @@ func TestAHelperIsJudgedAtItsCallsWhateverElseItDoes(test *testing.T) {
 			"function swap(cards: string[], one: number, other: number): number { " +
 				"const held = cards[one]!; cards[one] = cards[other]!; cards[other] = held; return one; }",
 			"export function tried(cards: string[]): string { swap(cards, 0, 1); const text = cards.join(); swap(cards, 0, 1); return text; }",
-		}, []string{"call swap(cards, 0, 1)", "call swap(cards, 0, 1)"}},
+		}, []string{"call swap(cards, 0, 1)"}},
+	})
+}
+
+// A parameter has one finding, at the first write or call in the file that changes what it holds, and so has each of
+// React's states.
+func TestAParameterHasOneFinding(test *testing.T) {
+	test.Parallel()
+
+	const check = "function check(errors: string[], name: string): boolean { errors.push(name); return name !== ''; }"
+	const mark = "function mark(rows: string[][]): number { rows[0]!.push(''); return rows.length; }"
+	first := []string{"call check(errors, 'a')"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"handed on again and again", []string{
+			check, "export function checked(errors: string[]): boolean { " +
+				"return check(errors, 'a') && check(errors, 'b') && check(errors, 'c'); }",
+		}, first},
+		{"handed on before the helper stands", []string{
+			"export function checked(errors: string[]): boolean { return check(errors, 'a') && check(errors, 'b'); }",
+			check,
+		}, first},
+		{"handed on, and written to afterwards", []string{
+			check,
+			"export function checked(errors: string[]): number { check(errors, 'a'); return errors.push('b'); }",
+		}, first},
+		{"written to, and handed on afterwards", []string{
+			check,
+			"export function checked(errors: string[]): boolean { errors.push('b'); return check(errors, 'a'); }",
+		}, []string{"errors.push"}},
+		{"by two helpers, the second one's come to first", []string{
+			mark, check,
+			"export function checked(errors: string[]): number { check(errors, 'a'); return mark([errors]); }",
+		}, first},
+		{"in each function that has it", []string{
+			check,
+			"export function one(errors: string[]): boolean { return check(errors, 'a') && check(errors, 'b'); }",
+			"export function two(errors: string[]): boolean { return check(errors, 'c') && check(errors, 'd'); }",
+		}, []string{"call check(errors, 'a')", "call check(errors, 'c')"}},
+		{"by a function inside the one it's a parameter of", []string{
+			"export function checked(errors: string[]): boolean { " +
+				"const add = (name: string): void => { errors.push(name); }; errors.sort(); add('a'); return true; }",
+		}, []string{"errors.push"}},
+		{"by the parts a pattern takes of it", []string{
+			"export function checked({ errors, names }: { errors: string[]; names: string[] }): number { " +
+				"names.sort(); return errors.push(''); }",
+		}, []string{"names.sort"}},
+		{"two that one call hands on", []string{
+			"function swap(one: string[], other: string[]): number { one.push(other.pop() ?? ''); return one.length; }",
+			"export function swapped(one: string[], other: string[]): number { return swap(one, other); }",
+		}, []string{"call swap(one, other)", "call swap(one, other)"}},
+		{"React's state, by a handler and an updater", []string{
+			"import { useState } from 'react';", check,
+			"export function Page(): string { const [errors, setErrors] = useState<string[]>([]); " +
+				"const [others, setOthers] = useState<string[]>([]); check(errors, 'a'); check(errors, 'b'); " +
+				"setErrors((errors) => { check(errors, 'c'); return errors; }); check(others, 'd'); setOthers(others); return ''; }",
+		}, []string{"call check(errors, 'a')", "call check(others, 'd')"}},
 	})
 }
 

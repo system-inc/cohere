@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,6 +15,17 @@ func callerDataMutationChanging(statement string) string {
 		"patch: Partial<EntryInterface>): number { " + statement + " return entries.length; }"
 }
 
+// callerDataMutationChangingEach is such a function around each statement, since a parameter has one finding however
+// often it's written to.
+func callerDataMutationChangingEach(statements ...string) []string {
+	functions := make([]string, len(statements))
+	for index, statement := range statements {
+		name := "changed" + strconv.Itoa(index)
+		functions[index] = strings.Replace(callerDataMutationChanging(statement), "changed", name, 1)
+	}
+	return functions
+}
+
 // Every target of a pattern and of a loop's head is a write to what holds it, however deep in the pattern it stands and
 // whatever is written around it that TypeScript erases.
 func TestAWriteByAPatternOrALoopReports(test *testing.T) {
@@ -22,39 +34,40 @@ func TestAWriteByAPatternOrALoopReports(test *testing.T) {
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"two elements", []string{
 			callerDataMutationChanging("[entries[0], entries[1]] = [entry, entry];"),
-		}, []string{"entries[0]", "entries[1]"}},
+		}, []string{"entries[0]"}},
+		{"the second of two", []string{
+			callerDataMutationChanging("let first = entry; [first, entries[1]] = [entry, entry]; use(first);"),
+		}, []string{"entries[1]"}},
 		{"a property in an object's pattern", []string{
 			callerDataMutationChanging("({ position: entry.position } = { position: 1 });"),
 		}, []string{"entry.position"}},
-		{"a property with a default", []string{
-			callerDataMutationChanging("[entry.position = 2] = [1]; ({ position: entry.position = 3 } = patch);"),
-		}, []string{"entry.position", "entry.position"}},
+		{"a property with a default", callerDataMutationChangingEach(
+			"[entry.position = 2] = [1];", "({ position: entry.position = 3 } = patch);",
+		), []string{"entry.position", "entry.position"}},
 		{"what a rest takes", []string{
 			"interface TakenInterface { others: EntryInterface[]; rest: { status: string } }",
-			"export function taken(taken: TakenInterface, entries: EntryInterface[], entry: EntryInterface): number {",
+			"export function taken(taken: TakenInterface, left: TakenInterface, entries: EntryInterface[]): number {",
 			"    let first: EntryInterface | undefined;",
 			"    let position = 0;",
 			"    [first, ...taken.others] = entries;",
-			"    ({ position, ...taken.rest } = entry);",
+			"    ({ position, ...left.rest } = entries[0]!);",
 			"    return position + (first?.position ?? 0);",
 			"}",
-		}, []string{"taken.others", "taken.rest"}},
+		}, []string{"taken.others", "left.rest"}},
 		{"a property deep in a pattern", []string{
 			callerDataMutationChanging("({ held: [{ at: entry.position }] } = " +
 				"{ held: [{ at: 1 }] as [{ at: number }] });"),
 		}, []string{"entry.position"}},
-		{"the head of a loop", []string{
-			callerDataMutationChanging("for(entry.position of [1, 2]) use(entry.position); " +
-				"for(entry.status in { a: 1 }) use(entry.status);"),
-		}, []string{"entry.position", "entry.status"}},
+		{"the head of a loop", callerDataMutationChangingEach(
+			"for(entry.position of [1, 2]) use(entry.position);", "for(entry.status in { a: 1 }) use(entry.status);",
+		), []string{"entry.position", "entry.status"}},
 		{"a pattern in the head of a loop", []string{
 			callerDataMutationChanging("for([entry.status, entry.position] of " +
 				"[['a', 1]] as [string, number][]) use(entry);"),
-		}, []string{"entry.status", "entry.position"}},
-		{"a target with a cast or a `!` around it", []string{
-			callerDataMutationChanging("(entry.position as number) = 1; entry.child! = { status: '', position: 0 }; " +
-				"delete (entry.child);"),
-		}, []string{"entry.position", "entry.child", "entry.child"}},
+		}, []string{"entry.status"}},
+		{"a target with a cast or a `!` around it", callerDataMutationChangingEach(
+			"(entry.position as number) = 1;", "entry.child! = { status: '', position: 0 };", "delete (entry.child);",
+		), []string{"entry.position", "entry.child", "entry.child"}},
 
 		{"a pattern that only declares names", []string{
 			callerDataMutationChanging("const { status, position = 1 } = entry; const [first, ...others] = entries; " +
@@ -189,55 +202,55 @@ func TestElementsThatChangePlacesAreQuiet(test *testing.T) {
 
 		reported("one", "[entries[0]] = [entry];", "entries[0]"),
 		reported("two that keep their places", "[entries[0], entries[1]] = [entries[0]!, entries[1]!];",
-			"entries[0]", "entries[1]"),
-		reported("one for both", "[entries[0], entries[1]] = [entries[1]!, entries[1]!];", "entries[0]", "entries[1]"),
+			"entries[0]"),
+		reported("one for both", "[entries[0], entries[1]] = [entries[1]!, entries[1]!];", "entries[0]"),
 		reported("one place twice", "[entries[0], entries[0]] = [entries[0]!, entries[1]!];",
-			"entries[0]", "entries[0]"),
+			"entries[0]"),
 		reported("one with a variable", "let first = entry; [first, entries[0]] = [entries[0]!, first]; use(first);",
 			"entries[0]"),
 		reported("as a default in a longer pattern", "[[entries[0], entries[1]] = [entries[1]!, entries[0]!]] = "+
-			"[[entry, entry]];", "entries[0]", "entries[1]"),
+			"[[entry, entry]];", "entries[0]"),
 		reported("as a default in an object's pattern", "({ pair: [entries[0], entries[1]] = "+
-			"[entries[1]!, entries[0]!] } = { pair: [entry, entry] });", "entries[0]", "entries[1]"),
-		reported("another place", "[entries[0], entries[1]] = [entries[2]!, entries[0]!];", "entries[0]", "entries[1]"),
+			"[entries[1]!, entries[0]!] } = { pair: [entry, entry] });", "entries[0]"),
+		reported("another place", "[entries[0], entries[1]] = [entries[2]!, entries[0]!];", "entries[0]"),
 		reported("another list", "const copy = [...entries]; [entries[0], entries[1]] = [copy[1]!, copy[0]!];",
-			"entries[0]", "entries[1]"),
+			"entries[0]"),
 		reported("one more value", "[entries[0], entries[1]] = [entries[1]!, entries[0]!, entry];",
-			"entries[0]", "entries[1]"),
+			"entries[0]"),
 		reported("a place that moves on as it's read", "let at = 0; "+
-			"[entries[at++], entries[1]] = [entries[1]!, entries[at++]!];", "entries[at++]", "entries[1]"),
+			"[entries[at++], entries[1]] = [entries[1]!, entries[at++]!];", "entries[at++]"),
 		reported("a place that is stepped as it's read", "let at = 0; "+
-			"[entries[++at], entries[1]] = [entries[1]!, entries[++at]!];", "entries[++at]", "entries[1]"),
+			"[entries[++at], entries[1]] = [entries[1]!, entries[++at]!];", "entries[++at]"),
 		reported("a place that is set as it's read", "let at = 0; "+
-			"[entries[at += 1], entries[1]] = [entries[1]!, entries[at += 1]!];", "entries[at += 1]", "entries[1]"),
+			"[entries[at += 1], entries[1]] = [entries[1]!, entries[at += 1]!];", "entries[at += 1]"),
 		reported("a place that is asked for", "[entries[Math.random()], entries[1]] = "+
-			"[entries[1]!, entries[Math.random()]!];", "entries[Math.random()]", "entries[1]"),
+			"[entries[1]!, entries[Math.random()]!];", "entries[Math.random()]"),
 		reported("places counted from two others", "const at = 1; const to = 2; "+
-			"[entries[at + 1], entries[0]] = [entries[0]!, entries[to + 1]!];", "entries[at + 1]", "entries[0]"),
+			"[entries[at + 1], entries[0]] = [entries[0]!, entries[to + 1]!];", "entries[at + 1]"),
 		reported("places two apart", "const at = 1; "+
-			"[entries[at + 1], entries[0]] = [entries[0]!, entries[at + 2]!];", "entries[at + 1]", "entries[0]"),
+			"[entries[at + 1], entries[0]] = [entries[0]!, entries[at + 2]!];", "entries[at + 1]"),
 		reported("places two properties hold", "const place = { at: 1, to: 2 }; "+
-			"[entries[place.at], entries[0]] = [entries[0]!, entries[place.to]!];", "entries[place.at]", "entries[0]"),
+			"[entries[place.at], entries[0]] = [entries[0]!, entries[place.to]!];", "entries[place.at]"),
 		reported("places two objects hold", "const place = { at: 1 }; const other = { at: 2 }; "+
-			"[entries[place.at], entries[0]] = [entries[0]!, entries[other.at]!];", "entries[place.at]", "entries[0]"),
+			"[entries[place.at], entries[0]] = [entries[0]!, entries[other.at]!];", "entries[place.at]"),
 		reported("places by two operators", "const at = 1; "+
-			"[entries[at + 1], entries[0]] = [entries[0]!, entries[at - 1]!];", "entries[at + 1]", "entries[0]"),
+			"[entries[at + 1], entries[0]] = [entries[0]!, entries[at - 1]!];", "entries[at + 1]"),
 		reported("with a default", "[entries[0] = entry, entries[1]] = [entries[1]!, entries[0]!];",
-			"entries[0]", "entries[1]"),
+			"entries[0]"),
 		reported("inside a longer pattern", "[[entries[0], entries[1]]] = [[entries[1]!, entries[0]!]];",
-			"entries[0]", "entries[1]"),
+			"entries[0]"),
 		reported("from a list that isn't written out", "const pair = [entries[1]!, entries[0]!]; "+
-			"[entries[0], entries[1]] = pair;", "entries[0]", "entries[1]"),
+			"[entries[0], entries[1]] = pair;", "entries[0]"),
 		reported("through a name", "const first = entries[0]!; entries[0] = entries[1]!; entries[1] = first;",
-			"entries[0]", "entries[1]"),
+			"entries[0]"),
 		reported("beside another write", "[entries[0], entries[1]] = [entries[1]!, entries[0]!]; entries.pop();",
 			"entries.pop"),
 		reported("two properties", "[entry.status, entry.child!.status] = [entry.child!.status, entry.status];",
-			"entry.status", "entry.child!.status"),
+			"entry.status"),
 		{"two members of a table", []string{
 			"export function turned(table: Record<string, number>): number { " +
 				"[table['a'], table['b']] = [table['b']!, table['a']!]; return 1; }",
-		}, []string{"table['a']", "table['b']"}},
+		}, []string{"table['a']"}},
 		{"in the module's own list, by a helper that also changes what it's handed", []string{
 			"const held = ['a', 'b'];",
 			"export function change(entry: EntryInterface): void { [held[0], held[1]] = [held[1]!, held[0]!]; entry.status = 'a'; }",
@@ -268,10 +281,10 @@ func TestAnObjectAssignOntoTheCallersDataReports(test *testing.T) {
 		{"with something that may be missing", []string{
 			"export function patched(entry: EntryInterface, patch?: Partial<EntryInterface>): EntryInterface { return Object.assign(entry, patch); }",
 		}, []string{"entry"}},
-		{"onto an element", []string{
-			callerDataMutationChanging("Object.assign(entries[0]!, patch); " +
-				"Object.assign(entries.find((each) => each.position > 0)!, patch);"),
-		}, []string{"entries[0]!", "entries.find((each) => each.position > 0)!"}},
+		{"onto an element", callerDataMutationChangingEach(
+			"Object.assign(entries[0]!, patch);",
+			"Object.assign(entries.find((each) => each.position > 0)!, patch);",
+		), []string{"entries[0]!", "entries.find((each) => each.position > 0)!"}},
 		{"onto an element in a loop", []string{
 			callerDataMutationChanging("for(const each of entries) Object.assign(each, { position: 0 });"),
 		}, []string{"each"}},
@@ -312,7 +325,7 @@ func TestAnObjectAssignOntoTheCallersDataReports(test *testing.T) {
 		}, []string{"command"}},
 		{"onto what an `Object.assign` gives back", []string{
 			callerDataMutationChanging("Object.assign(Object.assign(entry, patch), { position: 0 });"),
-		}, []string{"Object.assign(entry, patch)", "entry"}},
+		}, []string{"Object.assign(entry, patch)"}},
 		{"reached another way", []string{callerDataMutationChanging("globalThis.Object.assign(entry, patch);")},
 			[]string{"entry"}},
 	})
@@ -407,18 +420,18 @@ func TestAChangeByAnotherOfTheLibrarysFunctions(test *testing.T) {
 	test.Parallel()
 
 	callerDataMutationRunRows(test, []callerDataMutationRow{
-		{"a property defined", []string{
-			callerDataMutationChanging("Object.defineProperty(entry, 'position', { value: 0 }); " +
-				"Object.defineProperties(entry.child!, { position: { value: 0 } });"),
-		}, []string{"entry", "entry.child!"}},
+		{"a property defined", callerDataMutationChangingEach(
+			"Object.defineProperty(entry, 'position', { value: 0 });",
+			"Object.defineProperties(entry.child!, { position: { value: 0 } });",
+		), []string{"entry", "entry.child!"}},
 		{"another prototype", []string{
 			callerDataMutationChanging("Object.setPrototypeOf(entry, null); " +
 				"Reflect.setPrototypeOf(entries[0]!, null);"),
 		}, []string{"entry", "entries[0]!"}},
-		{"through `Reflect`", []string{
-			callerDataMutationChanging("Reflect.set(entry, 'position', 0); Reflect.deleteProperty(entry, 'child'); " +
-				"Reflect.defineProperty(entry, 'position', { value: 0 });"),
-		}, []string{"entry", "entry", "entry"}},
+		{"through `Reflect`", callerDataMutationChangingEach(
+			"Reflect.set(entry, 'position', 0);", "Reflect.deleteProperty(entry, 'child');",
+			"Reflect.defineProperty(entry, 'position', { value: 0 });",
+		), []string{"entry", "entry", "entry"}},
 		{"through `Reflect`, reached another way", []string{
 			callerDataMutationChanging("globalThis.Reflect.set(entry, 'position', 0);"),
 		}, []string{"entry"}},
@@ -429,9 +442,8 @@ func TestAChangeByAnotherOfTheLibrarysFunctions(test *testing.T) {
 			callerDataMutationChanging("Reflect.set({ position: 0 }, 'position', 1, entry);"),
 		}, []string{"entry"}},
 		{"what it gives back, under another name", []string{
-			callerDataMutationChanging("const next = Object.defineProperty(entry, 'position', { value: 0 }); " +
-				"next.status = '';"),
-		}, []string{"entry", "next.status"}},
+			callerDataMutationChanging("const next = Object.defineProperties(entry, {}); next.status = '';"),
+		}, []string{"next.status"}},
 
 		{"onto something made here", []string{
 			callerDataMutationChanging("const made = { ...entry }; " +
@@ -491,17 +503,17 @@ func TestWhatAnObjectAssignGivesBackIsItsFirstArgument(test *testing.T) {
 	const strip = "function strip(entry: EntryInterface): void { entry.status = ''; }"
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"under another name", []string{
-			callerDataMutationChanging("const next = Object.assign(entry, patch); next.position = 0;"),
-		}, []string{"entry", "next.position"}},
+			callerDataMutationChanging("const next = Object.assign(entry, {}); next.position = 0;"),
+		}, []string{"next.position"}},
 		{"written to at once", []string{callerDataMutationChanging("Object.assign(entry, patch).position = 0;")},
-			[]string{"Object.assign(entry, patch).position", "entry"}},
+			[]string{"Object.assign(entry, patch).position"}},
 		{"an object that was in it before", []string{
-			callerDataMutationChanging("const next = Object.assign(entry, { position: 1 }); next.child!.position = 0;"),
-		}, []string{"entry", "next.child!.position"}},
+			callerDataMutationChanging("const next = Object.assign(entry, {}); next.child!.position = 0;"),
+		}, []string{"next.child!.position"}},
 		{"handed to a helper", []string{
-			callerDataMutationChanging("const next = Object.assign(entry, patch); strip(next);"),
+			callerDataMutationChanging("const next = Object.assign(entry, {}); strip(next);"),
 			strip,
-		}, []string{"entry", "call strip(next)"}},
+		}, []string{"call strip(next)"}},
 
 		{"an object the patch put in it", []string{
 			callerDataMutationChanging("const next = Object.assign(entry, { child: { status: '', position: 0 } }); " +

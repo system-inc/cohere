@@ -257,7 +257,7 @@ func TestCorrectnessNoCallerDataMutationReadsTheProcessStateMarker(test *testing
 	correctnessNoCallerDataMutationRunMarkerRows(test, nil, []correctnessNoCallerDataMutationMarkerRow{
 		{"an unmarked parameter, the baseline", "",
 			[]string{"export function watch(hub: HubInterface): void { hub.seen.add('a'); hub.debounceTimer = 1; }"},
-			[]string{"hub.seen.add", "hub.debounceTimer"}},
+			[]string{"hub.seen.add"}},
 		{"the marker", "import type { ProcessStateType } from './Markers';",
 			[]string{
 				"export function watch(hub: ProcessStateType<HubInterface>): void {",
@@ -378,16 +378,16 @@ func TestCorrectnessNoCallerDataMutationReadsTheInstallsAccessorMarker(test *tes
 	result := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, contractMarkerProgram(map[string]string{
 		correctnessNoCallerDataMutationFile: strings.Join([]string{
 			"import { Invoice } from './Invoice';",
-			"export function settle(invoice: Invoice): Invoice {",
+			"export function settle(invoice: Invoice, second: Invoice, third: Invoice, last: Invoice): Invoice {",
 			"    invoice.status = 'settled';",
 			"    invoice.note = 'paid';",
 			"    invoice.title = 'Invoice';",
 			"    invoice.owner = 'Ada';",
 			"    invoice.region = 'north';",
 			"    invoice.currency = 'usd';",
-			"    invoice.memo = 'x';",
-			"    invoice.reference = 'x';",
-			"    invoice.label = 'x';",
+			"    second.memo = 'x';",
+			"    third.reference = 'x';",
+			"    last.label = 'x';",
 			"    return invoice;",
 			"}",
 			"",
@@ -396,7 +396,7 @@ func TestCorrectnessNoCallerDataMutationReadsTheInstallsAccessorMarker(test *tes
 		"/repository/source/Invoice.ts":       correctnessNoCallerDataMutationMarkedEntity,
 	}), correctnessNoCallerDataMutationFile)
 	correctnessNoCallerDataMutationExpect(test, result,
-		"invoice.currency", "invoice.memo", "invoice.reference", "invoice.label")
+		"invoice.currency", "second.memo", "third.reference", "last.label")
 	notes := 0
 	for note, count := range result.Notes {
 		if strings.Contains(note, "Column in ") {

@@ -355,13 +355,13 @@ func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 			"}",
 		}, []string{"entry.status"}},
 		{"it stands in another and changes what's around it", []string{
-			"export function wrap(words: string[], lines: string[]): void {",
+			"export function wrap(words: string[], lines: string[], others: string[]): void {",
 			"    let current = '';",
 			"    const flush = () => { lines.push(current); };",
 			"    const flushInto = (into: string[]) => { into.push(current); current = ''; };",
-			"    for(const word of words) { current += word; flush(); flushInto(lines); }",
+			"    for(const word of words) { current += word; flush(); flushInto(others); }",
 			"}",
-		}, []string{"lines.push", "call flushInto(lines)"}},
+		}, []string{"lines.push", "call flushInto(others)"}},
 		{"it writes its own object as well", []string{
 			"export class Shelf {",
 			"    count = 0;",
@@ -461,9 +461,9 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 			"export class Shelf {",
 			"    #strip(entry: EntryInterface): void { entry.status = ''; }",
 			"    clear(entry: EntryInterface): void { entry.position = 0; }",
-			"    toPublic(entry: EntryInterface): EntryInterface { this.#strip(entry); this.clear(entry); return entry; }",
+			"    toPublic(entry: EntryInterface, other: EntryInterface): number { this.#strip(entry); this.clear(other); return 1; }",
 			"}",
-		}, []string{"call this.#strip(entry)", "call this.clear(entry)"}},
+		}, []string{"call this.#strip(entry)", "call this.clear(other)"}},
 		{"to an exported helper", []string{
 			"export " + strip,
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
@@ -514,9 +514,9 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 		}, []string{"call strip(entry)"}},
 		{"the first element, which a reduce with nothing to start from adds into", []string{
 			"function add(into: EntryInterface, from: EntryInterface): void { into.position += from.position; }",
-			"export function total(entries: EntryInterface[]): number {",
+			"export function total(entries: EntryInterface[], others: EntryInterface[]): number {",
 			"    const all = entries.reduce((sum, entry) => { add(sum, entry); return sum; });",
-			"    const again = entries.reduceRight((sum, entry) => { add(sum, entry); return sum; });",
+			"    const again = others.reduceRight((sum, entry) => { add(sum, entry); return sum; });",
 			"    return all.position + again.position;",
 			"}",
 		}, []string{"call add(sum, entry)", "call add(sum, entry)"}},
@@ -556,15 +556,16 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 		}, []string{"call strip(byName.get('a')!)", "call strip(entry)"}},
 		{"through a cast, or one of two", []string{
 			strip,
-			"export function toPublic(entry: EntryInterface, spare: EntryInterface): EntryInterface {",
+			"export function toPublic(entry: EntryInterface, spare: EntryInterface, last: EntryInterface): number {",
+			"    const made = { status: '', position: 0 };",
 			"    strip(entry as EntryInterface);",
-			"    strip(entry.child ?? spare);",
-			"    strip(entry.position > 0 ? { ...entry } : spare);",
-			"    return entry;",
+			"    strip(spare.child ?? made);",
+			"    strip(entry.position > 0 ? { ...entry } : last);",
+			"    return 1;",
 			"}",
 		}, []string{
-			"call strip(entry as EntryInterface)", "call strip(entry.child ?? spare)",
-			"call strip(entry.position > 0 ? { ...entry } : spare)",
+			"call strip(entry as EntryInterface)", "call strip(spare.child ?? made)",
+			"call strip(entry.position > 0 ? { ...entry } : last)",
 		}},
 
 		{"a copy, which is the caller's no more", []string{
@@ -1035,23 +1036,25 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 		)}, []string{"call strip(stop)"}},
 		{"a walk down a chain by the parameter itself", []string{strip,
 			"export function changed(entry: EntryInterface): number {",
-			"    strip(entry);",
 			"    while(entry.child) { entry = entry.child; strip(entry); }",
 			"    return 1;",
 			"}",
-		}, []string{"call strip(entry)", "call strip(entry)"}},
+		}, []string{"call strip(entry)"}},
 		{"one kept by a loop, with no first value", []string{strip, inFunction(
 			"let first: EntryInterface | undefined;",
 			"for(const each of entries) if(!first || each.position < first.position) first = each;",
 			"if(first) strip(first);",
 		)}, []string{"call strip(first)"}},
-		{"one kept by a loop, from `null` or `undefined`", []string{strip, inFunction(
+		{"one kept by a loop, from `null`", []string{strip, inFunction(
 			"let first: EntryInterface | null = null;",
-			"let last: EntryInterface | undefined = undefined;",
-			"for(const each of entries) { first = first ?? each; last = each; }",
+			"for(const each of entries) first = first ?? each;",
 			"if(first) strip(first);",
+		)}, []string{"call strip(first)"}},
+		{"one kept by a loop, from `undefined`", []string{strip, inFunction(
+			"let last: EntryInterface | undefined = undefined;",
+			"for(const each of entries) last = each;",
 			"if(last) strip(last);",
-		)}, []string{"call strip(first)", "call strip(last)"}},
+		)}, []string{"call strip(last)"}},
 		{"one kept by a callback", []string{strip, inFunction(
 			"let last: EntryInterface | undefined;",
 			"entries.forEach((each) => { last = each; });",
@@ -1074,7 +1077,16 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"strip(one);",
 			"strip(other);",
 			"strip(third);",
-		)}, []string{"call strip(one)", "call strip(other)", "call strip(third)"}},
+		)}, []string{"call strip(one)", "call strip(other)"}},
+		{"the last of several written from each other", []string{strip, inFunction(
+			"let one = entry;",
+			"let other = entries[0]!;",
+			"let third: EntryInterface | undefined;",
+			"one = other;",
+			"other = third ?? one;",
+			"third = one;",
+			"strip(third);",
+		)}, []string{"call strip(third)"}},
 		{"a list narrowed again and again", []string{
 			"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
 			inFunction(
@@ -1083,13 +1095,15 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 				"settleAll(left);",
 			),
 		}, []string{"copy settleAll(left)"}},
-		{"a loop's own name, a callback's and a pattern's", []string{strip, inFunction(
-			"for(let each of entries) { each = each.child!; strip(each); }",
+		{"a callback's own name", []string{strip, inFunction(
 			"entries.forEach((each) => { each = each.child!; strip(each); });",
+		)}, []string{"call strip(each)"}},
+		{"a loop's own name, and a pattern's", []string{strip, inFunction(
+			"for(let each of entries) { each = each.child!; strip(each); }",
 			"let { child } = entry;",
 			"child = child!.child;",
 			"strip(child!);",
-		)}, []string{"call strip(each)", "call strip(each)", "call strip(child!)"}},
+		)}, []string{"call strip(each)", "call strip(child!)"}},
 		{"what a copy of itself still shares", []string{rename,
 			"export function renamed(cart: CartInterface): number { cart = { ...cart }; rename(cart); return 1; }",
 		}, []string{"call rename(cart)"}},
@@ -1299,7 +1313,7 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 		{"Object.assign onto the caller's own", []string{
 			"function strip(entry: EntryInterface): void { entry.status = ''; }",
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(Object.assign(entry, { position: 0 })); return entry; }",
-		}, []string{"call strip(Object.assign(entry, { position: 0 }))", "entry"}},
+		}, []string{"call strip(Object.assign(entry, { position: 0 }))"}},
 		{"Object.assign with something after that may leave the object as it is", []string{
 			rename,
 			inFunction("const made: Partial<CartInterface> = {}; rename(Object.assign({}, cart, made));"),
@@ -1443,8 +1457,11 @@ func TestANewCollectionSharesWhatItHoldsAndNotItself(test *testing.T) {
 		}, nil},
 
 		{"what a table's values share", []string{settleAll,
-			inFunction("settleAll(Object.values(table)); const own = Object.values(table); settleAll(own);"),
-		}, []string{"copy settleAll(Object.values(table))", "copy settleAll(own)"}},
+			inFunction("settleAll(Object.values(table));"),
+		}, []string{"copy settleAll(Object.values(table))"}},
+		{"what a table's values share, kept first", []string{settleAll,
+			inFunction("const own = Object.values(table); settleAll(own);"),
+		}, []string{"copy settleAll(own)"}},
 		{"what an iterator over a Map's values goes through", []string{strip,
 			inFunction("for(const entry of held.values()) strip(entry);"),
 		}, []string{"call strip(entry)"}},
@@ -1586,8 +1603,8 @@ func TestACopyGivenAMemberByItsKeyIsSilent(test *testing.T) {
 				"other[0] = { ...copy[0]! }; clearFirst(copy);"),
 		}, []string{"copy clearFirst(copy)"}},
 		{"a list's copy whose element is only changed", []string{
-			inList("const copy = entries.map((entry) => entry); copy[0]!.position = 0; clearFirst(copy);"), clearFirst,
-		}, []string{"copy[0]!.position", "copy clearFirst(copy)"}},
+			inList("const copy = entries.map((entry) => entry); clearFirst(copy); copy[0]!.position = 0;"), clearFirst,
+		}, []string{"copy clearFirst(copy)"}},
 		{"the caller's own table", []string{table, clearAt,
 			inTable("entries[key] = { ...entries[key]! }; clearAt(entries, key);"),
 		}, []string{"call clearAt(entries, key)"}},
@@ -1595,8 +1612,8 @@ func TestACopyGivenAMemberByItsKeyIsSilent(test *testing.T) {
 			inTable("const held = entries; held[key] = { ...held[key]! }; clearAt(held, key);"),
 		}, []string{"call clearAt(held, key)"}},
 		{"the caller's own list", []string{
-			inList("entries[0] = { ...entries[0]! }; clearFirst(entries);"), clearFirst,
-		}, []string{"entries[0]", "call clearFirst(entries)"}},
+			inList("clearFirst(entries); entries[0] = { ...entries[0]! };"), clearFirst,
+		}, []string{"call clearFirst(entries)"}},
 		{"a copy whose object by a name is changed", []string{
 			"function rename(cart: CartInterface): void { cart.owner.name = ''; }",
 			"export function renamed(cart: CartInterface, key: 'items'): number { const copy = { ...cart }; copy[key] = []; rename(copy); return 1; }",
