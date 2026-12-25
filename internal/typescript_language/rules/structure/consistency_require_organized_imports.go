@@ -206,9 +206,14 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 		return
 	}
 
-	ruleContext.ReportNodeWithFixes(section.importDeclarations[0], messageImportsNotOrganized(),
-		rule.ReplaceRange(core.NewTextRange(section.sectionStart, section.sectionEnd),
-			withLineEndingsOf(sourceText, section.rendering)))
+	ruleContext.Report(rule.Diagnostic{
+		Range:      rule.TokenRange(ruleContext.SourceFile, section.importDeclarations[0]),
+		Message:    messageImportsNotOrganized(),
+		SourceFile: ruleContext.SourceFile,
+		Fixes: []rule.Fix{rule.ReplaceRange(core.NewTextRange(section.sectionStart, section.sectionEnd),
+			withLineEndingsOf(sourceText, section.rendering))},
+		TakesOut: rewrittenComments(comments.ForFile(ruleContext), section),
+	})
 }
 
 // renderImportSection finds a file's import section and renders its canonical form, and is false for a

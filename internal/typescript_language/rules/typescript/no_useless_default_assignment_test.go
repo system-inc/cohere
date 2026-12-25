@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -139,6 +140,8 @@ func TestNoUselessDefaultAssignmentFires(test *testing.T) {
 		wantId      string
 		wantMessage string
 		wantFixed   string
+		// wantDeletes is the comments the fix would delete, for a row whose fix is held.
+		wantDeletes []string
 	}{
 		{
 			sourceText:  "function Bar({ foo = '' }: { foo: string }) {\n  return foo;\n}\n",
@@ -258,7 +261,7 @@ func TestNoUselessDefaultAssignmentFires(test *testing.T) {
 			wantSpan:    "undefined",
 			wantId:      "preferOptionalSyntax",
 			wantMessage: "Using `= undefined` to make a parameter optional adds unnecessary runtime logic. Use the `?` optional syntax instead.",
-			wantFixed:   "type SomeType = number | undefined;\nfunction f(\n  /* comment */ x? /* comment 2 */ : /* comment 3 */ SomeType,\n) {}\n",
+			wantDeletes: []string{"/* comment 4 */", "/* comment 5 */"},
 		},
 		{
 			sourceText:  "function Bar({ foo = '' }: { foo: string }) {\n  return foo;\n}\n",
@@ -351,6 +354,13 @@ func TestNoUselessDefaultAssignmentFires(test *testing.T) {
 					diagnostic.Message.Description)
 			}
 
+			if len(testCase.wantDeletes) > 0 {
+				if len(diagnostic.Fixes) > 0 || !slices.Equal(diagnostic.WouldDelete, testCase.wantDeletes) {
+					test.Fatalf("held for %q with %d edits left, want it held for %q",
+						diagnostic.WouldDelete, len(diagnostic.Fixes), testCase.wantDeletes)
+				}
+				return
+			}
 			rule_testing.ExpectFixedSource(test, result, strings.TrimSpace(testCase.wantFixed)+"\n")
 		})
 	}

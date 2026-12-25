@@ -677,7 +677,11 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 		if index < len(report.FindingRuntimes) {
 			runtimes = report.FindingRuntimes[index]
 		}
-		held := fixHeldFor(report.RepairsHeld, diagnostic)
+		// A finding whose fix would delete a comment says so itself, so it takes no hold of the fix phase's.
+		held := heldForComments(diagnostic.WouldDelete)
+		if held == (fixHeld{}) {
+			held = fixHeldFor(report.RepairsHeld, diagnostic)
+		}
 		if held != (fixHeld{}) {
 			repairsHeld++
 		}
