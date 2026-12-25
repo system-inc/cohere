@@ -291,3 +291,25 @@ func expectTypesClean(test *testing.T, files map[string]string, subject string) 
 		test.Fatalf("%d of the case's 2 files were type-checked", judged)
 	}
 }
+
+// TypeScript rejects a value handed over past a function's last parameter. No place takes it, so it's kept here.
+func TestCorrectnessNoDateKeepsAValuePastTheLastParameter(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct{ subject, source string }{
+		"a package's function": {noDateSubject, "places.parse('a', libraryDateFromInstant(at));\n"},
+		"a package's function, in a test": {"source/orders/tests/Orders.Test.ts",
+			"places.parse('a', libraryDateFromInstant(at));\n"},
+		"the language's own function": {noDateSubject, "'a'.at(1, libraryDateFromInstant(at));\n"},
+		"a list spread over it": {noDateSubject,
+			"places.parse('a', ...instants.map((each) => ({ at: libraryDateFromInstant(each) })));\n"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := nativeDateFiles(row.subject, noDatePlacesHeader+row.source)
+			files["node_modules/places/index.d.ts"] = noDatePlacesLibrary
+			files["node_modules/places/package.json"] = `{ "name": "places", "types": "index.d.ts" }`
+			rule_testing.ExpectFindings(test,
+				rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, row.subject), noDateToDateKept)
+		})
+	}
+}

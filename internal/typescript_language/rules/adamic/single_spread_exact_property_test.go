@@ -270,3 +270,16 @@ export const merged = { ...defaults, ...facts.shape };
 	rule_testing.ExpectFindings(test, result, "inexactProperty")
 	expectSpans(test, source, result, "loose")
 }
+
+// A field whose name is computed is none the rule can follow every write of, so its value isn't seen as exact.
+func TestExactPropertyDoesNotFollowAFieldWithAComputedName(test *testing.T) {
+	test.Parallel()
+	runPropertyRows(test, map[string]exactRow{
+		"read by its name": {`const key = 'shape';
+class Holder {
+	readonly [key]: NameShape = { name: isString };
+	read(): object { return spread(this.shape); }
+}
+new Holder();`, []string{"inexactArgument"}, []string{"this.shape"}},
+	})
+}

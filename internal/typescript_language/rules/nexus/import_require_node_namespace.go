@@ -290,7 +290,9 @@ var ImportRequireNodeNamespace = rule.Rule[ImportRequireNodeNamespaceOptions]{
 		return rule.Listeners{
 			ast.KindImportDeclaration: func(node *ast.Node) {
 				declaration := node.AsImportDeclaration()
-				if declaration == nil || declaration.ModuleSpecifier == nil {
+				// In code that isn't finished, as `from buffer/'`, what is imported can be any expression.
+				if declaration == nil || declaration.ModuleSpecifier == nil ||
+					!ast.IsStringLiteralLike(declaration.ModuleSpecifier) {
 					return
 				}
 

@@ -121,7 +121,8 @@ func consistencyNoReturnVoidReplacement(
 	operandText := sourceText[operandRange.Pos():operandRange.End()]
 
 	canonical, compileError := regexp.Compile(`^return\s+void\s+` + regexp.QuoteMeta(operandText) + `\s*;$`)
-	if compileError != nil || !canonical.MatchString(statementText) {
+	// The operand is empty while it isn't written yet, as in `return void ;`.
+	if compileError != nil || operandText == "" || !canonical.MatchString(statementText) {
 		return "", false
 	}
 	first := operandText[0]

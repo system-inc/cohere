@@ -636,3 +636,15 @@ func TestStrictAssertMembersAreTheRecordedOnes(test *testing.T) {
 		)
 	}
 }
+
+// While a specifier isn't finished, what stands in its place is any expression, and names no module.
+func TestImportRequireNodeNamespaceWaitsForASpecifier(test *testing.T) {
+	test.Parallel()
+	for _, source := range []string{"import { Buffer } from buffer/';\n", "import * as Path from path;\n"} {
+		test.Run(source, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test,
+				rule_testing.Run(test, ImportRequireNodeNamespace, "/repository/source/Thing.ts", source))
+		})
+	}
+}

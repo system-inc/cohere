@@ -278,7 +278,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 					}
 					if parameter, rest := exactParameterAt(carrier, position); parameter != nil && !rest {
 						report(name, unmarkedHereText, map[string]string{
-							"parameter": parameter.Name().Text(), "other": exactName(other),
+							"parameter": ruleContext.NodeText(parameter.Name()), "other": exactName(other),
 						})
 					}
 				}

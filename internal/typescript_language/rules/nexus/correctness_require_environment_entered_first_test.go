@@ -486,3 +486,20 @@ func TestCorrectnessRequireEnvironmentEnteredFirstFingerprintsWhatTheFixReads(te
 		}
 	}
 }
+
+// An import can follow another statement on its line, and the one the fix writes then goes between the two.
+func TestCorrectnessRequireEnvironmentEnteredFirstReadsAnImportBehindAStatement(test *testing.T) {
+	test.Parallel()
+	const before = "const started = 1; "
+	const after = "import './Setup';\nexport default started;\n"
+	entryCase := environmentEnteredFirstCase{
+		subject: entryWorkerMainFile, source: before + after,
+		files: map[string]string{"workers/orders/Setup.ts": "export {};\n"},
+	}
+	fixed := before + "// Dependencies - Nexus\n" + entryEnterCloudflareWorker + "\n" + after
+	result := runEnvironmentEnteredFirst(test, entryCase)
+	rule_testing.ExpectFindings(test, result, "workerMain")
+	rule_testing.ExpectFixedSource(test, result, fixed)
+	entryCase.source = fixed
+	rule_testing.ExpectClean(test, runEnvironmentEnteredFirst(test, entryCase))
+}

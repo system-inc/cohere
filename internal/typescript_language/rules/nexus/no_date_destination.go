@@ -154,7 +154,9 @@ func (destination *noDateDestination) fillsMemberOf(call *ast.Node, value *ast.N
 		ast.IsCallOrNewExpression(spread.Parent) {
 		// The checker gives a list spread over arguments no type of its own: it's the rest parameter's list.
 		if signature := destination.signatureTaking(spread.Parent, spread); signature != nil {
-			contextual = typeChecker.GetTypeOfSymbol(parameterTaking(spread.Parent, spread, signature))
+			if parameter := parameterTaking(spread.Parent, spread, signature); parameter != nil {
+				contextual = typeChecker.GetTypeOfSymbol(parameter)
+			}
 		}
 	}
 	for _, alternative := range type_checking.ContextualUnionAlternatives(typeChecker, contextual) {
@@ -339,13 +341,17 @@ func (destination *noDateDestination) isSettledBy(owner propertyOwnership, decla
 	return true
 }
 
-// askedByCall is who asks for a value a call of a package's function takes in parameter.
+// askedByCall is who asks for a value a call of a package's function takes in parameter. A value past the function's
+// last parameter, which TypeScript rejects, has none and is asked for by what was found before it.
 func (destination *noDateDestination) askedByCall(
 	call *ast.Node,
 	signature *checker.Signature,
 	parameter *ast.Symbol,
 	isSpread bool,
 ) dateAsker {
+	if parameter == nil {
+		return destination.found
+	}
 	if destination.judgment.isTest && destination.keepsNothing(call, parameter) {
 		return testAsker
 	}
@@ -694,13 +700,13 @@ func (destination *noDateDestination) isInDefaultLibrary(declaration *ast.Node) 
 	return file != nil && rule.IsSourceFileDefaultLibrary(destination.judgment.program, file)
 }
 
-// parameterTaking is the parameter of a call's signature that takes argument, and the empty symbol where none does.
+// parameterTaking is the parameter of a call's signature that takes argument, and nil where none does.
 func parameterTaking(call *ast.Node, argument *ast.Node, signature *checker.Signature) *ast.Symbol {
 	return parameterAt(signature, slices.Index(call.Arguments(), argument))
 }
 
 // parameterAt is the parameter that takes the argument at position, a rest one for each argument past the others, and
-// the empty symbol where none does.
+// nil where none does.
 func parameterAt(signature *checker.Signature, position int) *ast.Symbol {
 	parameters := signature.Parameters()
 	switch {
@@ -710,7 +716,7 @@ func parameterAt(signature *checker.Signature, position int) *ast.Symbol {
 	case signature.HasRestParameter():
 		return parameters[len(parameters)-1]
 	}
-	return &ast.Symbol{}
+	return nil
 }
 
 // isLibraryDateParameter says whether the parameter of the language's own function that argument is handed to is
@@ -721,7 +727,11 @@ func (destination *noDateDestination) isLibraryDateParameter(
 	argument *ast.Node,
 	signature *checker.Signature,
 ) bool {
-	declarations := parameterTaking(call, argument, signature).Declarations()
+	parameter := parameterTaking(call, argument, signature)
+	if parameter == nil {
+		return false
+	}
+	declarations := parameter.Declarations()
 	for _, declaration := range declarations {
 		if !destination.judgment.namesDate(declaration.Type()) {
 			return false
