@@ -129,12 +129,14 @@ func partsFailures(parts []testPart) []failingRun {
 }
 
 // checkRead is what the checks' own go tests printed, read for the report: each package run that failed, the
-// check's name its part; each top-level test that failed, by its package and name as the report's counts key a test;
-// and the first failure, nil when none failed, with its lines naming where it failed (reportFailureLines) and how
-// many of those held a machine path and were left out.
+// check's name its part; each top-level test that failed, by its package and name as the report's counts key a test,
+// and those whose output says a program was killed (saysProgramKilled); and the first failure, nil when none failed,
+// with its lines naming where it failed (reportFailureLines) and how many of those held a machine path and were left
+// out.
 type checkRead struct {
 	failing                    []failingRun
 	failedTests                []string
+	killed                     []string
 	first                      *reportFailure
 	firstLines                 []string
 	firstLinesWithMachinePaths int
@@ -158,6 +160,7 @@ func (job *integrateJobRun) readChecks() checkRead {
 		one := readCheckFailures(output, check)
 		read.failing = append(read.failing, one.failing...)
 		read.failedTests = append(read.failedTests, one.failedTests...)
+		read.killed = append(read.killed, one.killed...)
 		if read.first == nil {
 			read.first, read.firstLines = one.first, one.firstLines
 			read.firstLinesWithMachinePaths = one.firstLinesWithMachinePaths
@@ -234,6 +237,9 @@ func readCheckFailures(output []byte, check string) checkRead {
 			read.failing = append(read.failing, failingRun{importPath: importPath, part: check, tests: failedTests})
 			for _, test := range failedTopLevel {
 				read.failedTests = append(read.failedTests, importPath+" "+test)
+				if saysProgramKilled(testOutput[test]) {
+					read.killed = append(read.killed, importPath+" "+test)
+				}
 			}
 			if read.first == nil {
 				// A package that failed with no test failing is a build that failed, or a binary that died outside its
