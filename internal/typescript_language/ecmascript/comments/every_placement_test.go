@@ -195,6 +195,7 @@ func TestAllFindsACommentBetweenTokensThatAreNoNodes(test *testing.T) {
 		"class A<B> /* one */ { c = 1; }\n",
 		"interface A<B> /* one */ { c: B }\n",
 		"const a = new B<C> /* one */ (d);\n",
+		"type A = {\n    /* one */\n    [B in C]: D;\n};\n",
 		"function a() { return /* one */; }\n",
 		"try { a(); } catch /* one */ (b) { c(); }\n",
 		"switch(a) { default /* one */ : b(); }\n",

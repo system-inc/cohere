@@ -123,6 +123,18 @@ func TestAllCommentsSeesInsideEmptyDelimiters(test *testing.T) {
 		{"an empty array literal", "const a = [ /* empty array */ ];", []string{"/* empty array */"}},
 		{"an empty argument list", "f( /* empty args */ );", []string{"/* empty args */"}},
 		{"an empty parameter list", "function g(/* empty params */) {}", []string{"/* empty params */"}},
+		{"an empty namespace", "namespace N { /* empty namespace */ }", []string{"/* empty namespace */"}},
+		{"an empty list for a constructor", "new F( /* empty list */ );", []string{"/* empty list */"}},
+		{
+			"an empty pattern", "const { /* object */ } = a, [ /* array */ ] = b;",
+			[]string{"/* object */", "/* array */"},
+		},
+		{"an empty import list", "import { /* imports */ } from 'a';", []string{"/* imports */"}},
+		{"an empty export list", "export { /* exports */ };", []string{"/* exports */"}},
+		{
+			"an empty clause", "switch(a) { case 1: /* one */ default: /* two */ }",
+			[]string{"/* one */", "/* two */"},
+		},
 	}
 
 	for _, testCase := range cases {

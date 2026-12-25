@@ -1411,7 +1411,9 @@ func TestConsistentIndexedObjectStyleHoldsBackForACommentOutsideTheTypesItCopies
 		result := rule_testing.RunTyped(test, ConsistentIndexedObjectStyle,
 			consistentIndexedObjectStyleFile, sourceText)
 		rule_testing.ExpectFindings(test, result, "preferRecord")
-		rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+		if finding := result.Diagnostics[0]; len(finding.Fixes) != 0 || len(finding.Suggestions) != 1 {
+			test.Errorf("%q: want the record suggested and not fixed, got %+v", sourceText, finding)
+		}
 	}
 	for sourceText, wantFixed := range map[string]string{
 		"type Shelf = { [title: string]: { pages: /* all */ 1 } };\n": "type Shelf = " +
