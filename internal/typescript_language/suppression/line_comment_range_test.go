@@ -27,7 +27,7 @@ func TestLineCommentRangesAreReadAndSilenceNothing(test *testing.T) {
 		"enum Reported {}",
 	}
 	source := strings.Join(lines, "\n")
-	index := Build(source)
+	index := buildText(source)
 
 	got := []string{}
 	for _, lineRange := range index.LineCommentRanges() {

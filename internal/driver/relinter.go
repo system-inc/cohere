@@ -194,7 +194,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 	 * `eslint-disable-next-line nexus/import-no-forbidden-source` had its import rewritten by a fixer run,
 	 * which brought back a circular import and findings across five rules.
 	 */
-	directives := suppression.Build(sourceFile.Text())
+	directives := suppression.Build(sourceFile)
 	spelling := program.RuleSpelling(asked.graph.RuleAliases, resolution)
 	directives.SetSpelling(spelling)
 

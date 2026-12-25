@@ -70,7 +70,7 @@ func TestADirectiveCannotSilenceTheFindingAboutItself(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			index := Build(testCase.source)
+			index := buildText(testCase.source)
 			offset := offsetOfLine(testCase.source, testCase.line) + testCase.column
 			if !strings.HasPrefix(testCase.source[offset:], "/") {
 				test.Fatalf("offset %d does not sit on a comment in %q", offset, testCase.source)
@@ -88,7 +88,7 @@ func TestADirectiveCannotSilenceTheFindingAboutItself(test *testing.T) {
 
 			// The control: an ordinary rule at the same offset is covered by whatever covers that line.
 			// Every case here has a blanket directive reaching the line, so it must be silenced.
-			if !Build(testCase.source).Suppresses("probe/ordinary-rule", offset) {
+			if !buildText(testCase.source).Suppresses("probe/ordinary-rule", offset) {
 				test.Fatalf(
 					"control: an ordinary rule at the same offset was not suppressed, so this case proves nothing",
 				)
@@ -136,7 +136,7 @@ func TestRecognizeAgreesWithBuild(test *testing.T) {
 
 		// Agreement with the index: a recognized disable produces a directive, and a refused comment
 		// produces none. Enables are checked through a block they close.
-		built := Build(testCase.comment + "\n").Directives()
+		built := buildText(testCase.comment + "\n").Directives()
 		isDisable := testCase.wantWord != "" && testCase.wantWord != directives.ScopeWordEnable
 		if isDisable != (len(built) == 1) {
 			test.Errorf(
@@ -147,7 +147,7 @@ func TestRecognizeAgreesWithBuild(test *testing.T) {
 			)
 		}
 		if testCase.wantWord == directives.ScopeWordEnable {
-			closed := Build("/* eslint-disable */\n" + testCase.comment + "\nx\n").Directives()
+			closed := buildText("/* eslint-disable */\n" + testCase.comment + "\nx\n").Directives()
 			if len(closed) != 1 || closed[0].EndLine != 1 {
 				test.Errorf("%q was recognized as an enable but did not close a block", testCase.comment)
 			}

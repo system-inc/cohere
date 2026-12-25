@@ -65,7 +65,7 @@ func TestDirectivesReadWhitespaceAsJavaScriptDoes(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			index := Build(testCase.source)
+			index := buildText(testCase.source)
 			got := index.Suppresses("no-debugger", offsetOfLine(testCase.source, testCase.debuggerLine))
 			if got != testCase.suppressed {
 				test.Errorf("suppressed = %v, ESLint says %v", got, testCase.suppressed)
