@@ -186,7 +186,7 @@ func TestUnusedDisableSeverity(test *testing.T) {
 			if readError != nil {
 				test.Fatal(readError)
 			}
-			want := strings.TrimPrefix(source, "// cohere-disable-next-line no-debugger -- stale")
+			want := strings.TrimPrefix(source, "// cohere-disable-next-line no-debugger -- stale\n")
 			if fixture.wantSeverity == "" {
 				want = source
 			}

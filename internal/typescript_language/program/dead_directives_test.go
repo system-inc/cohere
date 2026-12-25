@@ -70,7 +70,7 @@ func TestDeadDisableFindingsAndFixes(test *testing.T) {
 		{
 			"dead full run",
 			"// eslint-disable-next-line test-quiet -- stale\nconst a = 1;\n",
-			"\nconst a = 1;\n",
+			"const a = 1;\n",
 			false,
 			1,
 		},
@@ -119,16 +119,16 @@ func TestDeadDisableFindingsAndFixes(test *testing.T) {
 		{
 			"all names dead",
 			"// cohere-disable-next-line test-live, test-quiet\nconst a = 1;\n",
-			"\nconst a = 1;\n",
+			"const a = 1;\n",
 			false,
 			1,
 		},
 		{"same line", "const a = 1; // cohere-disable-line test-quiet\n", "const a = 1; \n", false, 1},
 		{"block between tokens", "const/* cohere-disable test-quiet */a = 1;\n", "const a = 1;\n", false, 1},
 		{
-			"multiline block keeps line breaks",
+			"multiline block",
 			"/* eslint-disable\n test-quiet\n -- stale */\nconst a = 1;\n",
-			"\n\n\nconst a = 1;\n",
+			"const a = 1;\n",
 			false,
 			1,
 		},
@@ -139,7 +139,7 @@ func TestDeadDisableFindingsAndFixes(test *testing.T) {
 			false,
 			1,
 		},
-		{"blanket dead", "/* eslint-disable */\nconst a = 1;\n", " \nconst a = 1;\n", false, 1},
+		{"blanket dead", "/* eslint-disable */\nconst a = 1;\n", "const a = 1;\n", false, 1},
 		{"blanket live", "/* eslint-disable */\ndebugger;\n", "/* eslint-disable */\ndebugger;\n", false, 0},
 		{
 			"unicode whitespace",
@@ -264,6 +264,11 @@ func TestDeadDisableFixFindsTheReasonWhereTheParserDoes(test *testing.T) {
 			"a directive that starts on the block's second line",
 			"/*\n * eslint-disable test-live, test-quiet\n * -- why\n */\ndebugger;\n",
 			"/*\n * eslint-disable test-live\n * -- why\n */\ndebugger;\n",
+		},
+		{
+			"a directive on a doc comment's second line, with no reason",
+			"/**\n * eslint-disable test-live, test-quiet\n */\ndebugger;\n",
+			"/**\n * eslint-disable test-live\n */\ndebugger;\n",
 		},
 		{
 			"a comma after the last name",
