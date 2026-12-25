@@ -39,20 +39,21 @@ func correctnessNoCallerDataMutationAccumulatorOf(
 		return "", false
 	}
 	function := declaration.Parent
-	position := slices.Index(function.Parameters(), declaration)
 	graph := callerDataMutationCallGraphOf(ruleContext, program)
 	members := graph.cycle(function)
 	if members == nil {
 		return "", false
 	}
-	positions, passedOn := callerDataMutationPositionsOnCycle(ruleContext, graph, members, function, position)
-	if !passedOn {
-		return "", false
+	// The accumulators of each cycle, by its first member.
+	known := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/accumulators",
+		func() map[*ast.Node]map[*ast.Node]bool { return map[*ast.Node]map[*ast.Node]bool{} })
+	accumulators, isKnown := known[members[0]]
+	if !isKnown {
+		accumulators = callerDataMutationAccumulatorsOf(ruleContext, graph, members)
+		known[members[0]] = accumulators
 	}
-	for _, member := range members {
-		if !callerDataMutationIsFreshWhereEntered(ruleContext, graph, members, member, positions[member]) {
-			return "", false
-		}
+	if !accumulators[declaration] {
+		return "", false
 	}
 	name := "default"
 	if function.Name() != nil {
@@ -63,19 +64,46 @@ func correctnessNoCallerDataMutationAccumulatorOf(
 		ruleContext.SourceFile.FileName().AsString(), true
 }
 
+// callerDataMutationAccumulatorsOf is every parameter of a cycle's functions that is an accumulator the cycle owns.
+//
+// Starting from the first member's parameters finds them all. Every call on the cycle passes an accumulator on, so
+// following those calls from any member goes through all of them, the first among them, and finds one position in
+// each. Followed from there it finds the same positions. So the calls of a cycle are gone through once for each
+// parameter of one function, however many of its parameters are asked about.
+func callerDataMutationAccumulatorsOf(
+	ruleContext rule.Context,
+	graph *callerDataMutationCallGraph,
+	members []*ast.Node,
+) map[*ast.Node]bool {
+	accumulators := map[*ast.Node]bool{}
+	for position := range members[0].Parameters() {
+		positions, isPassedOn := callerDataMutationPositionsOnCycle(ruleContext, graph, members, position)
+		if !isPassedOn || slices.ContainsFunc(members, func(member *ast.Node) bool {
+			return !callerDataMutationIsFreshWhereEntered(ruleContext, graph, members, member, positions[member])
+		}) {
+			continue
+		}
+		for member, at := range positions {
+			accumulators[member.Parameters()[at]] = true
+		}
+	}
+	return accumulators
+}
+
 // callerDataMutationPositionsOnCycle is where each function of the cycle takes the accumulator, read from the
-// calls between them, starting from function at position. False where a call on the cycle doesn't pass the
+// calls between them, starting from the first at position. False where a call on the cycle doesn't pass the
 // binding on, passes it at two positions into one function, passes it after a spread, or where a function of
 // the cycle reassigns it or takes it by a pattern.
+//
+// Mutates: graph the calls followed are counted there
 func callerDataMutationPositionsOnCycle(
 	ruleContext rule.Context,
 	graph *callerDataMutationCallGraph,
 	members []*ast.Node,
-	function *ast.Node,
 	position int,
 ) (map[*ast.Node]int, bool) {
-	positions := map[*ast.Node]int{function: position}
-	pending := []*ast.Node{function}
+	positions := map[*ast.Node]int{members[0]: position}
+	pending := []*ast.Node{members[0]}
 	for len(pending) > 0 {
 		member := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
@@ -95,9 +123,10 @@ func callerDataMutationPositionsOnCycle(
 		}
 		for _, call := range graph.calls[member] {
 			callee := graph.callee[call]
-			if !slices.Contains(members, callee) {
+			if !graph.isOn(members, callee) {
 				continue
 			}
+			graph.followed++
 			passed := callerDataMutationArgumentPosition(ruleContext, call, symbol)
 			if passed < 0 {
 				return nil, false
@@ -158,7 +187,7 @@ func callerDataMutationIsFreshWhereEntered(
 		return false
 	}
 	for _, call := range graph.callers[member] {
-		if caller := graph.caller[call]; caller != nil && slices.Contains(members, caller) {
+		if graph.isOn(members, graph.caller[call]) {
 			continue
 		}
 		arguments := call.AsCallExpression().Arguments

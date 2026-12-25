@@ -542,6 +542,14 @@ func TestAnAccumulatorHandedToAHelper(test *testing.T) {
 			"    return 1 + node.children.reduce((sum, child) => sum + count(child, seen), 0);",
 			"}",
 		}, nil},
+		{"by a recursion that runs another one, which it hands nothing", []string{
+			node, "export function names(node: NodeInterface, seen = new Set<string>()): number {",
+			"    seen.add(node.name + depth(node));",
+			"    for(const child of node.children) names(child, seen);",
+			"    return seen.size;",
+			"}",
+			"function depth(node: NodeInterface): number { return 1 + Math.max(0, ...node.children.map((child) => depth(child))); }",
+		}, nil},
 		{"by a function that never calls itself", []string{
 			node, mark, "export function once(node: NodeInterface, seen = new Set<string>()): number {",
 			"    mark(seen, node);",
