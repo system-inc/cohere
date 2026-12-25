@@ -19,7 +19,7 @@ import (
 // findings have been marked by rule.
 func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, ran []rule.Entry,
 	measureOnly map[string]bool, crashes []RuleCrash, resolution settings.Resolved, spelling suppression.Spelling,
-	verdictsElsewhere bool, report func(rule.Diagnostic)) {
+	verdictsElsewhere bool, parted *PartedCode, report func(rule.Diagnostic)) {
 	if len(index.Directives()) == 0 {
 		return
 	}
@@ -50,7 +50,7 @@ func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, 
 		complete = false
 		turnedOff = func(string) bool { return false }
 	}
-	ReportDeadDirectives(sourceFile, index, eligible, complete, turnedOff, report)
+	ReportDeadDirectives(sourceFile, index, eligible, complete, turnedOff, parted, report)
 }
 
 // directivesComplete reports whether every rule that ran on a file completed and measured nothing only: a blanket
@@ -105,12 +105,15 @@ func TurnedOffFor(
 // skipped rule. turnedOff says whether the config turns a name off for this file (TurnedOffFor),
 // which proves it dead with no rule run. The fix relint path uses this too, so dead names settle in
 // one invocation.
+//
+// A name whose code parted holds stays in the comment, and the finding says where that code is. parted may be nil.
 func ReportDeadDirectives(
 	sourceFile *ast.SourceFile,
 	index *suppression.Index,
 	ran []string,
 	complete bool,
 	turnedOff func(name string) bool,
+	parted *PartedCode,
 	report func(rule.Diagnostic),
 ) {
 	removal := deadDirectiveRemoval{sourceFile: sourceFile, index: index, wholeLinesFrom: map[int]int{}}
@@ -118,6 +121,7 @@ func ReportDeadDirectives(
 		kept := make([]string, 0, len(directive.Rules))
 		dead := make([]string, 0, len(directive.Rules))
 		off := make([]string, 0, len(directive.Rules))
+		partedLines := parted.linesOf(directiveIndex, "")
 		for _, name := range directive.Rules {
 			selected := false
 			for _, subject := range ran {
@@ -131,6 +135,10 @@ func ReportDeadDirectives(
 				kept = append(kept, name)
 			case selected:
 				dead = append(dead, name)
+				if lines := parted.linesOf(directiveIndex, name); len(lines) > 0 {
+					partedLines = append(partedLines, lines...)
+					kept = append(kept, name)
+				}
 			case turnedOff(name):
 				dead = append(dead, name)
 				off = append(off, name)
@@ -157,15 +165,21 @@ func ReportDeadDirectives(
 			description += " The config turns " + strings.Join(off, ", ") +
 				" off for this file, and a rule that is off can never report."
 		}
+		if len(partedLines) > 0 {
+			description += partedDescription(directive, partedLines)
+		}
 		var fixes []rule.Fix
-		if len(kept) == 0 {
+		switch {
+		case len(partedLines) > 0 && len(kept) == len(directive.Rules):
+			// Every name stays, so there is nothing to take out.
+		case len(kept) == 0:
 			var blockedBy string
 			fixes, blockedBy = removal.fixOf(directiveIndex)
 			if blockedBy != "" {
 				description += " It has no fix, since without it the `" + blockedBy +
 					"` above would silence type errors in the code below."
 			}
-		} else {
+		default:
 			place := core.NewTextRange(directive.Position, directive.End)
 			comment := sourceFile.Text()[directive.Position:directive.End]
 			fixes = []rule.Fix{{Range: place, Text: withoutDeadNames(comment, kept)}}
