@@ -29,6 +29,20 @@ var (
 		"nexus/correctness-no-caller-data-mutation",
 		"callerDataHandedOn",
 	)
+	correctnessNoCallerDataMutationSharedInsideCopy = policy.MessageOf(
+		"nexus/correctness-no-caller-data-mutation",
+		"sharedInsideCopy",
+	)
+
+	// What a copy still shares, for sharedInsideCopy: a property of an object's, or a list's elements.
+	correctnessNoCallerDataMutationSharedProperty = correctnessNoCallerDataMutationSharedInsideCopy.Option(
+		"shared",
+		"property",
+	)
+	correctnessNoCallerDataMutationSharedElements = correctnessNoCallerDataMutationSharedInsideCopy.Option(
+		"shared",
+		"elements",
+	)
 )
 
 // correctnessNoCallerDataMutationContractTags are the doc tags this rule's contracts were once written in, each
@@ -411,10 +425,15 @@ func correctnessNoCallerDataMutationExemption(
 // it: 0 for the parameter's own value or a property of it, 1 for an element of either, and so on. property is the first
 // step on the way there where that is a property, `address` for `member.address`, and empty for the parameter's own
 // value and for an element.
+//
+// isCopy says the value is a copy one level deep, and shared is the property in it that is still the parameter's, empty
+// where its elements are.
 type callerDataMutationReached struct {
 	parameter *ast.Symbol
 	depth     int
 	property  string
+	isCopy    bool
+	shared    string
 }
 
 // correctnessNoCallerDataMutationReach follows value identity, keeping the array container separate from its elements,
@@ -448,21 +467,28 @@ func correctnessNoCallerDataMutationOrigin(
 	seen[expression] = true
 	defer delete(seen, expression)
 	follow := func(from callerDataMutationHanded) *callerDataMutationReached {
-		return correctnessNoCallerDataMutationOrigin(
+		return from.through(correctnessNoCallerDataMutationOrigin(
 			ruleContext,
 			from.expression,
 			from.depth,
 			from.property,
 			isHandedOver,
 			seen,
-		)
+		))
 	}
 	// At the same depth the node holds the value itself, and at another one an element is taken from it or put in it.
 	next := func(node *ast.Node, nodeDepth int) *callerDataMutationReached {
 		if nodeDepth == depth {
 			return follow(callerDataMutationHanded{expression: node, depth: depth, property: property})
 		}
+		if nodeDepth > depth {
+			return follow(callerDataMutationHanded{node, nodeDepth, "", callerDataMutationTaken})
+		}
 		return follow(callerDataMutationHanded{expression: node, depth: nodeDepth})
+	}
+	// A new list of the node's elements.
+	copyOf := func(node *ast.Node) *callerDataMutationReached {
+		return follow(callerDataMutationCopyOf(node, depth, property))
 	}
 	unwrapped := ast.SkipParentheses(expression)
 	if isHandedOver {
@@ -481,7 +507,7 @@ func correctnessNoCallerDataMutationOrigin(
 		// project data merely because its new receiver is an identifier.
 		if correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
 			access := unwrapped.AsPropertyAccessExpression()
-			return follow(callerDataMutationHanded{access.Expression, depth, access.Name().Text()})
+			return follow(callerDataMutationHanded{access.Expression, depth, access.Name().Text(), callerDataMutationTaken})
 		}
 	case ast.KindElementAccessExpression:
 		access := unwrapped.AsElementAccessExpression()
@@ -501,7 +527,7 @@ func correctnessNoCallerDataMutationOrigin(
 		}
 		for _, element := range unwrapped.AsArrayLiteralExpression().Elements.Nodes {
 			if element.Kind == ast.KindSpreadElement {
-				if origin := next(element.AsSpreadElement().Expression, depth); origin != nil {
+				if origin := copyOf(element.AsSpreadElement().Expression); origin != nil {
 					return origin
 				}
 			} else if origin := next(element, depth-1); origin != nil {
@@ -536,31 +562,31 @@ func correctnessNoCallerDataMutationOrigin(
 			return next(access.Expression, depth)
 		case "filter", "slice", "splice":
 			if depth > 0 {
-				return next(access.Expression, depth)
+				return copyOf(access.Expression)
 			}
 		case "map":
 			if depth > 0 &&
 				len(call.Arguments.Nodes) > 0 &&
 				correctnessNoCallerDataMutationIdentityCallback(ruleContext, call.Arguments.Nodes[0]) {
-				return next(access.Expression, depth)
+				return copyOf(access.Expression)
 			}
 		case "concat":
 			if depth == 0 {
 				return nil
 			}
-			if origin := next(access.Expression, depth); origin != nil {
+			if origin := copyOf(access.Expression); origin != nil {
 				return origin
 			}
 			for _, argument := range call.Arguments.Nodes {
 				// concat flattens array arguments one level, but also accepts single elements.
-				argumentDepth := depth - 1
 				if checker.CheckerIsArrayOrTupleType(
 					ruleContext.TypeChecker,
 					ruleContext.TypeChecker.GetTypeAtLocation(argument),
 				) {
-					argumentDepth = depth
-				}
-				if origin := next(argument, argumentDepth); origin != nil {
+					if origin := copyOf(argument); origin != nil {
+						return origin
+					}
+				} else if origin := next(argument, depth-1); origin != nil {
 					return origin
 				}
 			}

@@ -82,7 +82,8 @@ func correctnessNoCallerDataMutationRunMarked(test *testing.T, sourceText string
 // correctnessNoCallerDataMutationExpect asserts the reported text in source order, and that no
 // finding carries a fix. A refused contract tag (`contractTag`) is named by its tag alone, `@mutates`,
 // since its range runs on through the tag's comment. A call that hands a helper the caller's data
-// (`callerDataHandedOn`) is named with `call ` before it.
+// (`callerDataHandedOn`) is named with `call ` before it, and one that hands it a copy that still shares some
+// (`sharedInsideCopy`) with `copy `.
 func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.Result, want ...string) {
 	test.Helper()
 	// The shared assertion by message id, which proves the rule can fire; the checks below hold each
@@ -96,6 +97,9 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 			}
 			if strings.HasPrefix(want[index], "call ") {
 				wantIds[index] = correctnessNoCallerDataMutationHandedOn.Id
+			}
+			if strings.HasPrefix(want[index], "copy ") {
+				wantIds[index] = correctnessNoCallerDataMutationSharedInsideCopy.Id
 			}
 		}
 		rule_testing.ExpectFindings(test, result, wantIds...)
@@ -114,6 +118,8 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 			covered = strings.Fields(covered)[0]
 		case correctnessNoCallerDataMutationHandedOn.Id:
 			covered = "call " + covered
+		case correctnessNoCallerDataMutationSharedInsideCopy.Id:
+			covered = "copy " + covered
 		default:
 			test.Fatalf("unexpected message id %q", diagnostic.Message.Id)
 		}

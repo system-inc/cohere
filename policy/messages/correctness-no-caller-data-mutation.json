@@ -8,6 +8,10 @@
             "processState": "`ProcessStateType<Value>` on the parameter's annotation, directly or through one non-generic alias",
             "mutates": "`MutatedType<Value>` on the parameter's annotation",
             "installsAccessor": "`InstallsAccessorType<Value>` on the decorator's return type"
+        },
+        "shared": {
+            "property": "its `{{property}}`",
+            "elements": "its elements"
         }
     },
     "messages": {
@@ -15,7 +19,11 @@
             "text": "This writes into data the caller passed in. The change reaches the caller, and nothing at the call site says it will: the call reads like it hands data over, and the caller's data comes back different. Return what changed and let the caller write it, or build a new value from the parameter."
         },
         "callerDataHandedOn": {
-            "text": "This hands `{{helper}}` data that this function's own caller passed in, and `{{helper}}` changes it. That caller's data comes back different, and nothing told them it would. Give `{{helper}}` a copy, or return what changed and let the caller write it.",
+            "text": "This hands `{{helper}}` data that this function's own caller passed in, and `{{helper}}` changes it, so that caller's data comes back different. Give `{{helper}}` a copy, or return what changed and let the caller write it.",
+            "languages": ["TypeScript"]
+        },
+        "sharedInsideCopy": {
+            "text": "This hands `{{helper}}` a copy, and the copy still shares <<shared>> with this function's own caller. `{{helper}}` changes what they share, so that caller's data comes back different. Copy <<shared>> as well, or return what changed and let the caller write it.",
             "languages": ["TypeScript"]
         },
         "contractTag": {

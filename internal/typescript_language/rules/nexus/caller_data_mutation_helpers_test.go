@@ -480,7 +480,7 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 		{"a list's copy to a helper that takes an element out by a pattern", []string{
 			"function stripFirst([entry]: EntryInterface[]): void { if(entry) entry.status = ''; }",
 			"export function toPublic(entries: EntryInterface[]): EntryInterface[] { const copy = [...entries]; stripFirst(copy); return copy; }",
-		}, []string{"call stripFirst(copy)"}},
+		}, []string{"copy stripFirst(copy)"}},
 
 		{"an element, in a callback", []string{
 			strip,
@@ -562,7 +562,7 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 		{"a list's copy to a helper that changes its elements", []string{
 			settleAll,
 			"export function settled(entries: EntryInterface[]): EntryInterface[] { const copy = [...entries]; settleAll(copy); return copy; }",
-		}, []string{"call settleAll(copy)"}},
+		}, []string{"copy settleAll(copy)"}},
 		{"a list of copies to a helper that changes its elements", []string{
 			settleAll,
 			"export function settled(entries: EntryInterface[]): EntryInterface[] {",
@@ -635,7 +635,7 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 		{"what `...rest` takes to a helper that changes its elements", []string{
 			settleAll,
 			"export function settled(entries: EntryInterface[]): number { const [first, ...others] = entries; settleAll(others); return 1; }",
-		}, []string{"call settleAll(others)"}},
+		}, []string{"copy settleAll(others)"}},
 		{"to a helper that says so by its type", []string{
 			"function strip(entry: MutatedType<EntryInterface>): void { entry.status = ''; }",
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
@@ -657,11 +657,11 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 		{"a copy written in the call", []string{
 			rename,
 			"export function renamed(cart: CartInterface): number { rename({ ...cart }); return 1; }",
-		}, []string{"call rename({ ...cart })"}},
+		}, []string{"copy rename({ ...cart })"}},
 		{"a copy kept first", []string{
 			rename,
 			"export function renamed(cart: CartInterface): CartInterface { const copy = { ...cart }; rename(copy); return copy; }",
-		}, []string{"call rename(copy)"}},
+		}, []string{"copy rename(copy)"}},
 		{"a new object that holds the caller's", []string{
 			rename,
 			"export function renamed(cart: CartInterface): number { rename({ items: [], owner: cart.owner }); return 1; }",
@@ -669,7 +669,7 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 		{"what a pattern leaves", []string{
 			rename,
 			"export function renamed(cart: CartInterface): number { const { items, ...rest } = cart; rename({ ...rest, items }); return 1; }",
-		}, []string{"call rename({ ...rest, items })"}},
+		}, []string{"copy rename({ ...rest, items })"}},
 		{"to a helper that takes the property by a pattern", []string{
 			"function rename({ owner }: CartInterface): void { owner.name = ''; }",
 			"export function renamed(cart: CartInterface): number { const { owner } = cart; rename({ items: [], owner }); return 1; }",
@@ -681,16 +681,16 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 		{"to a helper that has another name for the object", []string{
 			"function rename(cart: CartInterface): void { const owner = cart.owner; owner.name = ''; }",
 			"export function renamed(cart: CartInterface): number { rename({ ...cart }); return 1; }",
-		}, []string{"call rename({ ...cart })"}},
+		}, []string{"copy rename({ ...cart })"}},
 		{"to a helper that hands it to another", []string{
 			rename,
 			"function clear(cart: CartInterface): void { rename(cart); }",
 			"export function cleared(cart: CartInterface): number { clear({ ...cart }); return 1; }",
-		}, []string{"call clear({ ...cart })"}},
+		}, []string{"copy clear({ ...cart })"}},
 		{"what `...rest` takes, handed straight on", []string{
 			"function rename(held: { owner: { name: string } }): void { held.owner.name = ''; }",
 			"export function renamed(cart: CartInterface): number { const { items, ...rest } = cart; rename(rest); return items.length; }",
-		}, []string{"call rename(rest)"}},
+		}, []string{"copy rename(rest)"}},
 		{"what `...rest` takes from a copy", []string{
 			rename,
 			"export function renamed(cart: CartInterface): number {",
@@ -698,11 +698,11 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 			"    rename({ ...rest, items });",
 			"    return 1;",
 			"}",
-		}, []string{"call rename({ ...rest, items })"}},
+		}, []string{"copy rename({ ...rest, items })"}},
 		{"a copy spread after the new object, which it replaces", []string{
 			rename,
 			"export function renamed(cart: CartInterface): number { rename({ owner: { name: '' }, ...cart }); return 1; }",
-		}, []string{"call rename({ owner: { name: '' }, ...cart })"}},
+		}, []string{"copy rename({ owner: { name: '' }, ...cart })"}},
 		{"a copy before something that may leave the object as it is", []string{
 			rename,
 			"export function renamed(cart: CartInterface): number {",
@@ -710,11 +710,11 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 			"    rename({ ...cart, ...made });",
 			"    return 1;",
 			"}",
-		}, []string{"call rename({ ...cart, ...made })"}},
+		}, []string{"copy rename({ ...cart, ...made })"}},
 		{"a copy before a name worked out as it runs", []string{
 			rename,
 			"export function renamed(cart: CartInterface, key: string): number { rename({ ...cart, [key]: {} }); return 1; }",
-		}, []string{"call rename({ ...cart, [key]: {} })"}},
+		}, []string{"copy rename({ ...cart, [key]: {} })"}},
 		{"a copy given an object only where it has none", []string{
 			rename,
 			"export function renamed(cart: CartInterface): CartInterface {",
@@ -723,7 +723,7 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 			"    rename(copy);",
 			"    return copy;",
 			"}",
-		}, []string{"call rename(copy)"}},
+		}, []string{"copy rename(copy)"}},
 
 		{"a copy with an object of its own there", []string{
 			rename,
@@ -793,7 +793,7 @@ func TestAHelperThatWritesIntoWhatItHasPutThere(test *testing.T) {
 	test.Parallel()
 
 	const handsACopy = "export function added(cart: CartInterface, item: EntryInterface): number { add({ ...cart }, item); return 1; }"
-	const call = "call add({ ...cart }, item)"
+	const call = "copy add({ ...cart }, item)"
 	// adds is a helper whose body is statement.
 	adds := func(statement string) string {
 		return "function add(cart: CartInterface, item: EntryInterface): void { " + statement + " }"
@@ -823,7 +823,7 @@ func TestAHelperThatWritesIntoWhatItHasPutThere(test *testing.T) {
 			"interface MemberInterface { home: { address: { street: string } } }",
 			"function move(member: MemberInterface): void { member.home = { ...member.home }; member.home.address.street = ''; }",
 			"export function moved(member: MemberInterface): number { move({ ...member }); return 1; }",
-		}, []string{"call move({ ...member })"}},
+		}, []string{"copy move({ ...member })"}},
 		{"the caller's own where it has one", []string{
 			adds("cart.items = cart.items ?? []; cart.items.push(item);"), handsACopy,
 		}, []string{call}},
@@ -839,7 +839,7 @@ func TestAHelperThatWritesIntoWhatItHasPutThere(test *testing.T) {
 		{"a list of its own, and then one it was handed", []string{
 			"function add(cart: CartInterface, items: EntryInterface[]): void { cart.items = []; cart.items = items; cart.items.push({ status: '', position: 0 }); }",
 			"export function added(cart: CartInterface, items: EntryInterface[]): number { add({ ...cart }, items); return 1; }",
-		}, []string{"call add({ ...cart }, items)"}},
+		}, []string{"copy add({ ...cart }, items)"}},
 		{"another property's", []string{
 			adds("cart.items = [...cart.items]; cart.owner.name = item.status;"), handsACopy,
 		}, []string{call}},
@@ -861,11 +861,11 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 	}
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"Object.assign onto a new object", []string{rename, inFunction("rename(Object.assign({}, cart));")},
-			[]string{"call rename(Object.assign({}, cart))"}},
+			[]string{"copy rename(Object.assign({}, cart))"}},
 		{"Object.assign onto a new object, kept first", []string{
 			rename,
 			inFunction("const copy: CartInterface = Object.assign({}, cart); rename(copy);"),
-		}, []string{"call rename(copy)"}},
+		}, []string{"copy rename(copy)"}},
 		{"Object.assign onto the caller's own", []string{
 			"function strip(entry: EntryInterface): void { entry.status = ''; }",
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(Object.assign(entry, { position: 0 })); return entry; }",
@@ -873,7 +873,7 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 		{"Object.assign with something after that may leave the object as it is", []string{
 			rename,
 			inFunction("const made: Partial<CartInterface> = {}; rename(Object.assign({}, cart, made));"),
-		}, []string{"call rename(Object.assign({}, cart, made))"}},
+		}, []string{"copy rename(Object.assign({}, cart, made))"}},
 		{"Object.assign of a list of them", []string{
 			rename,
 			"export function merged(carts: CartInterface[]): number { rename(Object.assign({}, ...carts)); return 1; }",
@@ -892,27 +892,27 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 		}, nil},
 
 		{"Array.from", []string{settleAll, inFunction("settleAll(Array.from(entries));")},
-			[]string{"call settleAll(Array.from(entries))"}},
+			[]string{"copy settleAll(Array.from(entries))"}},
 		{"Array.from of a Map's values", []string{
 			settleAll,
 			"export function settled(held: Map<string, EntryInterface>): number { settleAll(Array.from(held.values())); return 1; }",
-		}, []string{"call settleAll(Array.from(held.values()))"}},
+		}, []string{"copy settleAll(Array.from(held.values()))"}},
 		{"toSorted", []string{
 			settleAll,
 			inFunction("settleAll(entries.toSorted((left, right) => left.position - right.position));"),
-		}, []string{"call settleAll(entries.toSorted((left, right) => left.position - right.position))"}},
+		}, []string{"copy settleAll(entries.toSorted((left, right) => left.position - right.position))"}},
 		{"toReversed", []string{settleAll, inFunction("settleAll(entries.toReversed());")},
-			[]string{"call settleAll(entries.toReversed())"}},
+			[]string{"copy settleAll(entries.toReversed())"}},
 		{"toSpliced", []string{settleAll, inFunction("settleAll(entries.toSpliced(0, 1));")},
-			[]string{"call settleAll(entries.toSpliced(0, 1))"}},
+			[]string{"copy settleAll(entries.toSpliced(0, 1))"}},
 		{"what toSpliced puts in a new list", []string{
 			settleAll, fresh,
 			inFunction("const made = [fresh]; settleAll(made.toSpliced(0, 0, cart.items[0]!)); settleAll(made.toSpliced(0, 0, ...entries));"),
 		}, []string{
-			"call settleAll(made.toSpliced(0, 0, cart.items[0]!))", "call settleAll(made.toSpliced(0, 0, ...entries))",
+			"call settleAll(made.toSpliced(0, 0, cart.items[0]!))", "copy settleAll(made.toSpliced(0, 0, ...entries))",
 		}},
 		{"with", []string{settleAll, fresh, inFunction("settleAll(entries.with(0, fresh));")},
-			[]string{"call settleAll(entries.with(0, fresh))"}},
+			[]string{"copy settleAll(entries.with(0, fresh))"}},
 		{"what with puts in a new list", []string{
 			settleAll, fresh,
 			inFunction("const made = [fresh]; settleAll(made.with(0, entries[0]!));"),
@@ -983,9 +983,62 @@ func TestTheFindingAtACallNamesTheHelper(test *testing.T) {
 		"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
 	))
 	correctnessNoCallerDataMutationExpect(test, result, "call strip(entry)")
-	want := "This hands `strip` data that this function's own caller passed in, and `strip` changes it."
+	want := "This hands `strip` data that this function's own caller passed in, and `strip` changes it, so that " +
+		"caller's data comes back different. "
 	if got := result.Diagnostics[0].Message.Description; !strings.HasPrefix(got, want) {
 		test.Errorf("the finding reads %q, want it to start %q", got, want)
+	}
+}
+
+// Where a copy is handed over, the finding names what the copy still shares, as the first copy left it. A part taken
+// out of a copy is the caller's own again, and is told as such.
+func TestTheFindingAtACopyNamesWhatItStillShares(test *testing.T) {
+	test.Parallel()
+
+	declared := []string{
+		"interface CartInterface { items: EntryInterface[]; owner: { name: string } }",
+		"function rename(cart: CartInterface): void { cart.owner.name = ''; }",
+		"function settleFirst(cart: CartInterface): void { cart.items[0]!.position = 0; }",
+		"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
+		"function settle(entry: EntryInterface): void { if(entry.child) entry.child.position = 0; }",
+	}
+	const property = " a copy, and the copy still shares its `%` with this function's own caller. "
+	const elements = " a copy, and the copy still shares its elements with this function's own caller. "
+	for _, row := range []struct {
+		name string
+		call string
+		want string
+	}{
+		{"an object's copy", "rename({ ...cart })", strings.Replace(property, "%", "owner", 1)},
+		{"an object's copy, one of whose list's elements is changed", "settleFirst({ ...cart })",
+			strings.Replace(property, "%", "items", 1)},
+		{"a copy of a copy", "rename({ ...{ ...cart } })", strings.Replace(property, "%", "owner", 1)},
+		{"a list's copy", "settleAll([...cart.items])", elements},
+		{"some of a list", "settleAll(cart.items.filter((entry) => entry.position > 0))", elements},
+		{"two lists joined", "settleAll(cart.items.concat([]))", elements},
+		{"a copy of an element", "settle({ ...cart.items[0]! })", strings.Replace(property, "%", "child", 1)},
+		{"a copy whose list is a copy too", "settleFirst({ ...cart, items: [...cart.items] })", elements},
+		{"a copy of one of those", "settleFirst({ ...{ ...cart, items: [...cart.items] } })", elements},
+
+		{"an element out of a list's copy", "settle([...cart.items].at(1)!)", ""},
+		{"a property out of an object's copy", "settle({ ...cart.items[0]! }.child!)", ""},
+		{"a list spread over the arguments", "settle(...([[...cart.items][0]!] as const))", ""},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationHelperSource(append(
+				declared[:len(declared):len(declared)],
+				"export function changed(cart: CartInterface): number { "+row.call+"; return 1; }",
+			)...))
+			if row.want == "" {
+				correctnessNoCallerDataMutationExpect(test, result, "call "+row.call)
+				return
+			}
+			correctnessNoCallerDataMutationExpect(test, result, "copy "+row.call)
+			if got := result.Diagnostics[0].Message.Description; !strings.Contains(got, row.want) {
+				test.Errorf("the finding reads %q, want it to hold %q", got, row.want)
+			}
+		})
 	}
 }
 
