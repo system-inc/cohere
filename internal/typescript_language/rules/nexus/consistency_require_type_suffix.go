@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -47,6 +48,17 @@ var (
 	consistencyRequireTypeSuffixNoConstEnumSuffixText = policy.MessageOf(
 		"nexus/consistency-require-type-suffix",
 		"noConstEnumSuffix",
+	)
+	// consistencyRequireTypeSuffixNoConstEnumSuffixTakenText is for a constant whose kind name, or whose paired
+	// alias's, the file already has.
+	consistencyRequireTypeSuffixNoConstEnumSuffixTakenText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"noConstEnumSuffixTaken",
+	)
+	// consistencyRequireTypeSuffixNoConstEnumSuffixGlobalText is for a constant one of whose two names is a global's.
+	consistencyRequireTypeSuffixNoConstEnumSuffixGlobalText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"noConstEnumSuffixGlobal",
 	)
 	consistencyRequireTypeSuffixNoImplementationSuffixText = policy.MessageOf(
 		"nexus/consistency-require-type-suffix",
@@ -135,13 +147,58 @@ func messageNoTypeSuffix(ruleContext rule.Context, node *ast.Node, texts typeSuf
 	return rule.Message{Id: text.Id, Description: text.Render(values)}
 }
 
-func messageNoConstEnumSuffix(name string, plainName string) rule.Message {
-	return rule.Message{
-		Id: "noConstEnumSuffix",
-		Description: consistencyRequireTypeSuffixNoConstEnumSuffixText.Render(
-			map[string]string{"name": name, "suggestedName": plainName + kindSuffix},
-		),
+// messageNoConstEnumSuffix is the finding for node, an enum-shaped constant with no kind's name: the name to take with
+// its paired alias's, or which of the two the file or a global has already.
+func messageNoConstEnumSuffix(ruleContext rule.Context, node *ast.Node) rule.Message {
+	name := node.Name().Text()
+	suggestedName := nameToSuffix(node, name) + kindSuffix
+	text := consistencyRequireTypeSuffixNoConstEnumSuffixText
+	values := map[string]string{"name": name, "suggestedName": suggestedName}
+	use, usedName := useOfKindNames(ruleContext, node, suggestedName)
+	switch use {
+	case nameInFile:
+		text = consistencyRequireTypeSuffixNoConstEnumSuffixTakenText
+		values = map[string]string{"name": name, "usedName": usedName}
+	case nameOfGlobal:
+		text = consistencyRequireTypeSuffixNoConstEnumSuffixGlobalText
+		values = map[string]string{"name": name, "usedName": usedName}
+	case nameFree, nameGivenUp:
+		// A type that gives a name up has this rule's own finding, with the name it is to take.
 	}
+	return rule.Message{Id: text.Id, Description: text.Render(values)}
+}
+
+// useOfKindNames is what already has one of the two names a kind takes, kindName for node, its constant, and its paired
+// alias's, with which of the two that is. An alias that reads node's values already is the pair itself, so its name is
+// as good as free.
+func useOfKindNames(ruleContext rule.Context, node *ast.Node, kindName string) (nameUse, string) {
+	use, _ := useOfMeaning(ruleContext, ruleContext.Program, node, kindName, ast.SymbolFlagsValue)
+	if use == nameInFile || use == nameOfGlobal {
+		return use, kindName
+	}
+	aliasName := kindName + kindAliasSuffix
+	use, _ = useOfMeaning(ruleContext, ruleContext.Program, node, aliasName, ast.SymbolFlagsType)
+	if use == nameInFile && isAliasOfKind(ruleContext, node, aliasName) {
+		return nameFree, aliasName
+	}
+	return use, aliasName
+}
+
+// isAliasOfKind is whether name is, where node stands, a type alias that reads the values of node, a constant:
+// `type MoodKindType = (typeof Mood)[keyof typeof Mood]`. The constant is found in the file's own scopes, with no
+// question to the checker, so the rule reads no other file for it.
+func isAliasOfKind(ruleContext rule.Context, node *ast.Node, name string) bool {
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbolInReach(node, name)) {
+		if declaration.Kind != ast.KindTypeAliasDeclaration || !isKindAlias(declaration.Type()) {
+			continue
+		}
+		readName, _ := valueUnionReadNames(ast.SkipTypeParentheses(declaration.Type()))
+		read := symbolInReach(readName, readName.Text())
+		if slices.Contains(rule.DeclarationsIn(ruleContext.SourceFile, read), node) {
+			return true
+		}
+	}
+	return false
 }
 
 // messageNoImplementationSuffix is the finding for node, a class whose name ends in implementationSuffix: the plain
@@ -216,7 +273,8 @@ func messageExternalAfterRoleWord(name string, order externalOrder) rule.Message
 // would hide the global from the code around it, so `class MapImplementation` and `type Response` hear that `Map` and
 // `ResponseType` are globals' names, and to say which map or response it is. A name the file has is not one to take
 // either, unless what has it is a type this rule tells to give it up (useOfName). It is asked for the message alone, so
-// it changes nothing of what is reported.
+// it changes nothing of what is reported. An enum-shaped constant is held to it for both its names, the `MoodKind` it
+// takes and the `MoodKindType` paired with it (useOfKindNames).
 //
 // No fix. The new name is a judgment about what the value represents, and the rule offers four
 // suffixes precisely because it cannot tell which one is right.
@@ -348,7 +406,7 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 					!isConstEnumShape(declaration.Initializer) || strings.HasSuffix(name.Text(), kindSuffix),
 					func() bool { return false },
 					func() rule.Message {
-						return messageNoConstEnumSuffix(name.Text(), nameToSuffix(node, name.Text()))
+						return messageNoConstEnumSuffix(ruleContext, node)
 					},
 				)
 			},

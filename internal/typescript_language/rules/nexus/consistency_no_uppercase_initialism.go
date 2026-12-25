@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -41,6 +42,33 @@ var (
 		"uppercaseInitialismFileNameUnspelled",
 	)
 )
+
+// uppercaseInitialismInUseText is a message for a name the file or a global has already, with its two openings: for a
+// name with an initialism in capitals, and for a type's that opens with the interface prefix too.
+type uppercaseInitialismInUseText struct {
+	text                policy.MessageHandle
+	capitals            policy.MessageOption
+	capitalsAfterPrefix policy.MessageOption
+}
+
+// uppercaseInitialismInUseTexts are those messages by what has the name.
+var uppercaseInitialismInUseTexts = map[nameUse]uppercaseInitialismInUseText{
+	nameInFile: {
+		text:                uppercaseInitialismTakenText,
+		capitals:            uppercaseInitialismTakenText.Option("spelling", "capitals"),
+		capitalsAfterPrefix: uppercaseInitialismTakenText.Option("spelling", "capitalsAfterPrefix"),
+	},
+	nameGivenUp: {
+		text:                uppercaseInitialismGivenUpText,
+		capitals:            uppercaseInitialismGivenUpText.Option("spelling", "capitals"),
+		capitalsAfterPrefix: uppercaseInitialismGivenUpText.Option("spelling", "capitalsAfterPrefix"),
+	},
+	nameOfGlobal: {
+		text:                uppercaseInitialismGlobalText,
+		capitals:            uppercaseInitialismGlobalText.Option("spelling", "capitals"),
+		capitalsAfterPrefix: uppercaseInitialismGlobalText.Option("spelling", "capitalsAfterPrefix"),
+	},
+}
 
 // jsonSerializationMethod is the method JSON.stringify calls by name on the value it is handed, so its spelling is the
 // language's.
@@ -106,7 +134,9 @@ const jsonSerializationMethod = "toJSON"
 // Where the name's words split is a guess, `ABCart` reading Cart or art, the finding names no spelling
 // (word_casing.SuggestedName). Otherwise a parameter, a local and a function nothing outside the file can name are
 // renamed by the fix, at the declaration and every reference, as nexus/consistency-require-identifier-casing renames
-// them, and never where the new name is taken. A method, a property, a type, an import, a file and anything exported
+// them, and never where the new name is taken. A name the declaration's scope, its class or its type has already, or a
+// global has, is not one to take, so the message says which is there and asks for another, or for the type that has it
+// to be renamed first (useOfCasedName). A method, a property, a type, an import, a file and anything exported
 // are reported without one, since their references cross files.
 var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-uppercase-initialism",
@@ -185,14 +215,86 @@ func judgeUppercaseInitialismName(ruleContext rule.Context, name *ast.Node, fixa
 		ruleContext.ReportNode(name, uppercaseInitialismMessage(uppercaseInitialismUnspelledText, text, ""))
 		return
 	}
-	message := uppercaseInitialismMessage(uppercaseInitialismText, text, suggestion)
 	if fixable && name.Kind == ast.KindIdentifier {
 		if fix, isSafe := fileLocalRenameFix(ruleContext, name, suggestion); isSafe {
-			ruleContext.ReportNodeWithFixes(name, message, fix)
+			// Nothing in the file is spelled so, and the rename hides a global from no use.
+			ruleContext.ReportNodeWithFixes(name, uppercaseInitialismMessage(uppercaseInitialismText, text, suggestion),
+				fix)
 			return
 		}
 	}
-	ruleContext.ReportNode(name, message)
+	use, newName := useOfCasedName(ruleContext, name, suggestion)
+	ruleContext.ReportNode(name, uppercaseInitialismUseMessage(text, suggestion, use, newName, false))
+}
+
+// uppercaseInitialismUseMessage is the finding for name, told suggestion where use says nothing has it, and otherwise
+// told what does. isPrefixed is whether name is a type's that opens with the interface prefix, which the message says.
+func uppercaseInitialismUseMessage(
+	name string,
+	suggestion string,
+	use nameUse,
+	newName string,
+	isPrefixed bool,
+) rule.Message {
+	inUse, isInUse := uppercaseInitialismInUseTexts[use]
+	if !isInUse {
+		return uppercaseInitialismMessage(uppercaseInitialismText, name, suggestion)
+	}
+	values := map[string]string{"name": name, "suggestedName": suggestion}
+	if use == nameGivenUp {
+		values["newName"] = newName
+	}
+	spelling := inUse.capitals
+	if isPrefixed {
+		spelling = inUse.capitalsAfterPrefix
+	}
+	return rule.Message{Id: inUse.text.Id, Description: inUse.text.Render(values, spelling)}
+}
+
+// useOfCasedName is what already has suggestion where name, any declared name, would take it: for a member, another
+// member of its class, its type or its enum, and for any other name, what clashes with a name of its meaning
+// (useOfMeaning). A parameter property is both.
+func useOfCasedName(ruleContext rule.Context, name *ast.Node, suggestion string) (nameUse, string) {
+	node := name.Parent
+	meaning := ast.SymbolFlagsValue
+	switch node.Kind {
+	case ast.KindMethodDeclaration, ast.KindMethodSignature, ast.KindPropertyDeclaration, ast.KindPropertySignature,
+		ast.KindGetAccessor, ast.KindSetAccessor, ast.KindEnumMember:
+		if hasMemberBeside(node, node.Parent, suggestion) {
+			return nameInFile, ""
+		}
+		return nameFree, ""
+	case ast.KindParameter:
+		if ast.IsParameterPropertyDeclaration(node, node.Parent) &&
+			hasMemberBeside(node, node.Parent.Parent, suggestion) {
+			return nameInFile, ""
+		}
+	case ast.KindInterfaceDeclaration, ast.KindTypeAliasDeclaration, ast.KindTypeParameter:
+		meaning = ast.SymbolFlagsType
+	case ast.KindClassDeclaration, ast.KindClassExpression, ast.KindEnumDeclaration, ast.KindModuleDeclaration,
+		ast.KindImportClause, ast.KindImportSpecifier, ast.KindNamespaceImport:
+		meaning = ast.SymbolFlagsValue | ast.SymbolFlagsType | ast.SymbolFlagsNamespace
+	}
+	return useOfMeaning(ruleContext, ruleContext.Program, node, suggestion, meaning)
+}
+
+// hasMemberBeside is whether owner, the class, type or enum that holds member, has a member called name, static where
+// member is. A private name meets only private names, and a static one beside it all the same.
+func hasMemberBeside(member *ast.Node, owner *ast.Node, name string) bool {
+	if member.Name().Kind == ast.KindPrivateIdentifier {
+		return slices.ContainsFunc(owner.Members(), func(other *ast.Node) bool {
+			return other.Name() != nil && other.Name().Kind == ast.KindPrivateIdentifier &&
+				other.Name().Text() == "#"+name
+		})
+	}
+	symbol := owner.Symbol()
+	if symbol == nil {
+		return false
+	}
+	if member.Kind == ast.KindEnumMember || ast.IsStatic(member) {
+		return symbol.Exports().Get(name) != nil
+	}
+	return symbol.Members().Get(name) != nil
 }
 
 // uppercaseInitialismMessage renders one of the rule's messages for a name and, where the message names one, the
@@ -372,22 +474,6 @@ func judgeUppercaseInitialismPrefixedType(ruleContext rule.Context, node *ast.No
 		ruleContext.ReportNode(name, uppercaseInitialismMessage(uppercaseInitialismUnspelledText, name.Text(), ""))
 		return
 	}
-	text := uppercaseInitialismText
 	use, newName := useOfName(ruleContext, ruleContext.Program, node, plainName.text)
-	switch use {
-	case nameInFile:
-		text = uppercaseInitialismTakenText
-	case nameGivenUp:
-		ruleContext.ReportNode(name, rule.Message{
-			Id: uppercaseInitialismGivenUpText.Id,
-			Description: uppercaseInitialismGivenUpText.Render(map[string]string{
-				"name": name.Text(), "suggestedName": plainName.text, "newName": newName,
-			}),
-		})
-		return
-	case nameOfGlobal:
-		text = uppercaseInitialismGlobalText
-	case nameFree:
-	}
-	ruleContext.ReportNode(name, uppercaseInitialismMessage(text, name.Text(), plainName.text))
+	ruleContext.ReportNode(name, uppercaseInitialismUseMessage(name.Text(), plainName.text, use, newName, true))
 }

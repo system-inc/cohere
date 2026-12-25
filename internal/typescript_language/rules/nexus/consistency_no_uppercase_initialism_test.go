@@ -411,10 +411,6 @@ func TestConsistencyNoUppercaseInitialismRenamesWhatTheFileOwns(test *testing.T)
 		{"a parameter property", "export class Book { constructor(private bookID: number) {} }\n"},
 		{"a type", "export interface BookID { value: number }\n"},
 		{"an import alias", "import { Wire as WireAPI } from 'wire';\nexport type Kept = WireAPI;\n"},
-		{
-			"a new spelling taken in the file",
-			"export function read(rowId: number) { const rowID = rowId; return rowID; }\n",
-		},
 	}
 	for _, testCase := range unfixed {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -432,6 +428,25 @@ func TestConsistencyNoUppercaseInitialismRenamesWhatTheFileOwns(test *testing.T)
 				}
 			}
 		})
+	}
+}
+
+// A name whose new spelling is taken where it stands has no rename, and its message says so.
+func TestConsistencyNoUppercaseInitialismOffersNoRenameToANameInUse(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyNoUppercaseInitialism,
+		uppercaseInitialismFiles(
+			"subject.ts",
+			"export function read(rowId: number) { const rowID = rowId; return rowID; }\n",
+		),
+		"subject.ts",
+	)
+	rule_testing.ExpectFindings(test, result, "uppercaseInitialismTaken")
+	if fixes := result.Diagnostics[0].Fixes; len(fixes) > 0 {
+		test.Errorf("offered a rename: %v", fixes)
 	}
 }
 

@@ -6,6 +6,7 @@
         "aliasEnding": "Type alias \"{{name}}\" should end in \"Type\", \"Properties\", \"Interface\", or \"Options\"",
         "interfaceEnding": "Interface \"{{name}}\" should end in \"Interface\", \"Properties\", or \"Options\"",
         "implementationEnding": "Class \"{{name}}\" should not end in \"Implementation\"",
+        "kindEnding": "Const enum-shaped object \"{{name}}\" should end in \"Kind\", as \"ExternalKind\" when its keys and values are another system's spellings",
         "otherEndings": "Rename to \"{{suggestedName}}\", or give it another of those endings where that says better what it is. Already in use, so not one to take: {{namesInUse}}."
     },
     "messages": {
@@ -34,7 +35,13 @@
             "text": "<<interfaceEnding>>. <<otherEndings>>"
         },
         "noConstEnumSuffix": {
-            "text": "Const enum-shaped object \"{{name}}\" should end in \"Kind\", as \"ExternalKind\" when its keys and values are another system's spellings. Rename to \"{{suggestedName}}\" with a paired \"{{suggestedName}}Type\" alias, so the runtime value and the type that indexes it are visibly one thing."
+            "text": "<<kindEnding>>. Rename to \"{{suggestedName}}\" with a paired \"{{suggestedName}}Type\" alias, so the runtime value and the type that indexes it are visibly one thing."
+        },
+        "noConstEnumSuffixTaken": {
+            "text": "<<kindEnding>>, and this file already has a \"{{usedName}}\". Give it a name that says how the two differ, ending in \"Kind\", with a paired alias of that name and \"Type\"."
+        },
+        "noConstEnumSuffixGlobal": {
+            "text": "<<kindEnding>>, and \"{{usedName}}\" is already the name of a global. Give it a name that says how the two differ, ending in \"Kind\", with a paired alias of that name and \"Type\"."
         },
         "externalAfterRoleWord": {
             "text": "\"{{name}}\" puts External after its role word \"{{roleWord}}\". External goes right before the role word it describes, as ShopifyAddressExternalType, SearchResponseExternalSchema and HttpMethodExternalKind read, so spell it \"{{suggestedName}}\"."
