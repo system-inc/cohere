@@ -108,11 +108,16 @@ func (job *integrateJobRun) check(name string, share func(string) []string) (str
 			code := job.linkCohereCache()
 			ran, cohere := false, cohereRan{}
 			if code == 0 {
+				enginesBefore, started := job.swiftEngineLayerBefore(swiftEngineSelfCheck), time.Now()
 				code, ran, cohere = checkCohere(job.tree, gateCohereArguments,
 					func() []string { return gateEnvironment(share("building cohere")) },
 					func() []string { return gateEnvironment(share("cohere on the tree")) }, output)
 				job.verifySelfCheck(cohere)
 				job.selfCheckRecords = cohere.records
+				if ran {
+					// Said on a refusal too, whose seconds the compile is as much a part of.
+					job.saySwiftEngines(enginesBefore, started, swiftEngineSelfCheck)
+				}
 			}
 			if withdrawCode := job.withdrawCohereCaches(absent); code == 0 {
 				code = withdrawCode

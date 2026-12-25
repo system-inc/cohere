@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
 // The account names each cohere-swift the tests built, a binary in the job's layer that wasn't there before them, and
@@ -46,7 +48,7 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 			if ran.exit != 0 {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 			}
-			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobAccount+"swift engine built ")+`.*$`).
+			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobAccount+"swift engine ")+`.* the tests.*$`).
 				FindAllString(ran.errors, -1)
 			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobAccount+"swift engine built "+row.built+
 				", finished ") + `-?[0-9]+\.[0-9]s into the tests, ` + regexp.QuoteMeta(row.want) + `$`)
@@ -81,7 +83,7 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 			if ran.exit != 0 {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 			}
-			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobAccount+"swift engine ")+`.*$`).
+			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobAccount+"swift engine ")+`.* the tests.*$`).
 				FindAllString(ran.errors, -1)
 			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobAccount+"swift engine built "+row.built+
 				", finished ") + `-?[0-9]+\.[0-9]s into the tests, ` + regexp.QuoteMeta(row.want) + `$`)
@@ -96,5 +98,57 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 	if ran.exit != 0 || !strings.Contains(ran.errors, integrateJobAccount+"swift engine not read: the runner names "+
 		"no shared folder and no layer\n") {
 		test.Errorf("a job with no folder exited %d and said:\n%s", ran.exit, ran.errors)
+	}
+}
+
+// The self-check's cohere compiles cohere-swift when a change moved what Swift is built from, which no record of its
+// run says, so the account names the binary it left in the shared folder and the seconds into the self-check it was
+// finished (#xxs53kc, 190 s of J-rhv9vmg's 228 with no name). One that took its engine from the folder says it built
+// none, and one that refuses still says what it built, since its seconds went there all the same.
+func TestAnIntegrateJobSaysTheSwiftEngineItsSelfCheckBuilt(test *testing.T) {
+	test.Parallel()
+	const name = "cohere-swift-darwin-arm64-new"
+	const passes = `{"kind":"summary","schemaVersion":1,"label":".","language":"Go","verdict":"pass",` +
+		`"seconds":0.25,"typeErrors":0,"findings":0,"gaps":{}}`
+	for _, row := range []struct {
+		name, records string
+		builds        bool
+		exit          int
+		want          string
+	}{
+		{"one it built", passes, true, 0, `swift engine built ` + name + `, finished [1-9][0-9]*\.[0-9]s into the ` +
+			`self-check, left in the shared folder, which held none of its name before the self-check`},
+		{"none", passes, false, 0, `swift engine built none during the self-check: each came from the shared folder ` +
+			`or the cache`},
+		{"one it built, and refused", strings.Replace(passes, `"pass"`, `"fail"`, 1), true, 1, `swift engine built ` +
+			name + `, finished [1-9][0-9]*\.[0-9]s into the self-check, left in the shared folder, which held none ` +
+			`of its name before the self-check`},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+			shared, cohere := test.TempDir(), filepath.Join(test.TempDir(), "cohere")
+			// A second passes before it is finished, as a compile's would, so the account's seconds are this run's.
+			compiles := "sleep 1\n"
+			if row.builds {
+				compiles += "echo built > " + shellQuoted(filepath.Join(shared, name)) + "\n"
+			}
+			if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\n"+compiles+"echo "+
+				shellQuoted(row.records)+"\n"), 0o755); writeError != nil {
+				test.Fatal(writeError)
+			}
+			ran := fixture.integrateJob(fixture.merged(), "LOOM_CACHE_SWIFT_SHARED="+shared,
+				gateCohereVariable+"="+cohere)
+			if ran.exit != row.exit {
+				test.Fatalf("the integrate job exited %d, want %d:\n%s", ran.exit, row.exit, ran.errors)
+			}
+			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobAccount)+`swift engine .*self-check.*$`).
+				FindAllString(ran.errors, -1)
+			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobAccount) + row.want + `$`)
+			if len(said) != 1 || !want.MatchString(said[0]) {
+				test.Errorf("the account says %q, want one line matching %s:\n%s", said, want, ran.errors)
+			}
+		})
 	}
 }
