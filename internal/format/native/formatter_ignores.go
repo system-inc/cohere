@@ -288,30 +288,15 @@ func removalSpan(text string, directive printing.IgnoreComment, jsxBraces bool) 
 			start, end = len(before)-1, len(text)-len(after)+1
 		}
 	}
+	if wholeStart, wholeEnd, isAlone := ecmascripttext.WholeLines(text, start, end); isAlone {
+		return textSpan{Start: wholeStart, End: wholeEnd}
+	}
 	lineStart := strings.LastIndexByte(text[:start], '\n') + 1
 	lineEnd := len(text)
 	if newline := strings.IndexByte(text[end:], '\n'); newline >= 0 {
 		lineEnd = end + newline
 	}
 	leading, trailing := text[lineStart:start], text[end:lineEnd]
-	if ecmascripttext.TrimWhitespace(leading) == "" && ecmascripttext.TrimWhitespace(trailing) == "" {
-		span := textSpan{Start: lineStart, End: min(lineEnd+1, len(text))}
-		// A line between two blank lines takes one of them with it, so the blocks around it stay one blank line
-		// apart rather than two, and so does a last line after a blank one.
-		before := text[:lineStart]
-		blankBefore := lineStart == 0 || strings.HasSuffix(before, "\n\n") || strings.HasSuffix(before, "\n\r\n")
-		switch {
-		case blankBefore && strings.HasPrefix(text[span.End:], "\n"):
-			span.End++
-		case blankBefore && strings.HasPrefix(text[span.End:], "\r\n"):
-			span.End += 2
-		case span.End == len(text) && lineStart > 0 && strings.HasSuffix(before, "\n\r\n"):
-			span.Start -= 2
-		case span.End == len(text) && lineStart > 0 && strings.HasSuffix(before, "\n\n"):
-			span.Start--
-		}
-		return span
-	}
 	if ecmascripttext.TrimWhitespace(trailing) == "" {
 		// A CRLF line keeps its carriage return.
 		return textSpan{Start: lineStart + len(strings.TrimRight(leading, " \t")), End: end + len(trailing) -
