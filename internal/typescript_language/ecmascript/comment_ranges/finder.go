@@ -7,11 +7,10 @@ import (
 	"github.com/system-inc/cohere/internal/text"
 )
 
-// finder gathers a file's comments as it walks the tree. seen holds where each it found starts.
+// finder gathers a file's comments as it walks the tree.
 type finder struct {
 	text  string
 	found []Range
-	seen  map[int]bool
 }
 
 func (finder *finder) visit(node *ast.Node) {
@@ -98,26 +97,18 @@ func (finder *finder) skipOneTrivia(position int, end int) (int, bool) {
 		for cursor < end && text.LineTerminatorSize(finder.text, cursor) == 0 {
 			cursor++
 		}
-		finder.add(Range{Start: position, End: cursor})
+		finder.found = append(finder.found, Range{Start: position, End: cursor})
 		return cursor, true
 	case strings.HasPrefix(rest, "/*"):
 		closed := end
 		if closing := strings.Index(rest[2:], "*/"); closing >= 0 {
 			closed = position + 2 + closing + 2
 		}
-		finder.add(Range{Start: position, End: closed, IsBlock: true})
+		finder.found = append(finder.found, Range{Start: position, End: closed, IsBlock: true})
 		return closed, true
 	}
 	if size := text.WhitespaceSize(finder.text, position); size > 0 {
 		return position + size, true
 	}
 	return position, false
-}
-
-func (finder *finder) add(comment Range) {
-	if finder.seen[comment.Start] {
-		return
-	}
-	finder.seen[comment.Start] = true
-	finder.found = append(finder.found, comment)
 }

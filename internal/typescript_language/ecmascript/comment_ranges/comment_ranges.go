@@ -2,8 +2,6 @@
 package comment_ranges
 
 import (
-	"slices"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 )
 
@@ -22,10 +20,10 @@ type Range struct {
 // The text of a JSX element is a leaf that is all text, so it is skipped whole: `<p>// not a comment</p>` is words on
 // a page.
 //
-// The gaps are only those between tokens when the file parsed without errors.
+// A node's children stand in source order, so each gap is scanned once and the comments come in order. That holds for a
+// file that parsed without errors.
 func Of(sourceFile *ast.SourceFile) []Range {
-	finder := &finder{text: sourceFile.Text(), seen: map[int]bool{}}
+	finder := &finder{text: sourceFile.Text()}
 	finder.visit(sourceFile.AsNode())
-	slices.SortFunc(finder.found, func(left Range, right Range) int { return left.Start - right.Start })
 	return finder.found
 }

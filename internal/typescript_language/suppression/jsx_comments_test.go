@@ -46,6 +46,7 @@ func TestCommentsOfAJsxFile(test *testing.T) {
 		{"a string", "const a = '" + line + "'; " + block + "\n", []string{block}},
 		{"a template", "const a = `" + line + " ${b " + block + "} " + line + "`;\n", []string{block}},
 		{"a regular expression", "const a = /['\"]/; " + line + "\n", []string{line}},
+		{"a regular expression holding what opens a comment", "const a = /[/*]/; " + line + "\n", []string{line}},
 		{"an empty file but for a comment", line, []string{line}},
 		{"with no directive's word", "const a = 1; // one\n", nil},
 	} {
