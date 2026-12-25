@@ -20,11 +20,53 @@ export interface Button {
 }
 export type Handler = (event: string) => void;
 export declare class Component { mounted(): void }
+export declare function start(options: { onDone?: () => void }): void;
 export declare const emitter: Emitter;
 export declare const button: Button;
 export declare function createServer(answer: (path: string, reply: (text: string) => void) => void): void;
+// Places that hold a function for whoever reads them, whose type is handed in.
+export interface Ref<T> { current: T }
+export declare function useRef<T>(initial: T): Ref<T>;
+export declare function useState<S>(initial: S | (() => S)): [S, (next: S | ((before: S) => S)) => void];
+export declare class Holder<T> { held: T }
+export declare function accept<T>(runner: { run(): T }): void;
+// Emitters typed by their events. The first two write the listener out, the second as Node does. The others take it.
+export interface Bus<Events> { on<E extends keyof Events>(event: E, listener: (given: Events[E]) => void): void }
+type Listener<Events, E> = E extends keyof Events
+	? (Events[E] extends unknown[] ? (...given: Events[E]) => void : never) : (...given: any[]) => void;
+export declare class EventEmitter<Events> {
+	on<E extends string>(event: E, listener: Listener<Events, E>): this;
+	onAll(...listeners: (() => void)[]): this;
+}
+export interface Hooks<Events> { on<E extends keyof Events>(event: E, listener: Events[E]): void }
+type Chosen<Events, E> = E extends keyof Events ? Events[E] : never;
+export interface Choices<Events> { on<E extends string>(event: E, listener: Chosen<Events, E>): void }
+export declare class Door { get onopen(): (() => void) | null; set onopen(open: (() => void) | null) }
+export interface Options { onDone?: () => void; hooks?: { onOpen(): void } }
+export declare function configure(options: Options): void;
+export declare function Field<Value = string>(given: { onPick?: () => void; value?: Value }): JSX.Element;
+export interface Box<Value> { value: Value; maybe?: Value | undefined; onEmpty(): void }
+export declare function fill<Value>(box: Box<Value>): void;
+export interface Context<T> { Provider(given: { value: T; children?: unknown }): JSX.Element }
+export declare function createContext<T>(initial: T): Context<T>;
 declare global {
+	var onsignal: (() => void) | null;
 	function setInterval(run: () => void, wait?: number): number;
+	// A window's own members and the global ones of the same names, as the DOM and Node declare them between them.
+	interface Signal { kind: string }
+	interface SignalListener { (signal: Signal): void }
+	interface Window {
+		onsignal: (() => void) | null;
+		listen<Kind extends 'open' | 'shut'>(kind: Kind, listener: (this: Window, signal: Signal) => any): void;
+		listen(kind: string, listener: SignalListener | { handle(signal: Signal): void }): void;
+		wait(run: string | Function, time?: number): number;
+	}
+	function listen<Kind extends 'open' | 'shut'>(kind: Kind, listener: (this: Window, signal: Signal) => any): void;
+	function listen(kind: string, listener: SignalListener | { handle(signal: Signal): void }): void;
+	function wait(run: string | Function, time?: number): number;
+	function wait(run: () => void, time?: number): Signal;
+	var window: Window & typeof globalThis;
+	var self: Window & typeof globalThis;
 	namespace JSX {
 		interface Element {}
 		interface IntrinsicElements { button: { onClick?: (event: string) => void } }
@@ -266,6 +308,10 @@ func promiseInOurPlace(opening string, printed string) string {
 		"nothing else does."
 }
 
+// promiseUnheard is what a finding says where all that's wrong is an empty `.catch`.
+const promiseUnheard = "Nothing hears of a failure in this function: the `.catch` at its end does nothing with it. " +
+	"Say in it what should happen then, or in a comment why nothing should."
+
 // TestAFindingSaysWhoDoesNotWaitAndWhatToDo holds every word of the findings about a promise nobody waits for, by who
 // calls the function and whose type says that nothing is wanted back.
 func TestAFindingSaysWhoDoesNotWaitAndWhatToDo(test *testing.T) {
@@ -394,6 +440,41 @@ onShutdown(async () => {});`,
 		"kept by a library": {
 			`button.addEventListener('press', async () => {});`,
 			promiseInALibrarysPlace("`addEventListener` takes this function, and nothing waits for it when it runs"),
+		},
+
+		"an empty .catch": {`setInterval(() => upload('a').catch(() => {}), 20);`, promiseUnheard},
+		"an empty .catch in an attribute": {
+			`<button onClick={() => upload('a').catch(() => {})} />;`, promiseUnheard,
+		},
+		"an empty .catch in a property written to": {
+			`button.onpress = () => upload('a').catch(() => {});`, promiseUnheard,
+		},
+		"an empty .catch in a method of a library's class": {
+			`class Page extends Component { async mounted() { await upload('a').catch(() => {}); } }`, promiseUnheard,
+		},
+		"an empty .catch in a property of a library's options": {
+			`import { start } from './library'; start({ onDone: () => upload('a').catch(() => {}) });`, promiseUnheard,
+		},
+		"a .catch that gives null": {`setInterval(() => upload('a').catch(() => null), 20);`, promiseUnheard},
+		"a .catch that gives null, and an answer": {
+			`setInterval(() => load().catch(() => null), 20);`,
+			promiseInALibrarysPlace("`setInterval` takes this function, and nothing waits for it when it runs"),
+		},
+		"a .catch that gives null, waited for": {
+			`setInterval(async () => { await upload('a').catch(() => null); }, 20);`, promiseUnheard,
+		},
+		"a .catch that gives null, and it's read": {
+			`setInterval(async () => { const name = await load().catch(() => null); names.push(name ?? ''); }, 20);`,
+			promiseInALibrarysPlace("`setInterval` takes this function, and nothing waits for it when it runs"),
+		},
+		"an empty .catch, and an answer": {
+			`setInterval(() => load().catch(() => {}), 20);`,
+			promiseInALibrarysPlace("`setInterval` takes this function, and nothing waits for it when it runs"),
+		},
+		"an empty .catch, and our own code calls it": {
+			`later(() => upload('a').catch(() => {}));`,
+			promiseInOurPlace("`later` takes this function, and nothing waits for it when it runs, since its type",
+				" (`() => void`)"),
 		},
 
 		"forEach": {

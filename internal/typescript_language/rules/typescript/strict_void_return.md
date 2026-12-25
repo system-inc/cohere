@@ -74,9 +74,11 @@ const jobs: (() => void)[] = [async () => { await save(); }]; // this rule: an i
 Upstream reports the first line by both rules. `no-misused-promises` says what goes wrong there, that nothing waits for
 the function when it runs, and what to do about it, so this rule leaves it the place (#f3b03hs).
 
-It leaves only what that rule really reports. This rule still speaks:
+It leaves only the places that rule judges. That rule is quiet about a function seen to lose nothing, such as a timer's
+that catches everything itself, and then this one is too (#gz30c3q). This rule still speaks:
 
-- where `no-misused-promises` is off for the file, or only warns while this rule is an error;
+- where `no-misused-promises` is off for the file, or only warns while this rule is an error. A function that loses
+  nothing is reported there as any other is, since it's that rule that sees it;
 - of a kind of place it is told not to look at. Under `checksVoidReturn: false` that is all of them, and under
   `checksVoidReturn: { arguments: false }` it's the arguments of a call;
 - where it never looks: an item of a list, a function that a short arrow function gives back, and a property a class

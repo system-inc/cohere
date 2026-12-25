@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/caught_promise"
 )
 
 func buildConditionalMessage() rule.Message {
@@ -179,7 +180,12 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // Upstream says that a promise was returned "where a void return was expected", which is true and says neither what
 // goes wrong nor what to do, so people wrap the call to quiet it and the failure is as lost as before. The six
 // void-return messages say instead where the function went, that nothing waits for it, and what to do about it, under
-// upstream's ids (voidPlaceWords, #f3b03hs). strict-void-return leaves the places reported here to this rule.
+// upstream's ids (voidPlaceWords, #f3b03hs). strict-void-return leaves the places judged here to this rule.
+//
+// # Deliberate divergence: a function that loses nothing
+//
+// Upstream reports `setInterval(async () => { try { await poll(); } catch (error) { show(error); } }, 1000)`. Nothing
+// is lost there, and here it's quiet (losesNothing, #gz30c3q).
 //
 // # There are no fixes and no suggestions
 //
@@ -259,7 +265,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checked := settings.checkedVoidPlaces()
 
 		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
-		words := voidPlaceWords{typeChecker: ruleContext.TypeChecker}
+		words := voidPlaceWords{ruleContext: ruleContext}
 
 		checkArrayPredicates := func(node *ast.Node) {
 			parent := node.Parent
@@ -402,9 +408,13 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		}
 
 		checkJsxAttribute := func(node *ast.JsxAttribute) {
-			if wanted := places.ofAttribute(node); wanted != nil {
+			wanted := places.ofAttribute(node)
+			if wanted == nil {
+				return
+			}
+			if value := node.Initializer.AsJsxExpression().Expression; !losesNothing(ruleContext, value) {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage(
-					words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+					words.nobodyWaits(value, nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 
@@ -417,8 +427,9 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checkArguments := func(node *ast.Expression) {
 			misused := places.ofArguments(node)
 			for index, argument := range node.Arguments() {
-				if wanted := misused[index]; wanted != nil {
-					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(words.ofArgument(node, wanted)))
+				if wanted := misused[index]; wanted != nil && !losesNothing(ruleContext, argument) {
+					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(
+						words.ofArgument(node, argument, wanted)))
 				}
 			}
 		}
@@ -429,9 +440,17 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				return
 			}
 			for _, nodeMember := range node.Members() {
-				for _, inherited := range places.ofInheritedMember(nodeMember, heritageTypes) {
+				misused := places.ofInheritedMember(nodeMember, heritageTypes)
+				value := nodeMember
+				if ast.IsPropertyDeclaration(nodeMember) {
+					value = nodeMember.Initializer()
+				}
+				if len(misused) == 0 || losesNothing(ruleContext, value) {
+					continue
+				}
+				for _, inherited := range misused {
 					ruleContext.ReportNode(nodeMember, buildVoidReturnInheritedMethodMessage(
-						words.ofInheritedMember(nodeMember, inherited)))
+						words.ofInheritedMember(nodeMember, value, inherited)))
 				}
 			}
 		}
@@ -441,8 +460,6 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			if wanted == nil {
 				return
 			}
-			// A function's own return type is pointed at where it's written. Otherwise the whole function is, over a
-			// wider range than upstream's, which narrows it to the function's head with `getFunctionHeadLoc`.
 			value := node
 			switch {
 			case ast.IsPropertyAssignment(node):
@@ -450,31 +467,37 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			case ast.IsShorthandPropertyAssignment(node):
 				value = node.Name()
 			}
-			if ast.IsFunctionLike(value) && value.Type() != nil {
-				value = value.Type()
+			if losesNothing(ruleContext, value) {
+				return
 			}
-			ruleContext.ReportNode(value, buildVoidReturnPropertyMessage(
-				words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+			// A function's own return type is pointed at where it's written. Otherwise the whole function is, over a
+			// wider range than upstream's, which narrows it to the function's head with `getFunctionHeadLoc`.
+			reported := value
+			if ast.IsFunctionLike(value) && value.Type() != nil {
+				reported = value.Type()
+			}
+			ruleContext.ReportNode(reported, buildVoidReturnPropertyMessage(
+				words.nobodyWaits(value, nothingWaitsFor(node.Name()), wanted)))
 		}
 
 		checkReturnStatement := func(node *ast.ReturnStatement) {
 			if wanted := places.ofReturn(node); wanted != nil {
 				ruleContext.ReportNode(node.Expression, buildVoidReturnReturnValueMessage(
-					words.nobodyWaits(nothingWaitsFor(nil), wanted)))
+					words.nobodyWaits(node.Expression, nothingWaitsFor(nil), wanted)))
 			}
 		}
 
 		checkAssignment := func(node *ast.BinaryExpression) {
-			if wanted := places.ofAssignment(node); wanted != nil {
+			if wanted := places.ofAssignment(node); wanted != nil && !losesNothing(ruleContext, node.Right) {
 				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage(
-					words.nobodyWaits(nothingWaitsFor(lastNameOf(node.Left)), wanted)))
+					words.nobodyWaits(node.Right, nothingWaitsFor(lastNameOf(node.Left)), wanted)))
 			}
 		}
 
 		checkVariableDeclaration := func(node *ast.VariableDeclaration) {
 			if wanted := places.ofVariable(node); wanted != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnVariableMessage(
-					words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+					words.nobodyWaits(node.Initializer, nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 
@@ -550,6 +573,23 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		return listeners
 
 	},
+}
+
+// losesNothing is whether value, a function that gives back a promise where nothing waits for it, is seen to lose
+// nothing by that, by three things that must all hold. A library calls it, so nobody could have waited. It has no
+// answer to give. And every failure is caught inside it. The first is asked first, since it costs the least to see.
+func losesNothing(ruleContext rule.Context, value *ast.Node) bool {
+	return fateOfUnwaited(ruleContext, value) == caught_promise.Caught
+}
+
+// fateOfUnwaited is what becomes of the failures of value, and GetsOut where more than a failure may be lost: an
+// answer, or the waiting that code of our own could have done. value is nil for a class's member with no value yet.
+func fateOfUnwaited(ruleContext rule.Context, value *ast.Node) caught_promise.Fate {
+	places := libraryPlaces{voidPlaces{typeChecker: ruleContext.TypeChecker}}
+	if value == nil || !places.isLibrarysPlace(value) || !caught_promise.HasNothingToTell(ruleContext, value) {
+		return caught_promise.GetsOut
+	}
+	return caught_promise.FateOf(ruleContext, value)
 }
 
 // isSometimesThenable reports whether any member of a value's union type is thenable, upstream's

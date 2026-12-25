@@ -1,0 +1,51 @@
+// Package caught_promise answers whether anything can get out of a function that gives back a promise, where nothing
+// waits for the promise (#gz30c3q).
+//
+// `setInterval(async () => { try { await poll(); } catch (error) { show(error); } }, 1000)` loses no failure, though
+// nothing waits for it. What is seen here is the usual ways to write that: an `async` function whose work sits in one
+// `try` with a `catch`, a promise with a `.catch` at its end, and a function that only calls one of those. Anything
+// else is answered as if something could get out, so a rule that goes quiet by this answer goes quiet too seldom.
+//
+// A promise the function makes on the way counts too. One that isn't awaited where it's made fails after the `try` has
+// been left, so nothing there hears of it (loosePromises).
+//
+// It reads the function's own body and the ones that body calls in the same file. A function from another file, a
+// parameter, a method and one taken out of a hook's result can't be seen.
+package caught_promise
+
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
+
+// Fate is what becomes of the failures of a function that gives back a promise.
+type Fate string
+
+const (
+	// GetsOut is a function some failure may get out of, and any that can't be seen to catch them all.
+	GetsOut Fate = "GetsOut"
+
+	// Unheard is one that would be Caught, but for the `.catch` at its end, which does nothing: `.catch(() => {})`, or
+	// `.catch(() => null)`, with no comment to say why.
+	Unheard Fate = "Unheard"
+
+	// Caught is one whose every failure is caught inside it.
+	Caught Fate = "Caught"
+)
+
+// FateOf is what is seen to become of every failure of given, a function where it is handed over or an object's or a
+// class's method.
+//
+// A plain call may fail anywhere, and is let pass before the `try`, after it and in the `catch`: `setError(error)`
+// fails no more quietly there than in a callback that isn't `async`. `JSON.parse` and `new URL` are the two whose whole
+// point is to throw on what they're given, so those are not.
+func FateOf(ruleContext rule.Context, given *ast.Node) Fate {
+	judgment := newPromiseJudgment(ruleContext)
+	switch {
+	case !judgment.isFunctionCaught(judgment.functionOf(given), atItsEnd):
+		return GetsOut
+	case judgment.isUnheard:
+		return Unheard
+	}
+	return Caught
+}

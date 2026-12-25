@@ -98,9 +98,9 @@ func DecodeStrictVoidReturnOptions(raw []byte) (StrictVoidReturnOptions, error) 
 //
 // # Deliberate divergence: a promise is no-misused-promises' to report
 //
-// Upstream's two rules both report `later(async () => {})`. Here a place that one reports is left to it, where it is on
-// and as severe as this rule (isLeftToPromiseRule). Its own judgment and its own options are asked, so what it is told
-// not to look at, or never does, is still reported here.
+// Upstream's two rules both report `later(async () => {})`. Here a place that one judges is left to it, where it is on
+// and as severe as this rule (isLeftToPromiseRule), whether it reports the promise or sees that nothing is lost. Its
+// own judgment and its own options are asked, so what it is told not to look at, or never does, is still reported here.
 var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	Name: "@typescript-eslint/strict-void-return",
 
