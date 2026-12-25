@@ -98,7 +98,8 @@ func TestAReducerThatFillsSomethingNewIsQuiet(test *testing.T) {
 			callerDataMutationTotalling("return entries.reduce(add, entries.reduce(pass, kept));"),
 		}, false},
 		{"what another reduce answers, which is read again", of(
-			"const first = entries.reduce(add, {}); const all = entries.reduce(add, first); return [first, all];"), false},
+			"const first = entries.reduce(add, {}); const all = entries.reduce(add, first); return [first, all];",
+		), false},
 		{"what another reduce answers, whose reducer keeps it", []string{
 			"let last: TotalInterface = {};",
 			"function hold(total: TotalInterface): TotalInterface { last = total; return total; }",
