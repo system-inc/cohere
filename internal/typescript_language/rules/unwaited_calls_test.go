@@ -193,10 +193,10 @@ func TestAFileOfTestsIsLookedThroughOnce(test *testing.T) {
 		// the file was looked through for it.
 		found, answered, looked int
 	}{
-		"it ends its process":        {imported + tests + "process.exit();\n", 300, 1, 1},
-		"it has an exit code":        {imported + tests + "process.exitCode = 1;\n", 0, 1, 1},
-		"it holds neither name":      {imported + tests, 0, 1, 0},
-		"an exit, and no test":       {"load();\nprocess.exit();\n", 1, 0, 0},
+		"it ends its process":   {imported + tests + "process.exit();\n", 300, 1, 1},
+		"it has an exit code":   {imported + tests + "process.exitCode = 1;\n", 0, 1, 1},
+		"it holds neither name": {imported + tests, 0, 1, 0},
+		"an exit, and no test":  {"load();\nprocess.exit();\n", 1, 0, 0},
 		"an exit, and one in a test": {
 			imported + "void test('a', () => { test('b', () => {}); });\nprocess.exit();\n", 1, 0, 0,
 		},
