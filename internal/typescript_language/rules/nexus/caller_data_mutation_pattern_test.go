@@ -505,6 +505,36 @@ func TestAPartACallbacksPatternTakesIsJudgedAsItsDottedForm(test *testing.T) {
 	})
 }
 
+// A default in the function's head stands in for a caller who hands over nothing, so a write to what one did hand over is
+// reported. In the body, a name with a default may be the new list, and is quiet.
+func TestADefaultInAFunctionsHeadIsStillTheCallers(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"in the parameter's own pattern", []string{
+			"export function last({ stops = [] }: { stops?: string[] }): string | undefined { return stops.pop(); }",
+		}, []string{"stops.pop"}},
+		{"of the parameter itself", []string{
+			"export function last(stops: string[] = []): string | undefined { return stops.pop(); }",
+		}, []string{"stops.pop"}},
+		{"in a pattern in the body", []string{
+			"export function last(route: { stops?: string[] }): string | undefined {",
+			"    const { stops = [] } = route;",
+			"    return stops.pop();",
+			"}",
+		}, nil},
+		{"by `??` in the body", []string{
+			"export function last(route: { stops?: string[] }): string | undefined {",
+			"    const stops = route.stops ?? [];",
+			"    return stops.pop();",
+			"}",
+		}, nil},
+		{"a parameter that is given another value", []string{
+			"export function last(stops?: string[]): string | undefined { stops = stops ?? []; return stops.pop(); }",
+		}, nil},
+	})
+}
+
 // A part of React's state is followed back through the same patterns, so a helper's write to one is reported where it
 // stands, as a write to the whole state is.
 func TestAPartOfReactsStateHandedToAHelperReportsItsWrite(test *testing.T) {

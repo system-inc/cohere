@@ -29,6 +29,10 @@ forms are:
 - a host's own part, `const { dataset } = element; dataset.open = 'yes';`;
 - a name that is written again, `let { stops } = route; stops = [...stops]; stops.pop();`.
 
+A default in the function's head is different: `function lastStop({ stops = [] }: RouteType) { return stops.pop(); }` is
+reported, and so is `function last(stops: StopType[] = []) { return stops.pop(); }`. A caller who hands over a list loses
+a stop from it.
+
 An array pattern is followed into a list or a tuple alone. `const [first] = route.marks`, where `marks` is a Set, isn't.
 
 These are writes as well:
@@ -453,7 +457,8 @@ Each is a missed finding, never a false one.
   `ProxyHandler`, in an object that is typed as one or a class that implements it.
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
-- **A parameter the function reassigns** anywhere, its defaults included: a write may land in the copy.
+- **A parameter the function gives another value** anywhere, `stops = stops ?? []`: a write may land in the new one. A
+  default in the function's head, `stops = []`, is no such thing, and the write is reported.
 - **A chain through `this`, an unknown call's result, or a cast**, and a target typed `any`.
   The array contracts above are the supported call results.
 - **`list.length = 0`**: `length` is declared by the default library, so the truncation of a caller's
