@@ -50,13 +50,12 @@ func newStatementReach(
 		reach.readAfter(directive.End)
 		return reach
 	}
-	if isAbove {
-		// The code is behind the other comment, which formatting gives the line this one covers.
-	} else if sibling := siblingOf(source, braces, -1); sibling != nil {
+	// Above another comment, which formatting gives the line this one covers, only the code behind that one counts.
+	if sibling := siblingOf(source, braces, -1); sibling != nil && !isAbove {
 		reach.beforeAnchor = scanner.SkipTrivia(source, braces.Pos())
 		reach.before = append(reach.before, core.NewTextRange(scanner.SkipTrivia(source, sibling.Pos()), sibling.End()))
-	} else {
-		reach.readBefore(scanner.SkipTrivia(source, firstOfComments(source, braces).Pos()))
+	} else if !isAbove {
+		reach.readBefore(scanner.SkipTrivia(source, firstOfComments(braces).Pos()))
 	}
 	if sibling := siblingOf(source, braces, 1); sibling != nil {
 		reach.afterStart = braces.End()
@@ -91,18 +90,10 @@ func isBeforeComment(source string, braces *ast.Node) bool {
 	return false
 }
 
-// firstOfComments is the first of the comments in braces that braces is among, with nothing but blanks between them.
-func firstOfComments(source string, braces *ast.Node) *ast.Node {
-	first := braces
+// firstOfComments is the first comment in braces in front of braces, or braces itself.
+func firstOfComments(braces *ast.Node) *ast.Node {
 	children := braces.Parent.Children().Nodes
-	for _, child := range slices.Backward(children[:slices.Index(children, braces)]) {
-		if isEmptyJsxExpression(child) {
-			first = child
-		} else if !isJsxBlank(source, child) {
-			break
-		}
-	}
-	return first
+	return children[slices.IndexFunc(children, isEmptyJsxExpression)]
 }
 
 // isJsxBlank is whether a child of a JSX element is only blanks, or the `{' '}` that formatting writes for one.
