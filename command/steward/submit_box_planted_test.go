@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
 // The planted cases pass on the proof's own exit and count together. A step that differs or tests nothing is said by
@@ -40,7 +42,7 @@ func TestABoxesPlantedCasesPassOnTheProofsOwnCount(test *testing.T) {
 		built := submitBoxBinaries{directory: directory, cohere: filepath.Join(directory, "cohere"),
 			proof: filepath.Join(directory, "proof")}
 		script := "#!/bin/sh\ncat <<'SAID'\n" + row.said + "SAID\necho \"$@\" > arguments\nexit " + row.exit + "\n"
-		if writeError := os.WriteFile(built.proof, []byte(script), 0o755); writeError != nil {
+		if writeError := executable_testing.WriteFile(built.proof, []byte(script), 0o755); writeError != nil {
 			test.Fatal(writeError)
 		}
 		var said strings.Builder
