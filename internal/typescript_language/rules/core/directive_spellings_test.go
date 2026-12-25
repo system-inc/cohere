@@ -30,6 +30,7 @@ func proseNaming(ruleName string) []string {
 	return []string{
 		"// we use cohere-disable-line " + ruleName, "// cohere-disabled " + ruleName,
 		"/* verify-disable-lines " + ruleName + " */", "// cohere disable-line " + ruleName, "// coherent " + ruleName,
+		"// cohere-disable is no way to answer " + ruleName,
 	}
 }
 
