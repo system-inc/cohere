@@ -97,3 +97,16 @@ func TestAllReadsTheSameCommentsOfAJsxFile(test *testing.T) {
 		test.Errorf("a JSX file gives %+v, want %+v", got, want)
 	}
 }
+
+// A file that doesn't parse can hold a comment where its tree says text: a JSX file can't hold a type assertion, so the
+// rest of the file after one is taken for an element's.
+func TestAllFindsACommentAfterATypeAssertionInAJsxFile(test *testing.T) {
+	test.Parallel()
+	sourceFile := parseSourceForTestAs(test, "const a = <T>/* one */ b;\n", core.ScriptKindTSX)
+	if len(sourceFile.Diagnostics()) == 0 {
+		test.Fatal("the file parses, so this proves nothing")
+	}
+	if got := All(sourceFile); len(got) != 1 || got[0].Text != "/* one */" {
+		test.Errorf("the comments are %+v, want /* one */ alone", got)
+	}
+}
