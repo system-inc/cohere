@@ -177,6 +177,14 @@ func askGoEnvironment(
 
 // runGoEnvironment runs go env with arguments in workspace under environment, the whole one, and reads its answer
 // (askGoEnvironment), calling started, when it is not nil, once its child has started, or has failed to.
+//
+// It runs with no cache program, whatever `GOCACHEPROG` names in environment (#b4esgzx). Asked for the C flags, go env
+// makes `GOGCCFLAGS` too, trying the C compiler's flags, and looks each answer up in the build cache, for which go
+// starts the program and waits until it answers: once for each build a run checks, 0.8 s of a run whose program took
+// 0.4 s to start. With none it reads the same answers from the disk cache, which go opens under a program too. Nothing
+// asked for here moves with it: `GOCACHEPROG` and `GOGCCFLAGS` are the only two that could, and neither is asked
+// (goEnvironmentNames). The commands after it run under environment as it is, so go list -compiled still builds
+// through the program. One a go env file names still runs, as for the lister (goOutput).
 func runGoEnvironment(
 	workspace string,
 	environment []string,
@@ -185,7 +193,8 @@ func runGoEnvironment(
 ) (map[string]string, error) {
 	command := exec.Command("go", arguments...)
 	command.Dir = workspace
-	command.Env = append(slices.Clone(environment), "PWD="+workspace)
+	// exec keeps the last of a name.
+	command.Env = append(slices.Clone(environment), "GOCACHEPROG=", "PWD="+workspace)
 	var output bytes.Buffer
 	var standardError bytes.Buffer
 	command.Stdout = &output
