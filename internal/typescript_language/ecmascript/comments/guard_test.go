@@ -50,8 +50,8 @@ func TestCommentGuardHandlesEverySeparator(test *testing.T) {
 			test.Parallel()
 			sourceFile := parseSourceForTest(test, testCase.sourceText)
 
-			guarded := All(sourceFile)
-			reference := AllWithoutGuard(sourceFile)
+			guarded := scanned(sourceFile, canBeginAt)
+			reference := scanned(sourceFile, anywhere)
 
 			if len(guarded) != testCase.wantCount {
 				test.Fatalf("expected %d comments, guard found %d", testCase.wantCount, len(guarded))
@@ -213,8 +213,8 @@ func TestCommentGuardFindsTheSameCommentsInEveryPlacement(test *testing.T) {
 			test.Parallel()
 			sourceFile := parseSourceForTestAs(test, testCase.sourceText, testCase.scriptKind)
 
-			guarded := All(sourceFile)
-			reference := AllWithoutGuard(sourceFile)
+			guarded := scanned(sourceFile, canBeginAt)
+			reference := scanned(sourceFile, anywhere)
 
 			got := make([]placedComment, 0, len(guarded))
 			for _, comment := range guarded {

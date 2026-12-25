@@ -2,7 +2,6 @@ package suppression
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 )
@@ -22,7 +21,7 @@ type commentSpan struct {
 // Everywhere else scanComments reads the text, and so it does in a JSX file that didn't parse, whose tree can end an
 // element's text far from where its writer did.
 func commentsOf(sourceFile *ast.SourceFile) []commentSpan {
-	if sourceFile.LanguageVariant != core.LanguageVariantJSX || len(sourceFile.Diagnostics()) > 0 {
+	if !comment_ranges.NeedsTree(sourceFile) {
 		return scanComments(sourceFile.Text())
 	}
 	if !directives.MayHold(sourceFile.Text()) {

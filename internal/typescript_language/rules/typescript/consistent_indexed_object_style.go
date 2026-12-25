@@ -177,7 +177,7 @@ var ConsistentIndexedObjectStyle = rule.Rule[ConsistentIndexedObjectStyleOptions
 		// The comment ranges are scanned out of the source text here rather than read from the
 		// shelf's `comments.ForFile`, and that is a measured decision rather than a preference.
 		// Probed on upstream's own case, a line comment sitting between a mapped type's opening
-		// brace and its key: `comments.ForFile` returned zero comments for it. That helper anchors
+		// brace and its key: `comments.ForFile` returned zero comments for it in a `.ts` file. There it anchors
 		// its scan on node positions and documents a known family of gaps around empty lists; this
 		// comment falls in a different gap, before the key of a mapped type. The question here is
 		// narrower than the one that helper answers, being only "is any byte in this range inside a
