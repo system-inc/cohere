@@ -350,7 +350,8 @@ func TestAPartHandedToAHelperReportsAsItsDottedFormDoes(test *testing.T) {
 			"let maybe = route.maybe ?? []; maybe = route.stops; label(maybe);", "call label(maybe)"},
 		{"a callback's own, given the caller's again",
 			"route.list.forEach(({ tags }) => { tags = route.stops; label(tags); });",
-			"route.list.forEach((stop) => { let tags = stop.tags; tags = route.stops; label(tags); });", "call label(tags)"},
+			"route.list.forEach((stop) => { let tags = stop.tags; tags = route.stops; label(tags); });",
+			"call label(tags)"},
 		{"what is left of a list", "const [, ...others] = route.list; stripAll(others);",
 			"const others = route.list.slice(1); stripAll(others);", "copy stripAll(others)"},
 		{"what is left of an object", "const { stops, ...rest } = route; use(stops); stripTail(rest);",
@@ -424,6 +425,83 @@ func TestAPartHandedToAHelperIsQuietAsItsDottedFormIs(test *testing.T) {
 	})
 }
 
+// A pattern in a callback's own parameter takes a part of each element, and is judged as the part taken by a dot is. A
+// default of the parameter itself is read on neither side.
+func TestAPartACallbacksPatternTakesIsJudgedAsItsDottedForm(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunPairs(test, []callerDataMutationPair{
+		{"a part", "route.list.forEach(({ tags }) => { const kept = tags; label(kept); });",
+			"route.list.forEach((stop) => { const kept = stop.tags; label(kept); });", "call label(kept)"},
+		{"a part one further in", "[route].forEach(({ tail: { tags } }) => { const kept = tags; label(kept); });",
+			"[route].forEach((each) => { const kept = each.tail.tags; label(kept); });", "call label(kept)"},
+		{"one that may be new", "[route].forEach(({ maybe = [] }) => { const kept = maybe; label(kept); });",
+			"[route].forEach((each) => { const kept = each.maybe ?? []; label(kept); });", "call label(kept)"},
+		{"a new one where the default is the caller's",
+			"[fresh].forEach(({ spare = route.tail }) => { const kept = spare; strip(kept); });",
+			"[fresh].forEach((each) => { const kept = each.spare ?? route.tail; strip(kept); });", "call strip(kept)"},
+		{"what is left of an object",
+			"[route].forEach(({ stops, ...rest }) => { use(stops); stripTail(rest); });",
+			"[route].forEach((each) => { const rest = { ...each }; stripTail(rest); });", "copy stripTail(rest)"},
+		{"what is left of a list", "route.rows.forEach(([, ...others]) => stripAll(others));",
+			"route.rows.forEach((row) => { const others = row.slice(1); stripAll(others); });",
+			"copy stripAll(others)"},
+		{"an element", "route.rows.forEach(([first]) => strip(first!));",
+			"route.rows.forEach((row) => { const first = row[0]; strip(first!); });", "call strip(first!)"},
+		{"a value of a table's entries", "Object.entries(route.byId).forEach(([, stop]) => strip(stop));",
+			"Object.entries(route.byId).forEach((pair) => { const stop = pair[1]; strip(stop); });",
+			"call strip(stop)"},
+		{"a value of a Map's pairs", "[...route.byName].forEach(([, stop]) => strip(stop));",
+			"[...route.byName].forEach((pair) => { const stop = pair[1]; strip(stop); });", "call strip(stop)"},
+		{"a value of a Map", "route.byName.forEach(({ tags }) => label(tags));",
+			"route.byName.forEach((stop) => { const tags = stop.tags; label(tags); });", "call label(tags)"},
+		{"a reduce's element", "route.list.reduce((count, { tags }) => { label(tags); return count; }, 0);",
+			"route.list.reduce((count, stop) => { const tags = stop.tags; label(tags); return count; }, 0);",
+			"call label(tags)"},
+		{"a reduce's running value that starts from the first",
+			"route.list.reduce(({ tags }, stop) => { label(tags); return stop; });",
+			"route.list.reduce((all, stop) => { const tags = all.tags; label(tags); return stop; });",
+			"call label(tags)"},
+		{"a member of a table's copy, by a key",
+			"[{ ...route.byId }].forEach(({ [key]: stop }) => strip(stop!));",
+			"[{ ...route.byId }].forEach((table) => { const stop = table[key]; strip(stop!); });",
+			"call strip(stop!)"},
+		{"the caller's own, with a new default for the parameter",
+			"[route.tail].forEach(({ tags } = made) => label(tags));",
+			"[route.tail].forEach((stop = made) => { const tags = stop.tags; label(tags); });", "call label(tags)"},
+		{"the caller's own element, with a new default for the parameter",
+			"[route.list].forEach(([first] = [made]) => strip(first!));",
+			"[route.list].forEach((list = [made]) => { const first = list[0]; strip(first!); });",
+			"call strip(first!)"},
+
+		{"a host's table", "[element].forEach(({ dataset }) => mark(dataset));",
+			"[element].forEach((each) => { const dataset = each.dataset; mark(dataset); });", ""},
+		{"a host's table, in a project's object", "[route].forEach(({ element: { dataset } }) => mark(dataset));",
+			"[route].forEach((each) => { const dataset = each.element.dataset; mark(dataset); });", ""},
+		{"a host's table, of a reduce's element",
+			"[element].reduce((count, { dataset }) => { mark(dataset); return count; }, 0);",
+			"[element].reduce((count, each) => { const dataset = each.dataset; mark(dataset); return count; }, 0);",
+			""},
+		{"what a host holds, though it's of a project's type", "[route.result].forEach(({ value }) => strip(value));",
+			"[route.result].forEach((each) => { const value = each.value; strip(value); });", ""},
+		{"a reduce's running value that starts from a new one",
+			"route.list.reduce(({ tags }) => { label(tags); return made; }, made);",
+			"route.list.reduce((all) => { const tags = all.tags; label(tags); return made; }, made);", ""},
+		{"a new element, with the caller's own for the parameter's default",
+			"[[made]].forEach(([first] = [route.tail]) => strip(first!));",
+			"[[made]].forEach((list = [route.tail]) => { const first = list[0]; strip(first!); });", ""},
+		{"a part given a list of its own, whose write isn't followed",
+			"[route].forEach(({ tail }) => { tail.tags = []; tag(tail); });",
+			"[route].forEach((each) => { const tail = each.tail; tail.tags = []; tag(tail); });", ""},
+		{"one given a list of its own", "route.list.forEach(({ tags }) => { tags = [...tags]; label(tags); });",
+			"route.list.forEach((stop) => { let tags = stop.tags; tags = [...tags]; label(tags); });", ""},
+		{"a part of an `any`", "[route.loose].forEach(({ list }) => label(list));",
+			"[route.loose].forEach((loose) => { const list = loose.list; label(list); });", ""},
+		{"a part written where it's taken", "route.list.forEach(({ tags }) => { tags.push('a'); });",
+			"route.list.forEach((stop) => { stop.tags.push('a'); });", ""},
+	})
+}
+
 // A part of React's state is followed back through the same patterns, so a helper's write to one is reported where it
 // stands, as a write to the whole state is.
 func TestAPartOfReactsStateHandedToAHelperReportsItsWrite(test *testing.T) {
@@ -441,6 +519,12 @@ func TestAPartOfReactsStateHandedToAHelperReportsItsWrite(test *testing.T) {
 			"tag(first!); setHeld([]);"},
 		{"what is left of it", "const [held, setHeld] = useState<StopType>(spare); const { note, ...rest } = held;",
 			"tag({ ...rest, note }); setHeld(spare);"},
+		{"a part of it, in its updater", "const [held, setHeld] = useState<RouteType>(route); use(held);",
+			"setHeld((current) => { tag(current.tail); return route; });"},
+		{"a part of it, by its updater's pattern", "const [held, setHeld] = useState<RouteType>(route); use(held);",
+			"setHeld(({ tail }) => { tag(tail); return route; });"},
+		{"an element of it, by its updater's pattern", "const [held, setHeld] = useState<StopType[]>([]); use(held);",
+			"setHeld(([first]) => { tag(first!); return []; });"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -500,6 +584,8 @@ func TestAHalfWrittenPatternIsJudged(test *testing.T) {
 		"const [[first, part], ...[rest]] = [[made, route.tail], made]",
 		"for(const { tags: part } of route.list)",
 		"for(const [part, rest] of [[made, route.tail]])",
+		"route.list.forEach(({ tags: part = [], ...rest }) =>",
+		"route.rows.forEach(([{ tags: part }, ...rest] = []) =>",
 	} {
 		test.Run(pattern, func(test *testing.T) {
 			test.Parallel()
