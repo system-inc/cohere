@@ -66,18 +66,22 @@ func (finder *finder) scanTrivia(position int, end int) {
 // scanGap records the comments in text that holds only trivia and tokens that are not nodes:
 // punctuation, keywords and operators. Quoted text is skipped as a guard, should a string ever sit in
 // a gap, so its contents can never be read as a comment.
+//
+// Only a slash opens a comment, so every other byte but a quote is passed over unasked: the letters of names, the
+// blanks and the marks are most of a file. No byte of a character outside ASCII is a slash or a quote.
 func (finder *finder) scanGap(position int, end int) {
 	cursor := max(position, finder.start)
 	for cursor < end {
-		next, isTrivia := finder.skipOneTrivia(cursor, end)
-		if isTrivia {
+		switch character := finder.text[cursor]; character {
+		case '/':
+			next, isTrivia := finder.skipOneTrivia(cursor, end)
+			if !isTrivia {
+				next = cursor + 1
+			}
 			cursor = next
-			continue
-		}
-		switch quote := finder.text[cursor]; quote {
 		case '"', '\'', '`':
 			cursor++
-			for cursor < end && finder.text[cursor] != quote {
+			for cursor < end && finder.text[cursor] != character {
 				if finder.text[cursor] == '\\' {
 					cursor++
 				}

@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -215,14 +216,26 @@ var commentsAToolReads = []string{
 	"// #region Words",
 	"// #endregion",
 	"// tslint:disable-next-line:no-eval",
+	"//! Name 1.0",
+	"// region Words",
+	"// endregion",
+	"// region names are sorted",
+	"//# sourceMappingURL=Thing.js.map",
+	`/// <amd-module name="Thing" />`,
+	`/// <amd-dependency path="Thing" />`,
+	"// deno-lint-ignore no-explicit-any",
+	"// deno-lint-ignore-file",
 }
 
+// headersOfImports are line comments the import rule writes, or takes for one of its own.
+var headersOfImports = []string{"// Dependencies - Local", "// Dependencies", "// Dependency - Nexus"}
+
 // A comment a tool reads stays a line comment wherever it stands in a stack, right above what it stood above, and the
-// words over it fold by themselves (#s0ywd50).
+// words over it fold by themselves (#s0ywd50). So does the header of a group of imports (#nhsgb9r).
 func TestConsistencyNoLongLineCommentFoldsAroundADirective(test *testing.T) {
 	test.Parallel()
 	const code = "export const value = 1;\n"
-	for _, comment := range commentsAToolReads {
+	for _, comment := range slices.Concat(commentsAToolReads, headersOfImports) {
 		reachesDown := strings.Contains(comment, "@ts-ignore") || strings.Contains(comment, "@ts-expect-error")
 		below := proseBlock(5)
 		if reachesDown {
@@ -307,6 +320,16 @@ func TestConsistencyNoLongLineCommentNeverWritesADirective(test *testing.T) {
 		{"a biome-ignore, which Biome reads on any line of a block",
 			proseLines(4) + "// biome-ignore lint/security/noGlobalEval: why\n",
 			"/*\n" + strings.Repeat(" * words\n", 4) + " * biome-ignore lint/security/noGlobalEval: why\n */\n"},
+		{"words that are a little off what a tool reads",
+			"// ! important\n// regional sales\n// deno-lint-ignored\n//# sourceMap\n/// <amd-modules />\n",
+			"/*\n * ! important\n * regional sales\n * deno-lint-ignored\n * # sourceMap\n * / <amd-modules />\n */\n"},
+		{"a sentence that opens as a header of imports does", "// Dependencies are listed here\n" + proseLines(4),
+			"/*\n * Dependencies are listed here\n" + strings.Repeat(" * words\n", 4) + " */\n"},
+		{"everyday notes with a word much like a header's",
+			"// dependents hear of it first\n// dependence on order is fine\n// deficiencies - see below\n" +
+				"// dependent - and never alone\n// descendants\n",
+			"/*\n * dependents hear of it first\n * dependence on order is fine\n * deficiencies - see below\n" +
+				" * dependent - and never alone\n * descendants\n */\n"},
 		{"a word that is no directive", "// eslint-disabled\n" + proseLines(4),
 			"/*\n * eslint-disabled\n" + strings.Repeat(" * words\n", 4) + " */\n"},
 	}

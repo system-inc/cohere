@@ -29,8 +29,8 @@ func parsedFile(test *testing.T, name string, text string) *ast.SourceFile {
 	test.Helper()
 	root := test.TempDir()
 	for file, contents := range map[string]string{
-		"tsconfig.json": `{"compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler",
-			"strict": true, "noEmit": true, "allowJs": true, "checkJs": true}}`,
+		"tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "target": "ES2022", "module": "esnext",
+			"moduleResolution": "bundler", "strict": true, "noEmit": true, "allowJs": true, "checkJs": true}}`,
 		name: text,
 	} {
 		if writeError := os.WriteFile(filepath.Join(root, file), []byte(contents), 0o644); writeError != nil {

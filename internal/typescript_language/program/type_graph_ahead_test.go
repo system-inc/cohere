@@ -15,8 +15,8 @@ import (
 func TestATypeGraphBegunAheadIsTheSameOne(test *testing.T) {
 	test.Parallel()
 	root := writeProject(test, map[string]string{
-		"tsconfig.json": `{ "compilerOptions": { "target": "ES2022", "strict": true, "noEmit": true, ` +
-			`"types": [] }, "include": ["./*.ts"] }`,
+		"tsconfig.json": `{ "compilerOptions": { "lib": ["ES2022"], "target": "ES2022", "strict": true, ` +
+			`"noEmit": true, "types": [] }, "include": ["./*.ts"] }`,
 		"a.ts":       "import { used } from './b';\n\nexport const again = used;\n",
 		"b.ts":       "export const used = 1;\n",
 		"globals.ts": "export {};\n\ndeclare global {\n    interface Everywhere {}\n}\n",
@@ -51,7 +51,8 @@ func TestAGraphLetGoWhileItsTypeGraphIsMadeEndsNothing(test *testing.T) {
 	test.Parallel()
 	const count = 40
 	files := map[string]string{
-		"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
+		"/project/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "types": []}, ` +
+			`"include": ["*.ts"]}`,
 	}
 	for index := range count {
 		files[fmt.Sprintf("/project/file%d.ts", index)] = fmt.Sprintf(
@@ -87,8 +88,9 @@ func TestAGraphLetGoGivesNoFingerprintItNeverMade(test *testing.T) {
 		graph, buildError := program.Build(program.Options{
 			ConfigurationFileName: "/project/tsconfig.json", CurrentDirectory: "/project",
 			FileSystem: program.NewMemoryFileSystem(map[string]string{
-				"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
-				"/project/file.ts":       "export const held = 1;\n",
+				"/project/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "types": []}, ` +
+					`"include": ["*.ts"]}`,
+				"/project/file.ts": "export const held = 1;\n",
 			}),
 		})
 		if buildError != nil {

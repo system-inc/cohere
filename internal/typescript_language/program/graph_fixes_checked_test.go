@@ -16,8 +16,9 @@ import (
 func TestFixesThatChangeWhoSeesWhomAreTold(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
-		"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "strict": true, "module": "esnext",` +
-			` "moduleResolution": "bundler", "allowImportingTsExtensions": true, "types": []}, "include": ["*.ts"]}`,
+		"/project/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "strict": true, ` +
+			`"module": "esnext", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "types": []}, ` +
+			`"include": ["*.ts"]}`,
 		"/project/first.ts":  "export interface First {\n  one: string;\n}\nexport const first = 1;\n",
 		"/project/second.ts": "export const second = 2;\n",
 		// Seen by those who import a.ts, until that hands on what another file declares.
@@ -94,11 +95,12 @@ func TestFixesThatChangeWhoSeesWhomAreTold(test *testing.T) {
 func TestTheKeyOfFixesIsOfTheFilesThatSeeThem(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
-		"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
-		"/project/read.ts":       "export const read = 1;\n",
-		"/project/fixed.ts":      "import { read } from './read';\nexport let fixed = read;\n",
-		"/project/sees.ts":       "import { fixed } from './fixed';\nexport const sees = fixed;\n",
-		"/project/apart.ts":      "import { read } from './read';\nexport const apart = read;\n",
+		"/project/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "types": []}, ` +
+			`"include": ["*.ts"]}`,
+		"/project/read.ts":  "export const read = 1;\n",
+		"/project/fixed.ts": "import { read } from './read';\nexport let fixed = read;\n",
+		"/project/sees.ts":  "import { fixed } from './fixed';\nexport const sees = fixed;\n",
+		"/project/apart.ts": "import { read } from './read';\nexport const apart = read;\n",
 	}
 	const fixedText = "import { read } from './read';\nexport const fixed = read;\n"
 	keyWith := func(name string, suffix string, text string) [sha256.Size]byte {
@@ -150,7 +152,8 @@ func fixesKeyAt(
 ) [sha256.Size]byte {
 	test.Helper()
 	all := map[string]string{
-		root + "/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
+		root + "/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "types": []}, ` +
+			`"include": ["*.ts"]}`,
 	}
 	for name, text := range files {
 		all[root+"/"+name] = text

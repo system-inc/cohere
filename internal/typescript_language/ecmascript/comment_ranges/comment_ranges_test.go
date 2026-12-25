@@ -62,6 +62,13 @@ func TestOfGivesEachCommentOnceInOrder(test *testing.T) {
 		{"in a pattern of every kind of list", "Code.ts",
 			"class A<«/* a */»B> { «/* c */»d(«/* e */»f?: g, «/* h */») {} «/* i */» }\n" +
 				"type J = { [K in «/* k */» L as «/* m */» N]?: «/* o */» P }; «// q»\n"},
+		// The last byte of `į` is a slash with its high bit set.
+		{"against a name outside ASCII at the start", "Code.ts",
+			"į«/* a */»; été«/* b */»=é«/* c */»+𠮷«// d»\n"},
+		// `while` and its bracket are no nodes, so they stand in one gap with the comment that touches both.
+		{"against a word", "Code.ts", "while«/* a */»(b«/* c */»/d) e«/* f */»/ g/ «/* h */»i«// j»\n"},
+		{"against a blank outside ASCII", "Code.ts", "a\u00a0«/* b */»;\u3000«/* c */»d\u2028«// e»\n"},
+		{"at the start behind a byte order mark", "Code.ts", "\ufeff«// a»\nb«/* c */»;\n"},
 		{"in the braces of a page", "View.tsx",
 			"const a = <p>\n    {«/* b\n        c */»} it's /* d */ {e «/* f */»}{«/* g */»} // h\n" +
 				"</p «/* i */»>; «// j»\n"},
