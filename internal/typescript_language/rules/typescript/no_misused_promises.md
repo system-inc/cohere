@@ -90,6 +90,8 @@ them in the one file:
   before its work is done, and what `process.on('exit')` starts never finishes. Both are a library's, so both are quiet.
   `beforeunload` on `window` is quiet too, though the page is gone before the work is done.
 - A function that throws by another name than `JSON.parse` and `new URL` is taken for an ordinary call.
+- `.catch(() => null)` inside other code may drop a failure in silence, since its `null` is taken to be read there:
+  `ready && save().catch(() => null);`, and `.catch((error) => report(error).catch(() => null))`.
 - Without `strictNullChecks` a type doesn't say that a handler may be left out, so `.catch(options.onError)` is quiet.
 
 ## Who speaks where
