@@ -55,7 +55,10 @@ func TestReadJudgesAWordByWhatShowsItIsNoVerb(test *testing.T) {
 		{"the same first letter before a more used verb", "aprove", Reading{
 			Kind: Misspelled, Words: []string{"approve", "prove"},
 		}},
-		{"the same letters before the same first letter", "lsit", Reading{
+		{"the same letters before the same first letter", "erport", Reading{
+			Kind: Misspelled, Words: []string{"report", "export"},
+		}},
+		{"four letters near two verbs", "lsit", Reading{
 			Kind: Misspelled, Words: []string{"list", "slit"},
 		}},
 		{"three letters one slip from a verb, as likely initials", "otp", Reading{Kind: MayBeVerb}},
