@@ -11,8 +11,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/last_used"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -122,6 +124,8 @@ func replayInputPart(input string) string {
 // recorded under its key, and named the step's last; a failure never is. What it replayed, and what it couldn't key or
 // record, it says on errorStream, and a run that misses says in the account which of its inputs moved since the last
 // pass recorded.
+//
+// A pass replayed is marked used, and the step's last name with it (markUsed).
 func (store integrateJobReplay) run(
 	errorStream *bufio.Writer,
 	step string,
@@ -145,6 +149,7 @@ func (store integrateJobReplay) run(
 		return work()
 	}
 	if said, by, found := store.recorded(step, keyed); found {
+		store.markUsed(step, keyed, replayLastStep, step)
 		fmt.Fprintf(errorStream, "steward: %s replayed: its inputs are a pass's, key %s (%s)\n", step, keyed,
 			store.recordPath(step, keyed))
 		if store.say != nil {
@@ -169,6 +174,16 @@ func (store integrateJobReplay) run(
 		fmt.Fprintf(errorStream, "steward: %s's last pass couldn't be named: %v\n", step, lastError)
 	}
 	return code, said
+}
+
+// markUsed marks step's pass at key used, and the file under lastStep that names the last pass of what name is
+// (last_used), since the runner that keeps the directory removes the files with the oldest times first when it needs
+// room, and a record is written once and only read after. Whoever replays a pass calls it, a step (run) or a whole
+// tree reader (wholeTreeStage.replays), and never recorded, which is also asked only whether the store holds one.
+func (store integrateJobReplay) markUsed(step string, key string, lastStep string, name string) {
+	now := time.Now()
+	last_used.Mark(store.recordPath(step, key), now)
+	last_used.Mark(store.recordPath(lastStep, name), now)
 }
 
 // recordPath is where the store files step's pass at key.

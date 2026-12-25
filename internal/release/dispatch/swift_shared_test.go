@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
@@ -40,6 +41,12 @@ func TestASharedSwiftBinaryItsSumVouchesForIsTakenAndNothingIsBuilt(test *testin
 			test.Setenv(SwiftEngineSharedVariable, shared)
 			entry := filepath.Join(shared, filepath.Base(fixture.swiftBinaryPath(test, committed)))
 			writeSharedSwiftBinary(test, entry, sharedSwiftScript, sumOf(sharedSwiftScript)+"\n")
+			lastUsed := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+			for _, path := range []string{entry, entry + swiftEngineSumSuffix} {
+				if changeTimesError := os.Chtimes(path, lastUsed, lastUsed); changeTimesError != nil {
+					test.Fatal(changeTimesError)
+				}
+			}
 
 			swiftBinary, built := fixture.resolve(test, committed)
 			if built || len(fixture.stated) != 0 {
@@ -59,6 +66,27 @@ func TestASharedSwiftBinaryItsSumVouchesForIsTakenAndNothingIsBuilt(test *testin
 			}
 			if said.Len() != 0 {
 				test.Errorf("a shared binary taken whole was said on stderr: %q", said.String())
+			}
+			// Marked used, both files, so a runner that removes the oldest first keeps what this job took.
+			for _, path := range []string{entry, entry + swiftEngineSumSuffix} {
+				if modified := modifiedAt(test, path); !modified.After(lastUsed) {
+					test.Errorf("%s was taken and not marked used: its time is still %v", path, modified)
+				}
+			}
+			// The cache serves its own copy the next time and never asks the folder, and all three files are in use.
+			for _, path := range []string{swiftBinary, entry, entry + swiftEngineSumSuffix} {
+				if changeTimesError := os.Chtimes(path, lastUsed, lastUsed); changeTimesError != nil {
+					test.Fatal(changeTimesError)
+				}
+			}
+			if again, builtAgain := fixture.resolve(test, committed); builtAgain || again != swiftBinary {
+				test.Fatalf("the cache's binary was not served again: %s (built=%v)", again, builtAgain)
+			}
+			for _, path := range []string{swiftBinary, entry, entry + swiftEngineSumSuffix} {
+				if modified := modifiedAt(test, path); !modified.After(lastUsed) {
+					test.Errorf("%s was served from the cache and not marked used: its time is still %v", path,
+						modified)
+				}
 			}
 		})
 	}
@@ -124,6 +152,36 @@ func TestASharedSwiftBinaryItsSumDoesNotVouchForIsRefusedAndBuilt(test *testing.
 				}
 				expectNoPartialFiles(test, shared)
 			})
+		}
+	}
+}
+
+// A shared binary its sum doesn't vouch for keeps the time it had, and so does its sum, since nothing used either: one
+// marked would outlive the binaries jobs take when the runner removes the oldest first. The take is called alone, since
+// a resolve goes on to build over the refused binary, which gives it a new time of its own.
+//
+// Not parallel: it names the shared folder with test.Setenv, and captureReport swaps the package variable Report.
+func TestARefusedSharedSwiftBinaryIsNotMarkedUsed(test *testing.T) {
+	captureReport(test)
+	shared := test.TempDir()
+	test.Setenv(SwiftEngineSharedVariable, shared)
+	entry := filepath.Join(shared, "cohere-swift-refused")
+	writeSharedSwiftBinary(test, entry, sharedSwiftScript, sumOf("other bytes")+"\n")
+	lastUsed := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+	for _, path := range []string{entry, entry + swiftEngineSumSuffix} {
+		if changeTimesError := os.Chtimes(path, lastUsed, lastUsed); changeTimesError != nil {
+			test.Fatal(changeTimesError)
+		}
+	}
+
+	destination := filepath.Join(test.TempDir(), "cohere-swift-refused")
+	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(Report, destination, destination)
+	if takeSharedSwiftEngineError != nil || taken {
+		test.Fatalf("a binary its sum doesn't vouch for was taken: %v, %v", taken, takeSharedSwiftEngineError)
+	}
+	for _, path := range []string{entry, entry + swiftEngineSumSuffix} {
+		if modified := modifiedAt(test, path); !modified.Equal(lastUsed) {
+			test.Errorf("%s was refused and its time moved from %v to %v", path, lastUsed, modified)
 		}
 	}
 }
@@ -441,6 +499,16 @@ func writeSharedSwiftBinary(test *testing.T, entry string, contents string, sum 
 	if sum != "" {
 		writeFile(test, entry+swiftEngineSumSuffix, sum)
 	}
+}
+
+// modifiedAt is the modification time of the file at path.
+func modifiedAt(test *testing.T, path string) time.Time {
+	test.Helper()
+	information, statError := os.Stat(path)
+	if statError != nil {
+		test.Fatal(statError)
+	}
+	return information.ModTime()
 }
 
 // sumOf is the sha256 of contents in lowercase hex, as a sum file spells it.

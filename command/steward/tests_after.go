@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io/fs"
 	"time"
 )
 
@@ -16,7 +17,7 @@ type testsAfter struct {
 	share          func(string) []string
 	cacheBefore    cacheReading
 	verdictsBefore verdictCountsStart
-	swiftBefore    map[string]time.Time
+	swiftBefore    map[string]fs.FileInfo
 	started        time.Time
 	trees          []string
 	testWork       string
