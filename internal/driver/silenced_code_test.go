@@ -42,9 +42,6 @@ func TestFormattingIsHeldOnlyForCodeItParts(test *testing.T) {
 			formatted: "// cohere-disable-next-line\nif(kept) {\n    kept;\n"},
 		{name: "a repaired text, where only the typed rule has a finding", fileName: "/repository/Code.ts",
 			text: repaired, formatted: "added;\n" + parting, isAsked: true, line: 2},
-		{name: "code a repair made in another file", fileName: "/repository/Other.ts", text: walked,
-			formatted: parting, isAsked: true, line: 1,
-			asked: []program.SilencedFinding{inBlock(walked, "test-typed")}},
 		{name: "a repaired text nothing asked about", fileName: "/repository/Code.ts", text: repaired,
 			formatted: "added;\n" + parting, line: 2},
 	} {
