@@ -29,6 +29,7 @@ var callerDataMutationMakers = map[string]map[string]bool{
 	"ArrayConstructor":  {"from": true, "of": true},
 	"ObjectConstructor": {"keys": true, "values": true, "entries": true, "fromEntries": true},
 	"String":            {"split": true},
+	"JSON":              {"parse": true},
 }
 
 // callerDataMutationCollections are the default library's classes whose `new` makes a collection of its own, whatever
@@ -55,6 +56,8 @@ type callerDataMutationOnlyNew struct {
 	cycle []*ast.Node
 	// taken are the parameters the ring takes the value by.
 	taken map[*ast.Node]bool
+	// isAnswering says that taken also holds what one call hands another function of the file (isAnswerTo).
+	isAnswering bool
 	// inside are the names that may hold the value within the helper, all of whose uses have been followed.
 	inside map[*ast.Symbol]bool
 }
@@ -228,7 +231,7 @@ func callerDataMutationIsStructuredClone(ruleContext rule.Context, callee *ast.N
 // Mutates: seen as isNew does, whose recursion this is part of
 func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
 	if function := only.helpers.graph.callee[result]; function != nil {
-		return only.isAnswerNew(function, seen)
+		return only.isAnswerTo(function, result, seen)
 	}
 	if holder := only.givenBackBy(result); holder != nil {
 		return only.isNew(holder, call, seen)
@@ -236,11 +239,47 @@ func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.No
 	callee := ast.SkipParentheses(result.Expression())
 	switch callee.Kind {
 	case ast.KindPropertyAccessExpression:
-		return correctnessNoCallerDataMutationIsWriter(only.ruleContext, callee.Name(), callerDataMutationMakers)
+		// `JSON.parse` gives back whatever a function it's handed puts in the place of what it made.
+		return correctnessNoCallerDataMutationIsWriter(only.ruleContext, callee.Name(), callerDataMutationMakers) &&
+			(callee.Name().Text() != "parse" || callerDataMutationHandsNoSecond(result))
 	case ast.KindIdentifier:
 		return callerDataMutationIsStructuredClone(only.ruleContext, callee)
 	}
 	return false
+}
+
+// isAnswerTo says whether what a function of the file answers one call is new. Where the call hands over a name that's
+// being asked about, as `lines = collapse(lines)` does while another helper changes lines, and the function keeps that
+// inside, the answer may be that value. Neither a function that may call itself again, with something else, nor one it
+// goes on to call is read this way, so a file whose functions all call each other is never walked road by road.
+//
+// Mutates: seen as isNew does, whose recursion this is part of
+func (only callerDataMutationOnlyNew) isAnswerTo(function *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
+	answering, asked := only, seen
+	for position, parameter := range function.Parameters() {
+		change := callerDataMutationChange{helper: function, position: position}
+		handed := callerDataMutationHandedOver(call, change)
+		if only.isAnswering || only.taken[parameter] || len(handed) != 1 || handed[0].depth != 0 ||
+			!only.isAsked(handed[0].expression, seen) || only.helpers.graph.cycle(function) != nil {
+			continue
+		}
+		if names, stays := callerDataMutationFollow(only.ruleContext, only.helpers, change); stays {
+			answering.isAnswering, asked = true, map[*ast.Node]bool{}
+			answering.taken, answering.inside = maps.Clone(answering.taken), maps.Clone(answering.inside)
+			answering.taken[parameter] = true
+			maps.Copy(answering.inside, names)
+		}
+	}
+	return answering.isAnswerNew(function, asked)
+}
+
+// isAsked says whether an expression is a name that is among those asked about.
+func (only callerDataMutationOnlyNew) isAsked(expression *ast.Node, seen map[*ast.Node]bool) bool {
+	name := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
+	return name.Kind == ast.KindIdentifier && slices.ContainsFunc(
+		rule.DeclarationsIn(only.ruleContext.SourceFile, reference.ReadSymbol(only.ruleContext.TypeChecker, name)),
+		func(declaration *ast.Node) bool { return seen[declaration] },
+	)
 }
 
 // isAnswerNew says whether every answer of a function is new, `freshDeck()`. What the helper itself was handed counts,
@@ -317,7 +356,7 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 
 // isHarmless says whether a mention of a name, other than the one call hands over, can't show anybody the change: it
 // writes the name, it reads a number off it on the way into call, `sortRange(copy, 0, copy.length - 1)`, it only puts
-// something in the value before call, or call's answer is what the name holds by then.
+// something in the value before call, or the name holds an answer by then: call's own, or before call another's.
 func (only callerDataMutationOnlyNew) isHarmless(mention *ast.Node, call *ast.Node, symbol *ast.Symbol) bool {
 	if type_checking.AssignedValue(mention) != nil {
 		return true
@@ -327,21 +366,18 @@ func (only callerDataMutationOnlyNew) isHarmless(mention *ast.Node, call *ast.No
 		if ast.IsNodeDescendantOf(mention, call) {
 			return only.isPrimitiveRead(mention)
 		}
-		if only.isFilling(mention, call, symbol) {
+		// After `lines = expand(lines);` the name holds that answer, and whether it's new is asked of each value a name
+		// is given.
+		if mention.End() <= call.Pos() && only.isTakenBack(callerDataMutationOutermost(mention).Parent, symbol) ||
+			only.isFilling(mention, call, symbol) {
 			return true
 		}
 	}
-	if !only.isTakenBack(call, symbol) {
-		return false
-	}
-	if mention.Pos() >= call.End() {
-		// A function that is declared can be called above the line it stands on.
-		return ast.FindAncestor(mention, func(around *ast.Node) bool {
+	// A function that is declared can be called above the line it stands on.
+	return only.isTakenBack(call, symbol) && mention.Pos() >= call.End() &&
+		ast.FindAncestor(mention, func(around *ast.Node) bool {
 			return around.Kind == ast.KindFunctionDeclaration && !ast.IsNodeDescendantOf(call, around)
 		}) == nil
-	}
-	earlier := callerDataMutationOutermost(mention).Parent
-	return only.helpers.graph.callee[earlier] == only.change.helper && only.isTakenBack(earlier, symbol)
 }
 
 // isPrimitiveRead says whether a mention only reads a number, a word or the like off the value, which no later change

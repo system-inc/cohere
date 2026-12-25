@@ -279,7 +279,16 @@ func TestAMethodOfTheValuesOwn(test *testing.T) {
 	callerDataMutationRunLeavingRows(test, []string{
 		"declare const ready: Promise<void>;",
 		"declare function byPosition(one: EntryInterface, other: EntryInterface): number;",
+		"declare const isNew: boolean;",
 		"declare function isShown(each: EntryInterface): boolean;",
+		"declare function isShownIn(each: EntryInterface, at?: number, all?: EntryInterface[]): boolean;",
+		"declare function isShownAmong(...given: unknown[]): boolean;",
+		"declare function shownBy(each: EntryInterface): string;",
+		"declare function shownBy(each: EntryInterface, at: number, all: EntryInterface[]): number;",
+		"declare function shownAt(least: number): (each: EntryInterface) => boolean;",
+		"declare const loose: any;",
+		"declare function sumAt(sum: number, each: EntryInterface, at: number): number;",
+		"declare function sumIn(sum: number, each: EntryInterface, at: number, all?: EntryInterface[]): number;",
 		"function isKept(each: EntryInterface): boolean { return each.position > 0; }",
 		"function show(each: EntryInterface, at: number, all: EntryInterface[]): void { use(all); }",
 		"function showAll(this: void): void { use(arguments); }",
@@ -310,11 +319,34 @@ func TestAMethodOfTheValuesOwn(test *testing.T) {
 		{"a function of the file that takes the list", "items.forEach(show);", false},
 		{"a function of the file that reads its `arguments`", "items.forEach(showAll);", false},
 		{"a function of the language's", "use(items.map(String));", true},
-		{"a function declared somewhere else", "use(items.filter(isShown));", false},
-		{"a function it's handed", "use(items.map(run));", false},
+		{"a function of the language's that takes everything", "use(items.map(Array));", false},
+		{"a function declared somewhere else that takes an element", "use(items.filter(isShown));", true},
+		{"a function declared somewhere else that may take the list", "use(items.filter(isShownIn));", false},
+		{"a function declared somewhere else that takes everything", "use(items.filter(isShownAmong));", false},
+		{"a function declared somewhere else, one of whose ways takes the list", "use(items.map(shownBy));", false},
+		{"one of two functions declared somewhere else", "use(items.filter(isNew ? isShown : isShownIn));", false},
+		{"an `any`", "use(items.map(loose));", false},
+		{"what a function gives, which takes an element", "use(items.filter(shownAt(1)));", true},
+		{"a reduce's function that takes the place", "use(items.reduce(sumAt, 0));", true},
+		{"a reduce's function that may take the list", "use(items.reduce(sumIn, 0));", false},
+		{"a function it's handed that takes an element", "use(items.map(run));", true},
 		{"a function declared somewhere else that puts it in order", "items.sort(byPosition);", true},
 	})
+	// keep is a helper that is handed a callback of a type, and a function that hands it a new list.
+	keep := func(run string) []string {
+		return []string{
+			"type RunType = " + run + ";",
+			"function keep(items: string[], run: RunType): string[] { items.sort(); return items.filter(run); }",
+			"export function kept(names: string[], run: RunType): string[] { return keep([...names], run); }",
+		}
+	}
 	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a callback handed in, that takes an element", keep("(each: string) => boolean"), nil},
+		{"a callback handed in, with a third that may be left out",
+			keep("(each: string, at?: number, all?: string[]) => boolean"), []string{"items.sort"}},
+		{"a callback handed in, that takes everything", keep("(...given: unknown[]) => boolean"),
+			[]string{"items.sort"}},
+		{"a callback handed in, that is an `any`", keep("any"), []string{"items.sort"}},
 		{"a Set, which gives itself back", []string{
 			"function mark(seen: Set<string>, names: string[]): number { names.forEach((name) => seen.add(name)); return seen.size; }",
 			"use(mark(new Set(), ['a']));",

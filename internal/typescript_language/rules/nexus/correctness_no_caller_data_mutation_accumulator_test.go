@@ -218,7 +218,7 @@ func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *test
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
-		"export const visit =(node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void => {",
+		"export const visit = (node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void => {",
 		"    seen.add(node);",
 		"    for(const child of node.children) visit(child, seen);",
 		"};",
