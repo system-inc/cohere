@@ -108,8 +108,10 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //  2. Reached from a parameter. The written expression is a chain of property accesses, element
 //     accesses and non-null assertions whose root is an identifier resolving, by symbol, to a parameter
 //     of a function in this file, or to a name destructured from one (`function f({ entry })`).
-//     Unreassigned local aliases and for-of elements retain that origin. Array copies made with
-//     filter, slice, splice, identity map, spread or concat retain element identity, not container identity;
+//     Unreassigned local aliases and for-of elements retain that origin, and so does a name such a variable's
+//     pattern takes, `const { entries } = state`, as its dotted form does (callerDataMutationUnpatterned).
+//     Array copies made with filter, slice, splice, identity map, spread or concat retain element identity,
+//     not container identity;
 //     sort/reverse retain the receiver and find/at/shift/pop/indexing select its existing elements.
 //     A reassigned local is followed only when its initializer and every write are shift/pop calls
 //     returning elements from the same caller origin. Method
@@ -443,7 +445,7 @@ func correctnessNoCallerDataMutationOrigin(
 		if unwrapped.Kind == ast.KindIdentifier {
 			symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 			if symbol != nil && correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
-				return walk.originOfWrittenAgain(ruleContext, unwrapped, symbol, depth, property)
+				return walk.originOfWrittenAgain(ruleContext, symbol, depth, property)
 			}
 		}
 		if walk.isStateAsked && depth > 0 && unwrapped.Kind == ast.KindCallExpression &&
@@ -572,16 +574,23 @@ func correctnessNoCallerDataMutationOrigin(
 	case ast.KindIdentifier:
 		symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
-			function := parameter.Parent
-			if function != nil && !walk.isStateAsked &&
-				!correctnessNoCallerDataMutationIsCallback(ruleContext, function) &&
-				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+			isCallbacks := correctnessNoCallerDataMutationIsCallback(ruleContext, parameter.Parent)
+			if !isCallbacks && !walk.isStateAsked &&
+				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) &&
+				!callerDataMutationIsRestItself(ruleContext, symbol, depth, property) {
 				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
-			return nil
+			if !isCallbacks || !walk.isHandedOver {
+				return nil
+			}
 		}
 		for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-			if declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier {
+			if declaration.Kind == ast.KindParameter {
+				return next(declaration, depth)
+			}
+			isInPattern := declaration.Kind == ast.KindBindingElement
+			if !isInPattern &&
+				(declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier) {
 				continue
 			}
 			function := declaration.Parent
@@ -592,6 +601,9 @@ func correctnessNoCallerDataMutationOrigin(
 				continue
 			}
 			if correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+				if isInPattern {
+					return nil
+				}
 				return correctnessNoCallerDataMutationRemovalBindingOrigin(
 					ruleContext,
 					function,
@@ -601,26 +613,49 @@ func correctnessNoCallerDataMutationOrigin(
 					next,
 				)
 			}
-			if initializer := declaration.Initializer(); initializer != nil {
+			// A name in a pattern is given what the pattern takes, which its declaration stands for below. Its own
+			// initializer is only a default.
+			given := declaration.Initializer()
+			if isInPattern {
+				given = declaration
+			}
+			if given != nil {
 				isGivenOne := walk.isHandedOver &&
 					correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property)
 				if isGivenOne && property != "" {
 					return nil
 				}
-				if isGivenOne && follow(callerDataMutationHanded{expression: initializer}) == nil {
+				if isGivenOne && follow(callerDataMutationHanded{expression: given}) == nil {
 					// Another name for the caller's own table is still the caller's, whatever is put in it.
 					return nil
 				}
-				return next(initializer, depth)
+				return next(given, depth)
 			}
-			list := declaration.Parent
-			if list != nil &&
-				list.Kind == ast.KindVariableDeclarationList &&
-				list.Parent != nil &&
-				list.Parent.Kind == ast.KindForOfStatement {
-				return next(list.Parent.AsForInOrOfStatement().Expression, depth+1)
+			if callerDataMutationLoopedOver(declaration) != nil {
+				return next(declaration, depth)
 			}
 		}
+	case ast.KindBindingElement:
+		for _, source := range callerDataMutationUnpatterned(
+			ruleContext,
+			walk.program,
+			unwrapped,
+			depth,
+			property,
+			walk.isHandedOver,
+		) {
+			if origin := follow(source); origin != nil {
+				return origin
+			}
+		}
+	case ast.KindParameter:
+		return next(callerDataMutationTakenFrom(ruleContext, walk.program, unwrapped), depth+1)
+	case ast.KindVariableDeclaration:
+		// What a variable is declared with, or an element of what a loop goes through.
+		if initializer := unwrapped.Initializer(); initializer != nil {
+			return next(initializer, depth)
+		}
+		return next(callerDataMutationLoopedOver(unwrapped), depth+1)
 	}
 	return nil
 }
@@ -1079,20 +1114,25 @@ func correctnessNoCallerDataMutationHoldsData(ruleContext rule.Context, receiver
 	} else if owner.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, owner) {
 		return false
 	}
-	receiverType := ruleContext.TypeChecker.GetTypeAtLocation(receiver)
-	if receiverType == nil {
+	return correctnessNoCallerDataMutationIsDataHolder(ruleContext, ruleContext.TypeChecker.GetTypeAtLocation(receiver))
+}
+
+// correctnessNoCallerDataMutationIsDataHolder says whether a member that a type declares no property for is data by the
+// type alone: one of an array or a tuple, of a `Record` or its kin, or of a type a source file declares.
+func correctnessNoCallerDataMutationIsDataHolder(ruleContext rule.Context, given *checker.Type) bool {
+	if given == nil {
 		return false
 	}
-	receiverType = checker.CheckerGetApparentType(ruleContext.TypeChecker, receiverType)
-	if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, receiverType) {
+	holder := checker.CheckerGetApparentType(ruleContext.TypeChecker, given)
+	if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, holder) {
 		return true
 	}
-	if alias := checker.AliasOfType(receiverType); alias != nil && alias.Symbol() != nil &&
+	if alias := checker.AliasOfType(holder); alias != nil && alias.Symbol() != nil &&
 		correctnessNoCallerDataMutationDataShapes[alias.Symbol().Name()] &&
 		rule.IsSymbolFromDefaultLibrary(ruleContext.Program, alias.Symbol()) {
 		return true
 	}
-	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(receiverType))
+	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(holder))
 }
 
 // correctnessNoCallerDataMutationIsWriter says whether a method name resolves to one of writers, the default library's
