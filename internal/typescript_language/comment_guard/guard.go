@@ -125,8 +125,8 @@ func (guard *Guard) read() []comment_ranges.Range {
 	return guard.comments
 }
 
-// touchedBy is the comments changed changes: each it shares a byte with, and a `//` one that ends where it starts, since
-// the line ending behind such a comment is what keeps the code below out of it.
+// touchedBy is the comments changed may change: each it shares a byte with, and one that ends where it starts, since the
+// line ending behind a `//` comment is what keeps the code below out of it.
 func (guard *Guard) touchedBy(changed rewrite) []comment_ranges.Range {
 	first, _ := slices.BinarySearchFunc(guard.comments, changed.start,
 		func(comment comment_ranges.Range, start int) int { return comment.End - start })
@@ -134,9 +134,5 @@ func (guard *Guard) touchedBy(changed rewrite) []comment_ranges.Range {
 	for last < len(guard.comments) && guard.comments[last].Start < changed.end {
 		last++
 	}
-	touched := guard.comments[first:last]
-	if len(touched) > 0 && touched[0].IsBlock && touched[0].End == changed.start {
-		return touched[1:]
-	}
-	return touched
+	return guard.comments[first:last]
 }
