@@ -121,6 +121,20 @@ func (write callerDataMutationWrite) isMade(ruleContext rule.Context) bool {
 	return write.method == nil || correctnessNoCallerDataMutationIsWriter(ruleContext, write.method, writers)
 }
 
+// mayAddAccessor says whether the change may put a getter or a setter in its holder, by defining a property or by
+// giving it a prototype, `box.__proto__ = base` among the ways. What's written to the holder afterwards may run code.
+func (write callerDataMutationWrite) mayAddAccessor() bool {
+	if write.method == nil {
+		name := ast.GetElementOrPropertyAccessName(write.at)
+		return name != nil && name.Text() == "__proto__"
+	}
+	switch write.method.Text() {
+	case "defineProperty", "defineProperties", "setPrototypeOf":
+		return true
+	}
+	return false
+}
+
 // members are what the change writes in its holder: the property the holder's type declares, or nil for one it doesn't,
 // an element, a key of a `Record`, a name `Object.assign` adds, or the prototype. Empty for a call that changes a
 // collection, whose elements are the collection's own, and for an `Object.assign` that copies nothing.

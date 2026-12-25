@@ -460,6 +460,63 @@ func TestAHelperHandedACollectionANewMakes(test *testing.T) {
 	})
 }
 
+// What's written to an object with an accessor runs the project's code, and that may change anything. An object with a
+// prototype of the project's may have one from there.
+func TestAHelperHandedAnObjectWithAnAccessor(test *testing.T) {
+	test.Parallel()
+
+	// put is a helper that writes a size, in a function with a body.
+	put := func(statements string) []string {
+		return []string{
+			"interface BoxInterface { size: number }",
+			"let outside = 0;",
+			"const base = { set size(value: number) { outside = value; } };",
+			"function put(box: BoxInterface): number { box.size = 1; return 2; }",
+			"export function stored(given: BoxInterface): unknown { " + statements + " }",
+		}
+	}
+	written := []string{"box.size"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a getter and a setter", put(
+			"return put({ get size() { return 1; }, set size(value) { outside = value; } });"), written},
+		{"a setter", put("return put({ set size(value: number) { outside = value; } });"), written},
+		{"a getter", put("return put({ get size() { return 1; } });"), written},
+		{"a setter in quotes, after another member", put(
+			"return put({ ...given, set 'size'(value: number) { outside = value; } });"), written},
+		{"a setter, in an object with a name", put(
+			"const box = { set size(value: number) { outside = value; } }; return put(box);"), written},
+		{"a setter, in an object a function makes", append(
+			[]string{"function made(): BoxInterface { return { set size(value: number) { outside = value; } }; }"},
+			put("return put(made());")...), written},
+		{"a prototype", put("return put({ __proto__: base } as unknown as BoxInterface);"), written},
+		{"a prototype, in quotes", put("return put({ '__proto__': base } as unknown as BoxInterface);"), written},
+		{"a setter it's given first", put("const box = { size: 0 }; " +
+			"Object.defineProperty(box, 'size', { set(value: number) { outside = value; } }); return put(box);"),
+			written},
+		{"setters it's given first", put("const box = { size: 0 }; " +
+			"Object.defineProperties(box, { size: { set(value: number) { outside = value; } } }); return put(box);"),
+			written},
+		{"a prototype it's given first", put(
+			"const box = {} as BoxInterface; Object.setPrototypeOf(box, base); return put(box);"), written},
+		{"a prototype it's given first, by an assignment", put(
+			"const box = {} as BoxInterface; (box as any).__proto__ = base; return put(box);"), written},
+		{"a setter it's given on the way", put(
+			"return put(Object.defineProperty({ size: 0 }, 'size', { set(value: number) { outside = value; } }));"),
+			written},
+
+		{"a plain member", put("return put({ size: 0 });"), nil},
+		{"a method", put("return put({ size: 0, show(): number { return outside; } } as BoxInterface);"), nil},
+		{"what another object holds, copied", put("return put({ ...given });"), nil},
+		{"a plain member called __proto__, by a key in brackets", put(
+			"return put({ size: 0, ['__proto__']: base } as BoxInterface);"), nil},
+		{"a plain member called __proto__, by its name alone", put(
+			"const __proto__ = base; return put({ size: 0, __proto__ } as BoxInterface);"), nil},
+		{"a member it's given first", put(
+			"const box = {} as BoxInterface; Object.assign(box, given); Reflect.set(box, 'size', 3); return put(box);"),
+			nil},
+	})
+}
+
 // A name for something new counts where the call is the only thing that reads it, or where it takes the answer back.
 func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 	test.Parallel()

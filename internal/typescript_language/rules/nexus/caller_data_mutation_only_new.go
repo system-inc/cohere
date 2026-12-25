@@ -131,11 +131,11 @@ func callerDataMutationIsToTheValueItself(change callerDataMutationChange) bool 
 }
 
 // givenBackBy is what a call of the library's changes and gives back, `items` in `items.sort(byName)` and `notices` in
-// `notices.set(id, notice)`, nil for any other expression.
+// `notices.set(id, notice)`, nil for any other expression, and for one that may have an accessor by then.
 func (only callerDataMutationOnlyNew) givenBackBy(value *ast.Node) *ast.Node {
 	write, isWritten := callerDataMutationWriteAt(value)
 	if value.Kind != ast.KindCallExpression || !isWritten || !write.isMade(only.ruleContext) ||
-		!write.isHanded && !callerDataMutationGivingBack[write.method.Text()] {
+		write.mayAddAccessor() || !write.isHanded && !callerDataMutationGivingBack[write.method.Text()] {
 		return nil
 	}
 	return write.holder
@@ -192,8 +192,10 @@ func (only callerDataMutationOnlyNew) settle(
 func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
 	value := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
 	switch value.Kind {
-	case ast.KindArrayLiteralExpression, ast.KindObjectLiteralExpression:
+	case ast.KindArrayLiteralExpression:
 		return true
+	case ast.KindObjectLiteralExpression:
+		return !slices.ContainsFunc(value.Properties(), callerDataMutationMayBringAccessor)
 	case ast.KindNewExpression:
 		return callerDataMutationIsCollection(only.ruleContext, only.helpers.program, value.Expression())
 	case ast.KindConditionalExpression:
@@ -207,6 +209,19 @@ func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node
 		return only.isNameNew(value, call, seen)
 	case ast.KindCallExpression:
 		return only.isResultNew(value, call, seen)
+	}
+	return false
+}
+
+// callerDataMutationMayBringAccessor says whether a member of an object literal is a getter or a setter, or the
+// object's prototype, which may have one. What's written to such an object runs code that may change anything. Only
+// `__proto__: base` gives a prototype, and a key in brackets or a name alone makes a plain property.
+func callerDataMutationMayBringAccessor(member *ast.Node) bool {
+	switch member.Kind {
+	case ast.KindGetAccessor, ast.KindSetAccessor:
+		return true
+	case ast.KindPropertyAssignment:
+		return ast.IsPropertyNameLiteral(member.Name()) && member.Name().Text() == "__proto__"
 	}
 	return false
 }
@@ -500,7 +515,8 @@ func callerDataMutationAnsweredUntil(call *ast.Node) int {
 	return callerDataMutationNever
 }
 
-// filledBy is the name whose value an expression changes and does nothing else with, nil where it does anything else.
+// filledBy is the name whose value an expression changes and does nothing else with, nil where it does anything else or
+// may put an accessor in it.
 func (only callerDataMutationOnlyNew) filledBy(expression *ast.Node) *ast.Node {
 	changing := expression
 	switch expression.Kind {
@@ -519,7 +535,7 @@ func (only callerDataMutationOnlyNew) filledBy(expression *ast.Node) *ast.Node {
 	write, isWritten := callerDataMutationWriteAt(
 		ast.SkipOuterExpressions(changing, ast.OEKParentheses|ast.OEKAssertions),
 	)
-	if !isWritten || !write.isMade(only.ruleContext) {
+	if !isWritten || !write.isMade(only.ruleContext) || write.mayAddAccessor() {
 		return nil
 	}
 	filled := ast.SkipOuterExpressions(write.holder, ast.OEKParentheses|ast.OEKAssertions)
