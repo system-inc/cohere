@@ -16,13 +16,19 @@ import (
 
 // A whole tree reader's log names a line for every file its test touched, and the proof compares each line's path to
 // the tree, the temporary root, go's roots, the tools, the verdict store and the repository, each by its real path
-// (#stewverb: J-f6a2821's proof spent ten minutes resolving the same paths in lstat). Over a log of thousands of
-// reads of a few hundred files each, read through a link to the tree and by its real path, inside and outside it,
-// each distinct path is resolved once, and every read is refused or vouched exactly as it is when resolved afresh.
+// (#stewverb: J-f6a2821's proof spent ten minutes resolving the same paths in lstat). Over a log that reads each of
+// its files again, through a link to the tree and by its real path, inside and outside it, each distinct path is
+// resolved once, and every read is refused or vouched exactly as it is when resolved afresh.
+//
+// A few files of each kind show both as well as hundreds do. Every stat here is a line of this test's own log, which go
+// stats again to replay it, and resolving afresh makes thousands of them for each file. With 200 of each kind and five
+// passes, go took 14.5 s and 16 CPU seconds to replay this test alone, and 0.3 s as it is here (#hym6h87, J-hvvg09p).
 func TestAProofResolvesEachDistinctPathOnce(test *testing.T) {
 	test.Parallel()
+	const names = 3
+	const passes = 2
 	files := maps.Clone(keyedTree)
-	for index := range 200 {
+	for index := range names {
 		files[fmt.Sprintf("internal/many/file%d.go", index)] = "package many\n"
 	}
 	committed, _ := committedTree(test, files)
@@ -59,7 +65,7 @@ func TestAProofResolvesEachDistinctPathOnce(test *testing.T) {
 	gitDirectory := filepath.Join(committed, ".git", "worktrees", "copied")
 	distinct := []string{"stat ../../.git", "open " + filepath.Join(gitDirectory, "index"),
 		"open " + filepath.Join(gitDirectory, "HEAD"), "open /etc/hosts", "open " + binary}
-	for index := range 200 {
+	for index := range names {
 		name := fmt.Sprintf("file%d", index)
 		distinct = append(distinct,
 			"open "+filepath.Join(real, "internal", "many", name+".go"),
@@ -72,7 +78,7 @@ func TestAProofResolvesEachDistinctPathOnce(test *testing.T) {
 			"stat "+filepath.Join(base, "tools", "git", name))
 	}
 	log := []string{gotest.LogHeaderLine}
-	for range 5 {
+	for range passes {
 		log = append(log, distinct...)
 	}
 	refused := wholeTreeReadsOutside(through, listing, reader, counted, log)
@@ -87,7 +93,7 @@ func TestAProofResolvesEachDistinctPathOnce(test *testing.T) {
 	}
 	// Each line's answer resolved afresh, as a read asked on its own is.
 	afresh := []string{}
-	for range 5 {
+	for range passes {
 		for _, line := range distinct {
 			afresh = append(afresh, wholeTreeReadsOutside(through, listing, reader, outside,
 				[]string{gotest.LogHeaderLine, line})...)

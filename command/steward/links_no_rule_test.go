@@ -21,7 +21,13 @@ var stewardUnlinked = []string{
 	"github.com/system-inc/cohere/internal/typescript_language/registry",
 }
 
-func TestStewardsBuildLinksNoRulePackageAndNoSet(test *testing.T) {
+// stewardUnlinkedGuards is the guards' own package, which steward's build must not link either, those below it apart.
+// steward's tests build steward and record the folder of every package it is built from (build_inputs.Record), and a
+// folder's stat moves with any file added to it. So with the guards linked, a test file added among them, about nine in
+// four days, reran every shard of steward's tests, 1,100 CPU seconds, for nothing steward does (#hym6h87).
+const stewardUnlinkedGuards = "github.com/system-inc/cohere/internal/testing/guard"
+
+func TestStewardsBuildLinksNoRuleNoSetAndNoGuard(test *testing.T) {
 	test.Parallel()
 	root, rootError := repository.Root()
 	if rootError != nil {
@@ -36,6 +42,10 @@ func TestStewardsBuildLinksNoRulePackageAndNoSet(test *testing.T) {
 	for _, each := range listed {
 		if each.ImportPath == "github.com/system-inc/cohere/internal/settings/settings_file" {
 			readsSettings = true
+		}
+		if each.ImportPath == stewardUnlinkedGuards {
+			test.Errorf("steward's build links %s, so a test file added there reruns every shard of steward's tests: "+
+				"reach what steward needs through a package of its own, as guard_overlay is", each.ImportPath)
 		}
 		for _, unlinked := range stewardUnlinked {
 			if each.ImportPath == unlinked || strings.HasPrefix(each.ImportPath, unlinked+"/") {

@@ -1,6 +1,6 @@
 // Package guard holds the checks that read cohere's own source as a whole: the rule packages' contracts
 // (creating getters, TypeReach, program and option reads, leaf imports) and gofmt over the module. Its one
-// piece of code is the name a runner hands its overlay in (OverlayVariable). They read every rule file, so
+// piece of code is the name a runner hands its overlay in (guard_overlay.Variable). They read every rule file, so
 // an edit to one reruns them, and they live apart from the code they used to share a package with so that
 // the edit reruns them alone: in internal/release/dispatch, every lint edit reran dispatch's Swift and build
 // tests too (#nxgt2ca).
