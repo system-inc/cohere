@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"sort"
@@ -16,11 +15,11 @@ import (
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/edit/write_root"
-	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -86,468 +85,53 @@ func applyProposedFixes(
 	guard *typeGuard,
 	restated []restatedSettings,
 ) (done fixOutcome, failure error) {
-	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
-	readsProgram := map[string]bool{}
-	typed := typedRules(rules)
-	for _, subject := range rules {
+	round := &fixRound{
+		invocation: invocation, callerContext: callerContext, graph: graph, projectFiles: projectFiles, rules: rules,
+		formatPlan: formatPlan, writable: writable, repositoryRoot: repositoryRoot, writeRoot: writeRoot,
+		maximumPasses: maximumPasses, write: write, early: early, runtimeHoldOf: runtimeHoldOf, guard: guard,
+		restated: restated,
+		proposed: &proposedFixes{graph: graph, writable: writable, repositoryRoot: repositoryRoot, write: write},
+	}
+	round.proposed.readsProgram = map[string]bool{}
+	round.proposed.typed = typedRules(round.rules)
+	for _, subject := range round.rules {
 		if subject.NeedsTypeChecker || subject.ProgramReads != 0 {
-			readsProgram[subject.Name] = true
+			round.proposed.readsProgram[subject.Name] = true
 		}
 	}
-	// What the runtimes judge, read below only for a walk that proposed a repair it could hold. The zero hold holds
-	// nothing.
-	var runtimeHold runtimeFixHold
-	heldForRuntimes := func(fileName string, ruleName string) bool {
-		return readsProgram[ruleName] && runtimeHold.held[fileName] ||
-			ruleName == settings.UnusedDisable && runtimeHold.linted[fileName]
-	}
-	// This walk is the run's first walk over the program, and it is returned so the lint phase can
-	// reuse it rather than repeat it.
-	//
-	// An earlier version of this comment said the opposite: that a reporting walk had already
-	// happened and this one merely asked again, cheaply. Both halves were wrong. Fix is phase 2 and
-	// lint runs after phase 3, so nothing walks before this; and measured on a large project a run
-	// costs roughly a fixed 0.9s plus 1.1s per walk, so this is about a third of a default run
-	// rather than a cheap repeat. The judgment was disclosed at the call site, which is the only
-	// reason it was checkable at all.
-	//
-	// Returning the result rather than dropping it is what lets the caller decide. That decision is
-	// the caller's and not this function's, because only the caller knows whether anything was
-	// rewritten afterward: a file rewritten here makes these diagnostics describe bytes that no
-	// longer exist.
-	//
-	// No program file in scope is a run about files the program does not hold, such as
-	// `cohere --fix --format notes.md`, and there are no rules to ask. Walking anyway refused the empty
-	// set ("nothing to walk"), which bailed the phase before the format candidates below were ever
-	// formatted, so naming a .md, .css, .json or .graphql formatted nothing. The empty result is not
-	// handed on as a walk: the caller reuses it only when projectFiles is non-empty.
+
 	// Counted on the way into the formatter, so a checkout git wrote with CRLF is named once below rather
 	// than left to read as a tree of unformatted files.
-	lineEndings := &crlfFiles{}
-	if early != nil {
-		lineEndings = early.lineEndings
+	round.lineEndings = &crlfFiles{}
+	if round.early != nil {
+		round.lineEndings = round.early.lineEndings
 	}
-	// The transform and the candidates come from the format scope. Without an early pass they are needed now, to
-	// start the speculation. With one, the speculation is already running from the early pass's own scope, and the
-	// walk needs neither, so they are taken only once the walk is done: on a cold run of a large project the scope was
-	// ready 36 to 51ms after the graph, and the walk used to wait for it (#g3046x5).
-	var transform edit.Transform
-	var formatCandidates []string
-	planTaken := false
-	takePlan := func() {
-		if planTaken {
-			return
-		}
-		planTaken = true
-		transform, formatCandidates = formatPlan()
-		if transform != nil {
-			transform = lineEndings.observing(transform)
-		}
-	}
-	if early == nil {
-		takePlan()
-	}
-
-	// The format pass starts now, beside the walk and the type check the walk does, rather than after them (#679s763).
-	// Every format candidate is formatted as if no rule proposed anything for it; after the walk, a result
-	// is kept only for a file the walk proposed nothing for and whose bytes are the ones the walk read,
-	// and every other file takes the path it always took. See speculateFormat.
-	var speculation *formatSpeculation
-	if early != nil {
-		// Begun during the graph build on every idle core; the walk wants the cores now, so it keeps the share it
-		// always had. See startEarlyFormat.
-		early.narrow(speculationWorkers())
-	} else {
-		var programs programOffer
-		if graph != nil {
-			programs.offer(graph)
-		}
-		speculation = speculateFormat(formatCandidates, transform, maximumPasses, write, &programs)
-	}
-
-	var result program.Result
-	crashes := &fixCrashes{}
+	round.crashes = &fixCrashes{}
 	// Once the guard is done too, since it asks the rules again about each file it leaves a fix out of.
-	defer func() { done.crashes = slices.Concat(crashesFrom(result.Coverage), crashes.sorted()) }()
-	if len(projectFiles) > 0 {
-		walked, walkError := graph.Walk(callerContext, projectFiles, rules)
-		if walkError != nil {
-			if early != nil {
-				speculation = early.speculationOf()
-			}
-			speculation.wait()
-			return fixOutcome{}, fmt.Errorf("collecting proposals: %w", walkError)
-		}
-		// Before anything the walk prints, so the scope's own notes come where they always came.
-		takePlan()
-		reportForeignCheckers(invocation, graph, walked, len(projectFiles))
-		reportTestCheckers(invocation, graph)
-		result = walked
-	}
-	takePlan()
-	if early != nil {
-		speculation = early.speculationOf()
-	}
-	// Nothing else wants the cores now on a run whose walk did the type check, and on a run with no program, which
-	// has no walk to overlap and no type check beside it, so settleInParallel takes what the speculation has not
-	// begun on every core. Left running, a quarter of them set the run's end: on a copy of adamic,
-	// `--no-fix --no-cache --format-only` spent 61 CPU-seconds in 28 to 38s of wall (#9h6g0s3). A run with a
-	// program and no fused check keeps its speculation, since its type check is still running beside it.
-	if graph == nil || graph.FusedCheck != nil {
-		speculation.stop()
+	defer func() { done.crashes = slices.Concat(crashesFrom(round.result.Coverage), round.crashes.sorted()) }()
+	if walkError := round.walk(); walkError != nil {
+		return fixOutcome{}, walkError
 	}
 
-	// Group proposals by the file they belong to. A diagnostic carries its source file, so the
-	// grouping is exact rather than inferred from a range.
-	//
-	// A proposal in a file outside the write scope is withheld here, before the file can become a
-	// candidate. projectFiles is what this run checks, and that set grows past what the caller stated:
-	// importers of a named file, or the whole tree past the closure limit. Checking them is honest;
-	// rewriting them is not, because nobody asked for those files to change. The finding still
-	// reaches the lint phase, so a withheld repair is reported rather than lost.
-	//
-	// A whole-tree run has no stated set to filter against, so it is bounded the way the format walk is:
-	// it writes only repositoryRoot, the repository the run is in. Nothing is written inside a repository
-	// of its own below it (a submodule, or any directory with its own `.git`), nor, for a run started
-	// inside a library, in the project outside it. The files are still checked and their findings still
-	// reported; only the write is withheld, and counted per repository so the run says what it did not
-	// apply. A run that names a path has asked for it, and its stated scope admits the file as before.
-	byFileName := map[string][]edit.Proposal{}
-	// proposedBy is the findings those proposals are the repairs of, for the guard to say which it held.
-	proposedBy := map[string][]rule.Diagnostic{}
-	// measuredOn is each file's digest of the text the walk read, which its proposals carry, so the child
-	// refuses them against any other text (#bxmcf34). Hashed once per file with proposals.
-	measuredOn := map[string]edit.Digest{}
-	withheld := map[string]struct{}{}
-	outsideRepository := map[string]int{}
-	collect := func(fileName string, diagnostic rule.Diagnostic) {
-		digest, hashed := measuredOn[fileName]
-		if !hashed {
-			digest = edit.DigestOf(diagnostic.SourceFile.Text())
-			measuredOn[fileName] = digest
-		}
-		byFileName[fileName] = append(byFileName[fileName], edit.Proposal{
-			RuleName:   diagnostic.RuleName,
-			Fixes:      diagnostic.Fixes,
-			MeasuredOn: digest,
-			AskedOnce:  typed[diagnostic.RuleName] || heldForRuntimes(fileName, diagnostic.RuleName),
-		})
-		proposedBy[fileName] = append(proposedBy[fileName], diagnostic)
-	}
-	if slices.ContainsFunc(result.Diagnostics, func(diagnostic rule.Diagnostic) bool {
-		return diagnostic.SourceFile != nil && len(diagnostic.Fixes) > 0 &&
-			(readsProgram[diagnostic.RuleName] || diagnostic.RuleName == settings.UnusedDisable)
-	}) {
-		hold, holdError := runtimeHoldOf()
-		if holdError != nil {
-			speculation.wait()
-			return fixOutcome{}, holdError
-		}
-		runtimeHold = hold
-	}
-	// Where TypeScript's checker gave up on a type, it hands the answer it made up to every rule after with no word, so
-	// a repair that may rest on types is held, or it would be on disk before anyone read that a type ran out.
-	var madeUp fixHeld
-	if len(projectFiles) > 0 {
-		madeUp = repairsOnMadeUpTypes(callerContext, graph)
-	}
-	var onMadeUpTypes []heldRepair
-	// The repairs the round before held for a type error, which this one leaves held.
-	var carried []heldRepair
-	// The repairs the runtimes are asked about, which land only if every one that judges them lets them.
-	var askable []repairCandidate
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.SourceFile == nil || len(diagnostic.Fixes) == 0 {
-			continue
-		}
-		// A warning-only directive repair is available to --fix, but must not turn --no-fix red.
-		if !write && diagnostic.RuleName == settings.UnusedDisable &&
-			unusedDisableSeverity(
-				graph.LintConfiguration,
-				diagnostic.SourceFile.FileName().AsString(),
-			) == settings.SeverityWarn {
-			continue
-		}
-		// In the form the format scope holds, since both halves of the union below are keyed by it. The
-		// compiler names a file `C:/work/a.ts` and the walk `C:\work\a.ts` on Windows, and one file under
-		// both names was fixed under one and formatted under the other, from the text before its fixes.
-		// Clean converts the separators there and changes nothing elsewhere.
-		fileName := filepath.Clean(diagnostic.SourceFile.FileName().AsString())
-		if !writable.Everything && !writable.includes(fileName) {
-			withheld[fileName] = struct{}{}
-			continue
-		}
-		if writable.Everything && repositoryRoot != "" {
-			if elsewhere := unwritableRepository(repositoryRoot, fileName); elsewhere != "" {
-				outsideRepository[elsewhere]++
-				continue
-			}
-		}
-		if stillHeld := guard.stillHeld(diagnostic); stillHeld != (fixHeld{}) {
-			carried = append(carried, heldRepairOf(
-				repairCandidate{fileName: fileName, diagnostic: diagnostic}, stillHeld))
-			proposedBy[fileName] = append(proposedBy[fileName], diagnostic)
-			continue
-		}
-		if madeUp != (fixHeld{}) && restsOnTypes(diagnostic.RuleName, typed) {
-			onMadeUpTypes = append(onMadeUpTypes, heldRepairOf(
-				repairCandidate{fileName: fileName, diagnostic: diagnostic}, madeUp))
-			continue
-		}
-		if heldForRuntimes(fileName, diagnostic.RuleName) {
-			askable = append(askable, repairCandidate{fileName: fileName, diagnostic: diagnostic})
-			continue
-		}
-		collect(fileName, diagnostic)
-	}
-	verdicts, askError := askRuntimes(callerContext, runtimeHold, askable, rules)
-	if askError != nil {
-		speculation.wait()
-		return fixOutcome{}, askError
-	}
-	var held []heldRepair
-	for index, candidate := range askable {
-		if verdicts[index] != (fixHeld{}) {
-			held = append(held, heldRepairOf(candidate, verdicts[index]))
-			continue
-		}
-		collect(candidate.fileName, candidate.diagnostic)
-	}
-	for _, file := range restated {
-		repair, isRepairable := file.repair()
-		if !isRepairable {
-			continue
-		}
-		if elsewhere := unwritableRepository(repositoryRoot, file.path); elsewhere != "" {
-			outsideRepository[elsewhere]++
-			continue
-		}
-		fileName := filepath.Clean(file.path)
-		byFileName[fileName] = append(byFileName[fileName], repair)
-	}
-	outcome := fixOutcome{
-		failures:          map[string]error{},
-		walk:              result,
-		lineEndings:       lineEndings,
-		held:              slices.Concat(held, carried, onMadeUpTypes),
-		withheld:          withheld,
-		outsideRepository: outsideRepository,
+	if groupError := round.group(); groupError != nil {
+		return fixOutcome{}, groupError
 	}
 
-	// The file set is the union of "something proposed a fix here" and "this file can be formatted",
-	// and the union rather than the intersection is the whole point. Fixing is driven by findings, so
-	// it only visits files a rule complained about. Formatting is not: a file can be perfectly correct
-	// and badly formatted, and a formatter that only ran where a rule had already fired would never
-	// touch most of a tree while reporting a clean run.
-	//
-	// When no transform is configured the union collapses back to the files with proposals, so a
-	// fix-only run costs exactly what it did before.
-	candidates := map[string]struct{}{}
-	for fileName := range byFileName {
-		candidates[fileName] = struct{}{}
-	}
-	// The formattable half comes from the scope rather than from the program, and this is the second
-	// half of the split the ruling made. A proposed fix comes from a rule that ran over the program,
-	// so its candidate must be in the program. A format candidate comes from the disk.
-	//
-	// Taking them from projectFiles is what made css, markdown, json and yaml invisible: a tsconfig
-	// enumerates TypeScript by construction, so a `.css` was never a candidate, and the coverage line
-	// could not even report it as skipped. The scope already holds the right set, walked from the
-	// project root with the ignore layers applied and filtered by what the child handles.
-	//
-	// These are not filtered against the write scope, because the caller already built the format
-	// scope from it: a run with stated paths formats exactly those paths. A second filter here would
-	// answer the same question twice and make neither answer observable.
-	for _, fileName := range formatCandidates {
-		candidates[fileName] = struct{}{}
+	if !round.nameFiles() {
+		return round.outcome, nil
 	}
 
-	if len(candidates) == 0 {
-		speculation.wait()
-		return outcome, nil
+	round.settle()
+
+	if judgeError := round.judge(); judgeError != nil {
+		return fixOutcome{}, judgeError
+	}
+	if round.write {
+		round.guard.keepWhenLanded(round.results)
 	}
 
-	// A file a round before found under several names is one under all of them here too, whichever of them has a
-	// repair, so the program over the fixes holds the same text under each.
-	for link, kept := range guard.linkNames() {
-		_, hasLink := candidates[link]
-		_, hasKept := candidates[kept]
-		if hasLink || hasKept {
-			candidates[link], candidates[kept] = struct{}{}, struct{}{}
-		}
-	}
-
-	// Sorted so a run is reproducible and a diff of two runs is readable.
-	fileNames := make([]string, 0, len(candidates))
-	for fileName := range candidates {
-		fileNames = append(fileNames, fileName)
-	}
-	sort.Strings(fileNames)
-	fileNames, aliases := oneNamePerRealFile(fileNames, writeRoot)
-	guard.learnLinks(aliases)
-
-	// linted is every file the walk ran the rules over, in the form the candidates are keyed by.
-	linted := make(map[string]bool, len(projectFiles))
-	for _, sourceFile := range projectFiles {
-		linted[filepath.Clean(sourceFile.FileName().AsString())] = true
-	}
-
-	// propose is what a file's fixpoint asks for proposals. The first pass reuses the proposals already
-	// collected; later passes re-lint the rewritten text. Reusing them for the first pass and only the
-	// first pass is what keeps offsets honest: a proposal is valid exactly against the text it was
-	// computed from.
-	//
-	// relint is how a later pass gets its proposals: the rules, asked by the worker that settles the file.
-	propose := func(fileName string, relint edit.Propose) edit.Propose {
-		firstPass := byFileName[fileName]
-		used := false
-
-		// A format candidate outside the repository the run writes, the project above a library the run started
-		// in, is never fixed on a whole-tree run. Its first-pass proposals were withheld above, and without this its
-		// later passes re-linted the formatted text and applied them anyway: formatting one file rewrote it under
-		// nexus/consistency-no-multiline-arrow-function on a run that reported those fixes as not applied.
-		//
-		// A format candidate the walk never linted is formatted and never fixed either, for the same reason:
-		// no rule ran over it, so no finding was reported for it, and a fix landing there is a repair nobody
-		// was told about. It was costly as well as wrong. angular/angular's deploy-docs-site action keeps a
-		// 2.8 MB esbuild bundle beside a tsconfig that does not include it; the format pass printed it, every
-		// later pass re-linted all 2.8 MB with every rule, and `--no-fix` reported prefer-template, strict and
-		// more as rewrites of a vendored file the lint phase never looked at (#xn1k1gz).
-		fixesWithheld := !linted[fileName] ||
-			writable.Everything && repositoryRoot != "" && unwritableRepository(repositoryRoot, fileName) != ""
-
-		return func(_ string, text string) ([]edit.Proposal, error) {
-			if !used {
-				used = true
-				return firstPass, nil
-			}
-			if fixesWithheld {
-				return nil, nil
-			}
-			proposals, relintError := relint(fileName, text)
-			warnOnly := !write && unusedDisableSeverity(graph.LintConfiguration, fileName) == settings.SeverityWarn
-			if runtimeHold.held[fileName] || warnOnly || madeUp != (fixHeld{}) {
-				kept := proposals[:0]
-				for _, proposal := range proposals {
-					held := heldForRuntimes(fileName, proposal.RuleName) ||
-						madeUp != (fixHeld{}) && restsOnTypes(proposal.RuleName, typed)
-					if !held && !(warnOnly && proposal.RuleName == settings.UnusedDisable) {
-						kept = append(kept, proposal)
-					}
-				}
-				proposals = kept
-			}
-			return proposals, relintError
-		}
-	}
-	// A speculative result stands for a file only where the parallel pass below would have computed the
-	// same one: no proposal, and the bytes the walk read. The rest are formatted here, as before.
-	speculated := speculation.keepable(byFileName, graph)
-	if early != nil {
-		early.programs.withdraw()
-	}
-	// A file's stall notice writes to the terminal itself, from a timer of its own, so what this run said first
-	// is delivered first. See watchedFile.
-	streams.Show(invocation.streams.errors)
-	watched := func(fileName string, process func() (edit.FileResult, error)) (edit.FileResult, error) {
-		return watchedFile(
-			invocation.streams.errorsFile,
-			&invocation.streams.delivery,
-			slowFixNotice,
-			fileName,
-			process,
-		)
-	}
-	// A run that writes writes only inside writeRoot, the run's root with every link resolved: a file a
-	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
-	// where it really is (#td3zta2). A run that writes nothing never asks.
-	judged := &judgedFiles{files: map[string]edit.SettledFile{}}
-	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
-		relint := newRelinter(graph, rules, crashes.add).proposals
-		return fileSettler{
-			// A file a rule fixed waits for the guard. One only formatted is written as soon as every file is settled.
-			keep: func(settled edit.SettledFile) bool {
-				if !guard.guards(settled.Result) {
-					return false
-				}
-				judged.add(settled)
-				return true
-			},
-			settle: func(fileName string) (edit.SettledFile, error) {
-				var settled edit.SettledFile
-				_, settleError := watched(fileName, func() (edit.FileResult, error) {
-					var fileError error
-					settled, fileError = edit.SettleFile(fileName, propose(fileName, relint), transform, maximumPasses)
-					return settled.Result, fileError
-				})
-				return settled, settleError
-			},
-			write: func(settled edit.SettledFile) (edit.FileResult, error) {
-				return watched(settled.Result.FileName, func() (edit.FileResult, error) {
-					return settled.Write(writeRoot)
-				})
-			},
-		}
-	})
-
-	results := make([]edit.FileResult, 0, len(fileNames))
-	for index, fileName := range fileNames {
-		fileResult, processError := attempts[index].result, attempts[index].formatError
-		if processError != nil {
-			// One file failing must not abandon the rest. The failure is reported rather than
-			// swallowed, and the tree is left in a state where every other fix still landed.
-			outcome.failures[fileName] = processError
-
-			// A failure is its own category rather than a flavor of "did not converge". The two send a
-			// reader somewhere different: not-converged means the pass budget ran out with work still
-			// landing, which points at two rules arguing, while a failure means the file never entered
-			// the loop at all. A zero-value FileResult has Converged false, so leaving it alone would
-			// file this under the wrong heading: a real number reported as the wrong finding.
-			fileResult.FileName = fileName
-			fileResult.Failed = true
-			fileResult.Changed = false
-		}
-		// The walk found nothing in a file it never linted, so a save during its fix leaves no finding stale.
-		if !linted[fileName] {
-			fileResult.ChangedDuringRun = false
-		}
-		results = append(results, fileResult)
-	}
-
-	if len(judged.files) > 0 {
-		guard.settleAgainWith(rules, crashes.add, propose)
-		holds, judgeError := guard.judge(results, judged, aliases, write)
-		if judgeError != nil {
-			return fixOutcome{}, judgeError
-		}
-		// One carried from the round before is said once, for the later reason, where this round held its rule again.
-		carried = slices.DeleteFunc(carried, func(repair heldRepair) bool {
-			return holdNaming(holds[repair.fileName], repair.ruleName) != nil
-		})
-		outcome.held = slices.Concat(held, carried, onMadeUpTypes, guard.heldRepairs(holds, proposedBy, aliases))
-		if write {
-			for fileName, attempt := range writeInParallel(judged.files, func(settled edit.SettledFile) (
-				edit.FileResult, error) {
-				return watched(settled.Result.FileName, func() (edit.FileResult, error) {
-					return settled.WriteJudged(writeRoot)
-				})
-			}) {
-				written := attempt.result
-				if attempt.formatError != nil {
-					// As above: one file failing doesn't abandon the rest.
-					outcome.failures[fileName] = attempt.formatError
-					written.Failed, written.Changed = true, false
-				}
-				results[slices.Index(fileNames, fileName)] = written
-			}
-		}
-	}
-	if write {
-		guard.keepWhenLanded(results)
-	}
-
-	outcome.results = results
-	return outcome, nil
+	round.outcome.results = round.results
+	return round.outcome, nil
 }
 
 // watchedFile runs one file's fix and format, and names the file on out if it is still running after after.
