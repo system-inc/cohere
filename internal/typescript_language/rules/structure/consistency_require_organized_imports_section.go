@@ -71,7 +71,7 @@ func leadingDirective(statements *ast.NodeList) (string, *ast.Node) {
 // directive. One that opens with a directive starts there (importsUnderDirective).
 //
 // Two answers, in the original's order. It starts at the earliest header line comment above the first
-// import (isImportHeaderComment), if there is one. Otherwise it starts at the first import's own text,
+// import (imports.IsHeaderComment), if there is one. Otherwise it starts at the first import's own text,
 // counting the next-line suppressions it owns as part of that text (ownedSuppressionsStart).
 //
 // **That last case is where the original's fixer displaces a suppression**: it starts at the import
@@ -98,7 +98,7 @@ func importSectionStart(
 		if comment.Range.Pos() < leadingTriviaStart(firstImport) {
 			continue
 		}
-		if !isImportHeaderComment(comment) {
+		if !imports.IsHeaderComment(comment) {
 			continue
 		}
 		if earliest < 0 || comment.Range.Pos() < earliest {
@@ -170,7 +170,7 @@ func importsUnderDirective(
 		}
 	}
 
-	count := slices.IndexFunc(preamble, isImportHeaderComment)
+	count := slices.IndexFunc(preamble, imports.IsHeaderComment)
 	if count < 0 {
 		count = len(preamble)
 		for count > 0 && silencesTheNextLine(sourceFile, preamble[count-1]) {
@@ -290,7 +290,7 @@ func trailingCommentsFor(sourceText string, fileComments []comments.Comment, end
 // preservedCommentsFor collects the comments that render above one import.
 //
 // A group header is dropped rather than preserved, because the rendering writes them itself, and a stray or
-// misspelled one with it (isImportHeaderComment). Everything else a reader wrote above an import, and below where
+// misspelled one with it (imports.IsHeaderComment). Everything else a reader wrote above an import, and below where
 // the imports begin, travels with it.
 func preservedCommentsFor(
 	sourceFile *ast.SourceFile,
@@ -322,7 +322,7 @@ func preservedCommentsFor(
 		if comment.Range.Pos() < importsStart {
 			continue
 		}
-		if isImportHeaderComment(comment) {
+		if imports.IsHeaderComment(comment) {
 			continue
 		}
 		preserved = append(preserved, comment)
@@ -352,7 +352,7 @@ func losesAComment(sourceFile *ast.SourceFile, fileComments []comments.Comment, 
 		if comment.Range.Pos() < section.sectionStart || comment.Range.Pos() >= section.sectionEnd {
 			continue
 		}
-		isRewritten := isImportHeaderComment(comment) || isDirectiveComment(comment)
+		isRewritten := imports.IsHeaderComment(comment) || isDirectiveComment(comment)
 		isPreamble := slices.ContainsFunc(section.preamble, func(above comments.Comment) bool {
 			return above.Range == comment.Range
 		})

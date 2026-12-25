@@ -8,6 +8,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -53,7 +54,7 @@ func commentedSection(parts ...string) string {
 func writtenComments(sourceFile *ast.SourceFile) []string {
 	written := []string{}
 	for _, comment := range comments.All(sourceFile) {
-		if !isImportHeaderComment(comment) && comment.Text != "// Uses client-only features" {
+		if !imports.IsHeaderComment(comment) && comment.Text != "// Uses client-only features" {
 			written = append(written, comment.Text)
 		}
 	}
