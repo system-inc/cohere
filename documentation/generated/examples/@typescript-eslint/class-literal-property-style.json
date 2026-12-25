@@ -2,7 +2,18 @@
     "rule": "@typescript-eslint/class-literal-property-style",
     "firing": {
         "file": "/repository/source/Thing.ts",
-        "source": "class C { get x() {} }"
+        "source": "class C { get x() { return 1; } }",
+        "findings": [
+            {
+                "line": 1,
+                "column": 15,
+                "endLine": 1,
+                "endColumn": 16,
+                "messageId": "preferFieldStyle",
+                "message": "This getter does nothing but return a literal, so it pays a function call on every read to express a constant. A `readonly` field says the same thing, cannot be reassigned, and lets the compiler and a reader see the value at the declaration.",
+                "suggestions": 1
+            }
+        ]
     },
     "clean": {
         "file": "/repository/source/Thing.ts",

@@ -585,6 +585,16 @@ func TestNoUnusedClassComponentMethodsKeyShapes(test *testing.T) {
 	}
 }
 
+// TestNoUnusedClassComponentMethodsReportsItsExample is the example the documentation shows, which is the shortest
+// reported source, so it is short and written to be read.
+func TestNoUnusedClassComponentMethodsReportsItsExample(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.Run(test, NoUnusedClassComponentMethods, noUnusedClassComponentMethodsFile,
+		"class Button extends React.Component {\n  handleClick() {}\n  render() {\n    return null;\n  }\n}\n")
+	rule_testing.ExpectFindings(test, result, "unusedWithClass")
+}
+
 // TestNoUnusedClassComponentMethodsBothIds pins which message each shape produces.
 //
 // `unusedWithClass` names the class and `unused` does not, and upstream picks on whether the class

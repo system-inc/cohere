@@ -730,6 +730,26 @@ func TestBenchmarksHoldEveryRecordNewestFirst(test *testing.T) {
 	}
 }
 
+// TestAFiringExampleWithNoFindingRefusesTheBuild: an example shown as firing that holds no finding is refused by Build,
+// with its rule named, not published for a reader to try and see nothing.
+func TestAFiringExampleWithNoFindingRefusesTheBuild(test *testing.T) {
+	test.Parallel()
+	inputs := sourceInputs(test)
+	const ruleName = "no-debugger"
+	examples, isHeld := inputs.Examples[ruleName]
+	if !isHeld || examples.Firing == nil || len(examples.Firing.Findings) == 0 {
+		test.Fatalf("%s has no firing example with a finding, so taking it out would plant nothing", ruleName)
+	}
+	silenced := *examples.Firing
+	silenced.Findings = nil
+	examples.Firing = &silenced
+	inputs.Examples = maps.Clone(inputs.Examples)
+	inputs.Examples[ruleName] = examples
+	if _, buildError := Build(inputs); buildError == nil || !strings.Contains(buildError.Error(), ruleName) {
+		test.Errorf("a firing example with no finding was not refused by name: %v", buildError)
+	}
+}
+
 // TestAnUnearnedQuietNumberRefusesTheBuild: a record whose mode claims a quiet summary its runs did not earn
 // is refused by Build, not published.
 func TestAnUnearnedQuietNumberRefusesTheBuild(test *testing.T) {

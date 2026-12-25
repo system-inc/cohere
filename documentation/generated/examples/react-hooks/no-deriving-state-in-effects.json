@@ -2,7 +2,17 @@
     "rule": "react-hooks/no-deriving-state-in-effects",
     "firing": {
         "file": "a.tsx",
-        "source": "import {useEffect, useState} from \"./react\";\nfunction Component({a}) {\n  const [v, setV] = useState('');\n  useEffect(() => {\n    setV(a);\n  });\n  return v;\n}\n"
+        "source": "import {useEffect, useState} from \"./react\";\nfunction Component({a, b}) {\n  const [v, setV] = useState('');\n  useEffect(() => {\n    setV(a + b);\n  }, [a, b]);\n  return v;\n}\n",
+        "findings": [
+            {
+                "line": 5,
+                "column": 5,
+                "endLine": 5,
+                "endColumn": 9,
+                "messageId": "noDerivingStateInEffects",
+                "message": "This effect exists only to copy a value into state that was already computable from the values it depends on. React renders once with the stale state, runs the effect, then renders a second time with the new state, so the user can briefly see the old value and every dependent effect runs twice. Compute the value during render instead, as a plain constant beside the values it derives from. If the derivation is expensive, wrap that constant in `useMemo` rather than storing it in state."
+            }
+        ]
     },
     "clean": {
         "file": "a.tsx",

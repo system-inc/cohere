@@ -19,9 +19,12 @@ package documentation_data
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/system-inc/cohere/internal/bench_results"
 	"github.com/system-inc/cohere/internal/documentation_data/paths"
@@ -95,10 +98,15 @@ func Build(inputs Inputs) (map[string][]byte, error) {
 	for _, registration := range inputs.Registrations {
 		registered[registration.Name] = true
 	}
+	var firingNothing []string
 	for name, examples := range inputs.Examples {
 		if !registered[name] {
 			// A rule renamed or removed leaves its examples behind; they are dropped rather than
 			// published under a name the binary no longer answers to.
+			continue
+		}
+		if examples.firesNothing() {
+			firingNothing = append(firingNothing, name)
 			continue
 		}
 		encoded, encodeError := encode(ExamplePath(name), examples)
@@ -106,6 +114,12 @@ func Build(inputs Inputs) (map[string][]byte, error) {
 			return nil, encodeError
 		}
 		files[ExamplePath(name)] = encoded
+	}
+	if len(firingNothing) > 0 {
+		slices.Sort(firingNothing)
+		return nil, fmt.Errorf("documentation_data: the firing example of %s holds no finding, so a reader who tries "+
+			"it sees nothing; run the generator with -capture, and if it says so again, a test recorded a case with "+
+			"no finding as firing", strings.Join(firingNothing, ", "))
 	}
 
 	sets, buildSetsError := buildSets(inputs)
