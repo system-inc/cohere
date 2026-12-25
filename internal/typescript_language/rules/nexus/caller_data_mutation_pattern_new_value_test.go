@@ -125,6 +125,12 @@ func TestAPatternWhereAValueIsNew(test *testing.T) {
 			ring("[[items, left] as const].forEach(([each]) => { use(each.length); });"),
 			ring("[[items, left] as const].forEach((pair) => { const each = pair[0]; use(each.length); });"), push},
 	}...)
+	callerDataMutationRunMeetings(test, pairs)
+}
+
+// callerDataMutationRunMeetings runs both programs of each pair and wants the same of them.
+func callerDataMutationRunMeetings(test *testing.T, pairs []callerDataMutationMeeting) {
+	test.Helper()
 	rows := make([]callerDataMutationRow, 0, 2*len(pairs))
 	for _, pair := range pairs {
 		rows = append(rows,
@@ -133,4 +139,77 @@ func TestAPatternWhereAValueIsNew(test *testing.T) {
 		)
 	}
 	callerDataMutationRunRows(test, rows)
+}
+
+// What `...rest` makes is new in a parameter's own pattern as it is in the body, and what lies in it is the caller's.
+func TestWhatARestMakesInAParametersOwnPattern(test *testing.T) {
+	test.Parallel()
+
+	// deal is a function that is no helper, with a parameter and a body, beside `turn`, which is handed a new list too.
+	deal := func(parameter string, statements string) []string {
+		return []string{
+			callerDataMutationRouteTypes, callerDataMutationTurn, "use(turn([1]));",
+			"export function deal(" + parameter + "): unknown { " + statements + " }",
+		}
+	}
+	const keep = "let held: unknown; use(held);\n" +
+		"function keep(kept: string[]): number { kept.reverse(); held = kept; return 1; }"
+	const list = "[first, ...rest]: string[]"
+	const stops = "[first, ...rest]: StopType[]"
+	const slice = "const rest = row.slice(1); "
+	callerDataMutationRunMeetings(test, []callerDataMutationMeeting{
+		{"a list, turned around there", deal(list, "use(first); rest.reverse(); return rest;"),
+			deal("row: string[]", slice+"rest.reverse(); return rest;"), nil},
+		{"a list, handed to a helper", deal(list, "use(first); return turn(rest);"),
+			deal("row: string[]", slice+"return turn(rest);"), nil},
+		{"a list, handed to a helper and read again",
+			deal(list, "use(first); const next = turn(rest); return [rest, next];"),
+			deal("row: string[]", slice+"const next = turn(rest); return [rest, next];"),
+			[]string{"items.reverse"}},
+		{"a list, handed to a helper in a loop",
+			deal(list, "use(first); for(const at of [1, 2]) use([at, turn(rest)]); return 1;"),
+			deal("row: string[]", slice+"for(const at of [1, 2]) use([at, turn(rest)]); return 1;"),
+			[]string{"items.reverse"}},
+		{"a list given another new one, handed to a helper",
+			deal(list, "if(!first) rest = []; return turn(rest);"),
+			deal("row: string[]", "let rest = row.slice(1); if(!row[0]) rest = []; return turn(rest);"), nil},
+		{"a list given the caller's, handed to a helper",
+			deal(list+", other: string[]", "use(first); rest = other; return turn(rest);"),
+			deal("row: string[], other: string[]", "let rest = row.slice(1); rest = other; return turn(rest);"),
+			[]string{"items.reverse"}},
+		{"an element of a list", deal(stops, "use(first); rest[0]!.note = ''; return rest;"),
+			deal("row: StopType[]", slice+"rest[0]!.note = ''; return rest;"), []string{"rest[0]!.note"}},
+		{"each element of a list", deal(stops, "use(first); for(const each of rest) each.note = ''; return rest;"),
+			deal("row: StopType[]", slice+"for(const each of rest) each.note = ''; return rest;"),
+			[]string{"each.note"}},
+		{"an object, one of whose parts is set",
+			deal("{ tail, ...rest }: RouteType", "use(tail); rest.stops = []; return rest;"),
+			deal("route: RouteType", "const rest = { ...route }; rest.stops = []; return rest;"), nil},
+		{"an object one further in",
+			deal("{ tail: { note, ...rest } }: RouteType", "use(note); rest.tags = []; return rest;"),
+			deal("route: RouteType", "const rest = { ...route.tail }; rest.tags = []; return rest;"), nil},
+		{"a list in a callback's pattern, handed to a helper",
+			deal("rows: string[][]", "return rows.map(([first, ...rest]) => { use(first); return turn(rest); });"),
+			deal("rows: string[][]", "return rows.map((row) => { "+slice+"return turn(rest); });"), nil},
+		{"a list, handed to a helper that keeps it", append(deal(list, "use(first); return keep(rest);"), keep),
+			append(deal("row: string[]", slice+"return keep(rest);"), keep), []string{"kept.reverse"}},
+	})
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		// Through a spread this would be quiet, since a direct write isn't followed into what a copy shares.
+		{"a list in what is left of an object", []string{
+			callerDataMutationRouteTypes,
+			"export function deal({ tail, ...rest }: RouteType): unknown { use(tail); rest.stops.push('a'); return rest; }",
+		}, []string{"rest.stops.push"}},
+		// By a dot the first value is known to be new, and which one it holds at the call isn't, so nothing is said.
+		{"what is left of a list, or the caller's own", []string{
+			"function flip(items: string[]): void { items.reverse(); }",
+			"export function deal([first, ...rest]: string[], other: string[]): unknown { if(!first) rest = other; flip(rest); return rest; }",
+		}, []string{"call flip(rest)"}},
+		{"what a quiet helper changes of its own list, and of an element", []string{
+			callerDataMutationRouteTypes,
+			"function drop([, ...rest]: StopType[]): void { rest.pop(); }",
+			"function strip([, ...rest]: StopType[]): void { rest[0]!.note = ''; }",
+			"export function deal(route: RouteType): RouteType { drop(route.list); strip(route.list); return route; }",
+		}, []string{"call strip(route.list)"}},
+	})
 }
