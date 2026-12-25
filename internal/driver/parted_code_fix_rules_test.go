@@ -47,9 +47,9 @@ func withoutBlanks(source string) string {
 }
 
 // TestFormattingKeepsTheCodeOfAOneLineDisable formats a line a comment covers so that its code moves to another line,
-// under the real rules and the real printer. The code and the comment stay in a whole run, which says why, in
-// `--format-only` and then `--fix`, and on an editor's save, and a second run changes nothing. Without its comment the
-// same code is fixed, so a row can't hold by finding nothing.
+// under the real rules and the real printer. A whole run and an editor's save leave the file as it is and say why.
+// `--format-only` asks no rule, so it parts the two, and the code and the comment stay in the runs after it, which say
+// why. Without its comment the same code is fixed, so a row can't hold by finding nothing.
 func TestFormattingKeepsTheCodeOfAOneLineDisable(test *testing.T) {
 	test.Parallel()
 	joined := "export const message = [String(width).padStart(12, '0'), 'a word and then the number ' + width, " +
@@ -113,8 +113,16 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 	root := partedCodeProject(test, fileName, place(comment))
 	path := filepath.Join(root, fileName)
 	output, code := runCohereInProcess(test, root)
+	if written := readForTest(test, path); written != partedCodeSetup+place(comment) || code != 1 ||
+		strings.Count(output, silencedCodeSays) != 1 {
+		test.Errorf("a whole run exited %d and should say why it leaves the file as it is:\n%s\n%s",
+			code, written, output)
+	}
+
+	runCohereInProcess(test, root, "--format-only", fileName)
+	output, code = runCohereInProcess(test, root)
 	once := readForTest(test, path)
-	expectKept("a whole run", once)
+	expectKept("--format-only and then a whole run", once)
 	if code != 1 || !strings.Contains(output, "may be meant for this code") ||
 		!strings.Contains(output, "It covers only line") {
 		test.Errorf("the run exited %d and should say at both ends what it left:\n%s", code, output)
@@ -136,6 +144,9 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 	saved, _, _ := runCohereWithStdin(test, inProcessRun{}, root, partedCodeSetup+place(comment), "--fix", "--format",
 		"--stdin-filepath", fileName)
 	expectKept("an editor's save", saved)
+	if saved != partedCodeSetup+place(comment) {
+		test.Errorf("an editor's save should leave the file as it is:\n%s", saved)
+	}
 
 	root = partedCodeProject(test, fileName, place(""))
 	runCohereInProcess(test, root, "--fix")
@@ -415,6 +426,7 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			root := partedCodeProject(test, "Probe.tsx", partedCodeHelpers+row.before)
+			runCohereInProcess(test, root, "--format-only", "Probe.tsx")
 			output, _ := runCohereInProcess(test, root)
 			written := readForTest(test, filepath.Join(root, "Probe.tsx"))
 			if strings.Count(output, row.says) < 2 || !strings.Contains(written, "'total ' + width") {

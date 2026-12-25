@@ -29,10 +29,10 @@ func silencedCodeRows() []silencedCodeRow {
 		return "/* cohere-disable " + rules + " -- why */\n" + source + "/* cohere-enable " + rules + " -- why */\n"
 	}
 	block := "if(pick(word)) { debugger; }\n"
-	joined := "record([word, 'a few words that make this line long', 'total ' + width, 'and some more of them', " +
-		"word, word]);\n"
-	typed := "record([word, 'a few words that make this line long', `${word}`, 'and some more of them', word, word, " +
-		"word]);\n"
+	words := "'a few words, and more of them, that make this line longer than a line may be'"
+	joined := "record([word, " + words + ", 'total ' + width, 'and some more of them', word, word]);\n"
+	typed := "record([word, " + words + ", `${word}`, 'and some more of them', word, word, word]);\n"
+	object := "record({ first: " + words + ", second: word, third: 'total ' + width, fourth: word });\n"
 	element := "<section title=\"a title long enough to make this line break, with more words in it\" id=\"first\">" +
 		"<div title=\"empty on purpose\"></div></section>\n"
 	inPage := func(source string) string {
@@ -57,10 +57,7 @@ func silencedCodeRows() []silencedCodeRow {
 			pair: around("no-debugger, prefer-template", "if(pick('one ' + width)) { debugger; }\n")},
 		{name: "a declaration of two", source: "// " + templateNext + "\nexport const first = 1, second = 'total ' + " +
 			"width;\n", pair: around("prefer-template", "export const first = 1, second = 'total ' + width;\n")},
-		{name: "an object", source: "// " + templateNext + "\nrecord({ first: 'a few words that make this line " +
-			"long', second: word, third: 'total ' + width, fourth: word });\n",
-			pair: around("prefer-template", "record({ first: 'a few words that make this line long', "+
-				"second: word, third: 'total ' + width, fourth: word });\n")},
+		{name: "an object", source: "// " + templateNext + "\n" + object, pair: around("prefer-template", object)},
 		{name: "an element", fileName: "Probe.tsx",
 			source: inPage("{/* cohere-disable-next-line react/self-closing-comp -- kept */}\n        " + element),
 			pair:   around("react/self-closing-comp", inPage(element))},
@@ -68,20 +65,19 @@ func silencedCodeRows() []silencedCodeRow {
 			"kept\n    record(1);\n}\n",
 			pair: around("prefer-template", "if(pick('total ' + width)) {\n    record(1);\n}\n")},
 		{name: "beside a fix above it", source: "export const other = 'other ' + width;\n// " + debuggerNext + "\n" +
-			block, fixed: "export const other = `other ${width}`;\n// " + debuggerNext + "\n" + block,
+			block, fixed: "export const other = `other ${  width}`;\n// " + debuggerNext + "\n" + block,
 			pair: "export const other = `other ${width}`;\n" + around("no-debugger", block)},
 		{name: "a rule that needs types, beside a fix above it", source: "export const other = 'other ' + width;\n" +
 			"// cohere-disable-next-line " + typedRule + " -- kept\n" + typed,
-			fixed: "export const other = `other ${width}`;\n// cohere-disable-next-line " + typedRule + " -- kept\n" +
+			fixed: "export const other = `other ${  width}`;\n// cohere-disable-next-line " + typedRule + " -- kept\n" +
 				typed,
 			pair: "export const other = `other ${width}`;\n" + around(typedRule, typed)},
 		{name: "a rule that needs types, beside a fix on its line", source: "// cohere-disable-next-line " + typedRule +
-			" -- kept\nrecord([word, 'a few words that make this line long', 'total ' + width, `${word}`, 'and " +
-			"more', word, word]);\n",
-			fixed: "// cohere-disable-next-line " + typedRule + " -- kept\nrecord([word, 'a few words that make this " +
-				"line long', `total ${width}`, `${word}`, 'and more', word, word]);\n",
-			pair: around(typedRule, "record([word, 'a few words that make this line long', `total ${width}`, "+
-				"`${word}`, 'and more', word, word]);\n")},
+			" -- kept\nrecord([" + words + ", 'total ' + width, `${word}`, 'and some more of them', word]);\n",
+			fixed: "// cohere-disable-next-line " + typedRule + " -- kept\nrecord([" + words +
+				", `total ${  width}`, `${word}`, 'and some more of them', word]);\n",
+			pair: around(typedRule, "record(["+words+
+				", `total ${width}`, `${word}`, 'and some more of them', word]);\n")},
 	}
 }
 

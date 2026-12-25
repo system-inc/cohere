@@ -13,6 +13,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 )
 
@@ -158,28 +159,22 @@ func (layout *Layout) Find(formatted *Layout, position int) int {
 	if opening := len(to) - 1; layout.isBareParameter(next) && opening >= 0 && to[opening].character == '(' {
 		to = to[:opening]
 	}
-	// The signs nearest the word that are the same in both are each other's, and the others are counted.
-	same := 0
-	for same < min(len(from), len(to)) && from[len(from)-1-same].character == to[len(to)-1-same].character {
-		same++
-	}
-	other, otherTo := len(from)-same, to[:len(to)-same]
 	for index, sign := range from {
 		if sign.position < position {
 			continue
 		}
-		if index >= other {
-			return to[len(to)-len(from)+index].position
-		}
 		if sign.character == '"' && index == len(from)-1 {
+			if len(to) > 0 && to[len(to)-1].character == '"' {
+				return to[len(to)-1].position
+			}
 			break
 		}
 		// Parentheses are added around an expression, so in front of its own.
 		skipped := countOf(from[:index], sign.character)
 		if sign.character == '(' {
-			skipped += max(0, countOf(otherTo, '(')-countOf(from[:other], '('))
+			skipped += max(0, countOf(to, '(')-countOf(from, '('))
 		}
-		if found := nthOf(otherTo, sign.character, skipped); found >= 0 {
+		if found := nthOf(to, sign.character, skipped); found >= 0 {
 			return found
 		}
 	}
@@ -202,15 +197,15 @@ func (layout *Layout) sameComment(formatted *Layout, index int) int {
 	if index < 0 {
 		return -1
 	}
-	text := layout.commentText(index)
+	words := layout.commentText(index)
 	skipped := 0
 	for before := range index {
-		if layout.commentText(before) == text {
+		if layout.commentText(before) == words {
 			skipped++
 		}
 	}
 	for candidate := range formatted.comments {
-		if formatted.commentText(candidate) != text {
+		if formatted.commentText(candidate) != words {
 			continue
 		}
 		if skipped == 0 {
@@ -223,7 +218,7 @@ func (layout *Layout) sameComment(formatted *Layout, index int) int {
 
 func (layout *Layout) commentText(index int) string {
 	comment := layout.comments[index]
-	return strings.Join(strings.Fields(layout.text[comment.Start:comment.End]), "")
+	return strings.Join(text.WhitespaceFields(layout.text[comment.Start:comment.End]), "")
 }
 
 // wordStart is where the word at index starts, or the end of the text past the last.

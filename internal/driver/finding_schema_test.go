@@ -111,6 +111,11 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 			{Reason: "it didn't start"},
 		})
 	},
+	"printTransformHolds": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
+		printTransformHolds(invocation, out, edit.NotTransformedFile{
+			FileName: "/repository/a.ts", Holds: []edit.TransformHold{{Line: 1, Column: 2, Words: "it would move"}},
+		})
+	},
 	"printNestedDrift": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
 		printNestedDrift(invocation, out, nestedDriftCheck{Drift: []nestedDrift{
 			{Repository: "libraries/nested", FileName: "/repository/libraries/nested/a.ts"},
