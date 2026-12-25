@@ -64,10 +64,13 @@ func callerDataMutationIsNamedFunction(node *ast.Node) bool {
 		node.Body() != nil
 }
 
-// callerDataMutationIsHelper says whether a node is a function or method declaration with a body, or the function a
-// `const` is declared with, which nothing can put another in the place of.
+// callerDataMutationIsHelper says whether a node is a function or method declaration with a body, the function a
+// `const` is declared with, which nothing can put another in the place of, or the constructor of a declared class,
+// which is called by a `new` of it. A decorator can put another class in the place of its own.
 func callerDataMutationIsHelper(node *ast.Node) bool {
-	return callerDataMutationIsNamedFunction(node) || callerDataMutationConstHolding(node) != nil
+	return callerDataMutationIsNamedFunction(node) || callerDataMutationConstHolding(node) != nil ||
+		node.Kind == ast.KindConstructor && node.Body() != nil && node.Parent.Kind == ast.KindClassDeclaration &&
+			!ast.HasDecorators(node.Parent)
 }
 
 // callerDataMutationConstHolding is the declaration of the `const` an arrow or a function expression is the whole
@@ -87,11 +90,14 @@ func callerDataMutationConstHolding(function *ast.Node) *ast.Node {
 	return variable
 }
 
-// callerDataMutationNameOf is the name a function a call graph holds is called by: its own, or its `const`'s. Nil for
-// one with none, as `export default function(entry)` is.
+// callerDataMutationNameOf is the name a function a call graph holds is called by: its own, its `const`'s, or its
+// class's. Nil for one with none, as `export default function(entry)` is.
 func callerDataMutationNameOf(function *ast.Node) *ast.Node {
 	if variable := callerDataMutationConstHolding(function); variable != nil {
 		return variable.Name()
+	}
+	if function.Kind == ast.KindConstructor {
+		return function.Parent.Name()
 	}
 	return function.Name()
 }
@@ -129,7 +135,7 @@ func callerDataMutationBuildCallGraph(
 		if holds(node) {
 			if name := callerDataMutationNameOf(node); name != nil && callerDataMutationIsReferenceName(name) {
 				names[name.Text()] = true
-				if node.ModifierFlags()&ast.ModifierFlagsPrivate != 0 {
+				if node.Kind == ast.KindMethodDeclaration && node.ModifierFlags()&ast.ModifierFlagsPrivate != 0 {
 					graph.private[name.Text()] = append(graph.private[name.Text()], node)
 				}
 			}
@@ -151,6 +157,12 @@ func callerDataMutationBuildCallGraph(
 		if callerDataMutationIsReferenceName(node) && names[node.Text()] {
 			graph.record(ruleContext, node, inside)
 		}
+		if node.Kind == ast.KindNewExpression && ast.SkipParentheses(node.Expression()).Kind == ast.KindThisKeyword {
+			// `static of(jobs) { return new this(jobs); }` names no class.
+			if class := ast.GetContainingClass(node); class != nil && graph.declaredBy(class) != nil {
+				graph.recordCall(node, graph.declaredBy(class), inside)
+			}
+		}
 		if len(graph.private) != 0 {
 			graph.recordNamed(ruleContext.TypeChecker, node)
 		}
@@ -167,9 +179,12 @@ func callerDataMutationBuildCallGraph(
 // from the function it is written in, the declaration's own name is nothing, and neither is a type that asks for its
 // kind, `ReturnType<typeof visit>`. An export of it makes it exported, a place in a list the file keeps to itself makes
 // it listed, and any other reference to the function is an escape.
+//
+// A class's name stands for its constructor, whose callee it is in a `new`. As a type, before a dot, `Queue.empty`, and
+// after `instanceof` it makes no object, and a class that extends it hands on what its own `new` is handed, an escape.
 func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name *ast.Node, enclosing *ast.Node) {
 	if parent := name.Parent; parent != nil && graph.declaredBy(parent) != nil && parent.Name() == name ||
-		ast.IsPartOfTypeQuery(name) {
+		ast.IsPartOfTypeQuery(name) || ast.IsPartOfTypeNode(name) {
 		return
 	}
 	// In `{ visit }` and `export { visit }` the one name is the property or export it declares and the function it
@@ -197,16 +212,25 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 		parent.AsPropertyAccessExpression().Name() == name {
 		referring = parent
 	}
-	call := ast.WalkUpParenthesizedExpressions(referring.Parent)
-	if call == nil || call.Kind != ast.KindCallExpression ||
-		ast.SkipParentheses(call.AsCallExpression().Expression) != referring {
-		if callerDataMutationIsInKeptRecord(ruleContext, referring) {
-			graph.listed[function] = true
-		} else {
-			graph.escapes[function] = true
-		}
-		return
+	isClass := function.Kind == ast.KindConstructor
+	calling := ast.KindCallExpression
+	if isClass {
+		calling = ast.KindNewExpression
 	}
+	switch around := ast.WalkUpParenthesizedExpressions(referring.Parent); {
+	case around.Kind == calling && ast.SkipParentheses(around.Expression()) == referring:
+		graph.recordCall(around, function, enclosing)
+	case isClass && (around.Kind == ast.KindPropertyAccessExpression || around.Kind == ast.KindBinaryExpression &&
+		around.AsBinaryExpression().OperatorToken.Kind == ast.KindInstanceOfKeyword):
+	case callerDataMutationIsInKeptRecord(ruleContext, referring):
+		graph.listed[function] = true
+	default:
+		graph.escapes[function] = true
+	}
+}
+
+// recordCall files a call of a function that is written in another.
+func (graph *callerDataMutationCallGraph) recordCall(call *ast.Node, function *ast.Node, enclosing *ast.Node) {
 	graph.callee[call] = function
 	graph.caller[call] = enclosing
 	graph.callers[function] = append(graph.callers[function], call)
@@ -270,6 +294,9 @@ func (graph *callerDataMutationCallGraph) isKeptInFile(ruleContext rule.Context,
 	}
 	if variable := callerDataMutationConstHolding(function); variable != nil {
 		return ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport == 0
+	}
+	if function.Kind == ast.KindConstructor {
+		return function.Parent.ModifierFlags()&ast.ModifierFlagsExport == 0
 	}
 	// A method declared under a name in quotes or in brackets is called by none that the graph has.
 	return !callerDataMutationIsCallableFromElsewhere(function) &&
@@ -342,24 +369,26 @@ func callerDataMutationMentionsOf(ruleContext rule.Context, symbol *ast.Symbol) 
 	return mentions
 }
 
-// declaredBy is the function of the graph a declaration declares: itself, or the one its `const` holds. Nil where it
-// declares none.
+// declaredBy is the function of the graph a declaration declares: itself, the one its `const` holds, or a class's
+// constructor. Nil where it declares none.
 func (graph *callerDataMutationCallGraph) declaredBy(declaration *ast.Node) *ast.Node {
 	function := declaration
-	if declaration.Kind == ast.KindVariableDeclaration {
-		if declaration.Initializer() == nil {
-			return nil
+	switch declaration.Kind {
+	case ast.KindVariableDeclaration:
+		if function = declaration.Initializer(); function != nil {
+			function = ast.SkipParentheses(function)
 		}
-		function = ast.SkipParentheses(declaration.Initializer())
+	case ast.KindClassDeclaration:
+		function = ast.GetFirstConstructorWithBody(declaration)
 	}
-	if !graph.holds(function) {
+	if function == nil || !graph.holds(function) {
 		return nil
 	}
 	return function
 }
 
 // functionNamed is the function of the graph an expression names, by itself or as the end of a member access. Nil where
-// it names none.
+// it names none, as a class doesn't, which nothing can call without a `new`.
 func (graph *callerDataMutationCallGraph) functionNamed(ruleContext rule.Context, expression *ast.Node) *ast.Node {
 	name := expression
 	if name.Kind == ast.KindPropertyAccessExpression {
@@ -370,7 +399,7 @@ func (graph *callerDataMutationCallGraph) functionNamed(ruleContext rule.Context
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-		if function := graph.declaredBy(declaration); function != nil {
+		if function := graph.declaredBy(declaration); function != nil && function.Kind != ast.KindConstructor {
 			return function
 		}
 	}
