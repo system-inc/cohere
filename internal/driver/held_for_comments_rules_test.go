@@ -31,6 +31,20 @@ const (
 	commentedFragmentFixed = "export const empty = <p></p /* why */>;\n"
 
 	heldForItsComment = "not fixed: the fix would delete the comment `/* why */`"
+
+	// partedCoercion has a finding held for two reasons: its fix deletes the comment beside the code, and a disable
+	// comment that may be meant for the code covers another line (program.PartedCode).
+	partedCoercion = "export function read(count: number): object {\n" +
+		"    // cohere-disable-next-line no-implicit-coercion -- kept on purpose\n" +
+		"    return {\n        isSet: !!(/* why */ count),\n    };\n}\n"
+	// partedDebugger is one like it, for a run that doesn't format.
+	partedDebugger = "export function stop(isDone: boolean): void {\n" +
+		"    // cohere-disable-next-line no-debugger -- kept on purpose\n" +
+		"    if(isDone) {\n        debugger /* why */;\n    }\n}\n"
+
+	// partedWords is how what a finding says of the disable comment starts, and partedEnd how it ends.
+	partedWords = "The disable comment on line 2 may be meant for this code, but it covers only line 3."
+	partedEnd   = "If the comment is stale, delete it. Until then, --fix changes neither."
 )
 
 // commentsProject is a project of Source.ts, holding text, under the rules these fixtures break.
@@ -110,6 +124,72 @@ func TestACheckCountsAFixHeldForItsComment(test *testing.T) {
 	}
 }
 
+// A finding whose disable comment is parted from it, and whose fix would delete a comment too, says both, each once:
+// the first after its message, the second as why it isn't fixed. Neither comment is lost, nor the code between them.
+func TestAFindingHeldForTwoReasonsSaysEachOnce(test *testing.T) {
+	test.Parallel()
+	expectKept := func(test *testing.T, written string) {
+		test.Helper()
+		for _, kept := range []string{"cohere-disable-next-line no-implicit-coercion", "!!(/* why */ count)"} {
+			if strings.Count(written, kept) != 1 {
+				test.Errorf("the run left no %q:\n%s", kept, written)
+			}
+		}
+	}
+	for _, arguments := range [][]string{
+		{}, {"--fix"}, {"--no-format"}, {"--no-cache", "--verbose"}, {"--no-fix"}, {"--no-fix", "--no-format"},
+	} {
+		test.Run(strings.Join(append([]string{"cohere"}, arguments...), " "), func(test *testing.T) {
+			test.Parallel()
+			root := commentsProject(test, partedCoercion)
+			output, exitCode := runCohereInProcess(test, root, arguments...)
+			var said []string
+			for line := range strings.SplitSeq(output, "\n") {
+				if strings.Contains(line, partedWords) || strings.Contains(line, heldForItsComment) {
+					said = append(said, line)
+				}
+			}
+			if exitCode != 1 || len(said) != 1 || strings.Count(said[0], partedWords) != 1 ||
+				!strings.Contains(said[0], partedEnd+" [no-implicit-coercion/") ||
+				!strings.HasSuffix(said[0], " · "+heldForItsComment) ||
+				strings.Count(output, "It covers only line 3, and line 4 has a finding") != 1 {
+				test.Errorf("exit %d, and want one line that says both, and the disable comment's own:\n%s", exitCode,
+					output)
+			}
+			if !strings.Contains(output, "⚠ 1 repair held") {
+				test.Errorf("the footer doesn't count one repair held:\n%s", output)
+			}
+			expectKept(test, readForTest(test, filepath.Join(root, "Source.ts")))
+		})
+		test.Run(strings.Join(append([]string{"cohere", "--json"}, arguments...), " "), func(test *testing.T) {
+			test.Parallel()
+			root := commentsProject(test, partedCoercion)
+			output, _ := runInProcess(test, root, nil, append(arguments, "--json")...)
+			held := heldFindingsIn(test, output)
+			finding := held["Source.ts no-implicit-coercion"]
+			if len(held) != 1 || finding.FixHeld.Reason != "the fix would delete the comment `/* why */`" ||
+				strings.Count(finding.Message, partedWords) != 1 || !strings.HasSuffix(finding.Message, partedEnd) ||
+				strings.Contains(finding.Message, "would delete") {
+				test.Errorf("want one finding held for its comment, whose message says the other, got %+v\n%s", held,
+					output)
+			}
+			if count := summaryOfRun(test, output).RepairsHeld; count != 1 {
+				test.Errorf("the summary counts %d repairs held, want 1\n%s", count, output)
+			}
+			expectKept(test, readForTest(test, filepath.Join(root, "Source.ts")))
+		})
+	}
+	test.Run("an editor's save", func(test *testing.T) {
+		test.Parallel()
+		saved, said, exitCode := runCohereWithStdin(test, inProcessRun{}, commentsProject(test, settledText),
+			partedCoercion, "--fix", "--stdin-filepath", "Source.ts")
+		if exitCode != 0 {
+			test.Errorf("exit %d, and it said:\n%s", exitCode, said)
+		}
+		expectKept(test, saved)
+	})
+}
+
 // An editor's save keeps the comment too, in the text it hands over and in what a first fix makes of it.
 func TestASaveKeepsAComment(test *testing.T) {
 	test.Parallel()
@@ -134,8 +214,22 @@ func TestASaveKeepsAComment(test *testing.T) {
 // after an edit to another file, and from the cache of the whole run. Each step first shows that it replayed.
 func TestAHeldFixSaysWhyFromTheCache(test *testing.T) {
 	test.Parallel()
+	for name, row := range map[string]struct{ text, says string }{
+		"held for its comment":                      {commentedDebugger, ""},
+		"held for a disable comment's code as well": {partedDebugger, partedWords},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectHeldFixFromTheCache(test, row.text, row.says)
+		})
+	}
+}
+
+// expectHeldFixFromTheCache is one row of the test above: the finding of text, whose message has says in it.
+func expectHeldFixFromTheCache(test *testing.T, text string, says string) {
+	test.Helper()
 	fixture := newRunCacheFixture(test)
-	fixture.write("source/Stop.ts", commentedDebugger)
+	fixture.write("source/Stop.ts", text)
 	fixture.commit()
 	check := func(arguments ...string) (string, summaryJson) {
 		output, _ := fixture.runAs(inProcessRun{}, fixture.root, nil,
@@ -153,7 +247,8 @@ func TestAHeldFixSaysWhyFromTheCache(test *testing.T) {
 
 	uncached, _ := check("--no-cache")
 	want := findingIn(uncached)
-	if !strings.Contains(want, "\"reason\":\"the fix would delete the comment `/* why */`\"") {
+	if !strings.Contains(want, "\"reason\":\"the fix would delete the comment `/* why */`\"") ||
+		!strings.Contains(want, says) {
 		test.Fatalf("a run with no cache doesn't say why the fix is held:\n%s", uncached)
 	}
 	check()
@@ -176,7 +271,7 @@ func TestAHeldFixSaysWhyFromTheCache(test *testing.T) {
 	}
 
 	fixture.runAs(inProcessRun{}, fixture.root, nil, "--no-format")
-	if got := readForTest(test, filepath.Join(fixture.root, "source/Stop.ts")); got != commentedDebugger {
+	if got := readForTest(test, filepath.Join(fixture.root, "source/Stop.ts")); got != text {
 		test.Errorf("a run with fixes over the cached finding left\n%s", got)
 	}
 }

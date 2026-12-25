@@ -15,7 +15,7 @@ import (
 // MessageDescription holds the rendered text. An earlier version of this comment said text was
 // "derived from the id when a finding is rendered" and therefore safe to omit. That was untrue,
 // and the field was absent because of it. Nothing in this tree derives text from an id: there is
-// no id-to-text table, and `printRuleDiagnostic` prints `Message.Description` directly. Measured
+// no id-to-text table, and `printRuleDiagnostic` prints the description itself (`Diagnostic.Words`). Measured
 // 2026-08-25 over `internal/rules`: 340 message ids, of which 11 build their description with
 // `fmt.Sprintf` from runtime values, so for those one id maps to many strings and no table could
 // exist. A cached finding replaying only the id would print an empty or wrong sentence beside a
