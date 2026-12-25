@@ -188,6 +188,14 @@ func TestWhatARestMakesInAParametersOwnPattern(test *testing.T) {
 			deal("rows: string[][]", "return rows.map((row) => { "+slice+"return turn(rest); });"), nil},
 		{"a list, handed to a helper that keeps it", append(deal(list, "use(first); return keep(rest);"), keep),
 			append(deal("row: string[]", slice+"return keep(rest);"), keep), nil},
+		// The first value is known to be new, and which one it holds at the call isn't, so nothing is said.
+		{"a list given the caller's, handed to a helper",
+			deal(list+", other: string[]", "use(first); rest = other; return turn(rest);"),
+			deal("row: string[], other: string[]", "let rest = row.slice(1); rest = other; return turn(rest);"), nil},
+		{"a list that may be given the caller's, handed to a helper",
+			deal(list+", other: string[]", "if(!first) rest = other; return turn(rest);"),
+			deal("row: string[], other: string[]",
+				"let rest = row.slice(1); if(!row[0]) rest = other; return turn(rest);"), nil},
 	})
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		// Through a spread this would be quiet, since a direct write isn't followed into what a copy shares.
@@ -195,21 +203,48 @@ func TestWhatARestMakesInAParametersOwnPattern(test *testing.T) {
 			callerDataMutationRouteTypes,
 			"export function deal({ tail, ...rest }: RouteType): unknown { use(tail); rest.stops.push('a'); return rest; }",
 		}, []string{"rest.stops.push"}},
-		// By a dot the first value is known to be new, and which one it holds at the call isn't, so nothing is said.
-		{"what is left of a list, or the caller's own", []string{
-			"function flip(items: string[]): void { items.reverse(); }",
-			"export function deal([first, ...rest]: string[], other: string[]): unknown { if(!first) rest = other; flip(rest); return rest; }",
-		}, []string{"call flip(rest)"}},
-		{"a list given the caller's, handed to a helper",
-			deal(list+", other: string[]", "use(first); rest = other; return turn(rest);"),
-			[]string{"call turn(rest)"}},
-		{"a list given the caller's, handed to a helper, by a dot",
-			deal("row: string[], other: string[]", "let rest = row.slice(1); rest = other; return turn(rest);"), nil},
 		{"what a quiet helper changes of its own list, and of an element", []string{
 			callerDataMutationRouteTypes,
 			"function drop([, ...rest]: StopType[]): void { rest.pop(); }",
 			"function strip([, ...rest]: StopType[]): void { rest[0]!.note = ''; }",
 			"export function deal(route: RouteType): RouteType { drop(route.list); strip(route.list); return route; }",
 		}, []string{"call strip(route.list)"}},
+	})
+}
+
+// A parameter that takes every argument, `...stops`, is a new list at each call, and what lies in it is the caller's.
+func TestAParameterThatTakesEveryArgument(test *testing.T) {
+	test.Parallel()
+
+	const flip = "function flip(stops: StopType[]): void { stops.reverse(); }"
+	const clear = "function clear(stops: StopType[]): void { stops[0]!.note = ''; }"
+	const flipAll = "function flipAll(...stops: StopType[]): void { stops.reverse(); }"
+	const clearAll = "function clearAll(...stops: StopType[]): void { stops[0]!.note = ''; }"
+	newest := func(statements string, helpers ...string) []string {
+		return append(helpers, callerDataMutationRouteTypes,
+			"export function newest(...stops: StopType[]): StopType[] { "+statements+" return stops; }")
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"its list", newest("stops.reverse();"), nil},
+		{"its list, under another name", newest("const held = stops; held.reverse();"), nil},
+		{"an element of it", newest("stops[0]!.note = '';"), []string{"stops[0]!.note"}},
+		{"its list, handed to a helper", newest("flip(stops);", flip), nil},
+		{"its elements, handed to a helper", newest("clear(stops);", clear), []string{"call clear(stops)"}},
+		{"its list, spread over a helper's own", newest("flipAll(...stops);", flipAll), nil},
+		{"its elements, spread over a helper's own", newest("clearAll(...stops);", clearAll),
+			[]string{"call clearAll(...stops)"}},
+		{"its list, which takes a helper's answer back", newest("stops = flipped(stops);",
+			"function flipped(stops: StopType[]): StopType[] { stops.reverse(); return [...stops]; }"), nil},
+		{"its elements, which take a helper's answer back", newest("stops = cleared(stops);",
+			"function cleared(stops: StopType[]): StopType[] { stops[0]!.note = ''; return [...stops]; }"),
+			[]string{"call cleared(stops)"}},
+		{"what a pattern leaves of it", []string{
+			callerDataMutationRouteTypes,
+			"export function newest(...[first, ...others]: StopType[]): unknown { others.reverse(); return [first, others]; }",
+		}, nil},
+		{"an element of what a pattern leaves of it", []string{
+			callerDataMutationRouteTypes,
+			"export function newest(...[, ...others]: StopType[]): unknown { others[0]!.note = ''; return others; }",
+		}, []string{"others[0]!.note"}},
 	})
 }

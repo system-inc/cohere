@@ -233,7 +233,7 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 
 // callerDataMutationDeclaredWith is what a name written again holds before anything is written to it: the parameter it
 // is, or the values it's declared with, none for a bare `let stop;`. isKnown is false for one whose first value isn't
-// read, an error caught.
+// read, an error caught, or is new, the list a `...rest` makes.
 func callerDataMutationDeclaredWith(
 	ruleContext rule.Context,
 	symbol *ast.Symbol,
@@ -242,7 +242,8 @@ func callerDataMutationDeclaredWith(
 ) (parameter *callerDataMutationReached, values []callerDataMutationHanded, isKnown bool) {
 	declared := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol)
 	if declared != nil && !correctnessNoCallerDataMutationIsCallback(ruleContext, declared.Parent) {
-		return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}, nil, true
+		return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}, nil,
+			!callerDataMutationIsRestItself(ruleContext, symbol, depth, property)
 	}
 	declaration := rule.DeclarationsIn(ruleContext.SourceFile, symbol)[0]
 	if declaration.Kind != ast.KindVariableDeclaration {
