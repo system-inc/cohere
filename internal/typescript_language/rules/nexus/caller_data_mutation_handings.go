@@ -114,9 +114,9 @@ func callerDataMutationReadHandings(
 	return handings
 }
 
-// callerDataMutationDefaultFor is the default a parameter takes where a call leaves its argument out, or hands over what
-// may be `undefined`, as `fill(found)` does where found is an answer of a function that may give none. Nil where the
-// parameter has no default, or no type says that the call may hand over nothing.
+// callerDataMutationDefaultFor is the default a parameter takes where a call leaves its argument out, or hands over
+// what may be `undefined`, as `fill(found)` does where found is an answer of a function that may give none. Nil where
+// the parameter has no default, or no type says that the call may hand over nothing.
 func callerDataMutationDefaultFor(
 	ruleContext rule.Context,
 	program rule.Program,

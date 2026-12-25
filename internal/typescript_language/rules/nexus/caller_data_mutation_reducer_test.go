@@ -93,6 +93,12 @@ func TestAReducerThatFillsSomethingNewIsQuiet(test *testing.T) {
 		}, false},
 		{"what another reduce answers of the caller's", of(
 			"return entries.reduce(add, entries.reduce(add, kept));"), false},
+		{"what another reduce answers of the caller's, whose reducer changes nothing", []string{
+			"function pass(total: TotalInterface): TotalInterface { return total; }",
+			callerDataMutationTotalling("return entries.reduce(add, entries.reduce(pass, kept));"),
+		}, false},
+		{"what another reduce answers, which is read again", of(
+			"const first = entries.reduce(add, {}); const all = entries.reduce(add, first); return [first, all];"), false},
 		{"what another reduce answers, whose reducer keeps it", []string{
 			"let last: TotalInterface = {};",
 			"function hold(total: TotalInterface): TotalInterface { last = total; return total; }",
@@ -147,6 +153,8 @@ func TestAReducerThatGoesElsewhereReports(test *testing.T) {
 		{"given another name", of("export const other = add;", totalled), false},
 		{"handed to a function as well", of("", "use(add); "+totalled), false},
 		{"handed to another method as well", of("", "use([kept].map(add as never)); "+totalled), false},
+		{"handed to another method with a new object beside it", of(
+			"", "use(Reflect.apply(add, {}, [kept, entries[0]!])); "+totalled), false},
 		{"one of two that the reduce may run", of(
 			"function none(total: TotalInterface): TotalInterface { return total; }",
 			"return entries.reduce(isNew ? add : none, {});"), false},
@@ -219,13 +227,13 @@ func TestAReducerThatChangesSomethingElseReports(test *testing.T) {
 			"export function totalled(entries: EntryInterface[], cart: CartInterface): unknown { return entries.reduce(add, { ...cart }); }",
 		}, nil},
 		{"the entry", []string{
-			"function add(total: TotalInterface, entry: EntryInterface): TotalInterface { entry.position = 0; return total; }",
+			"function add(total: TotalInterface, entry: EntryInterface): TotalInterface { entry.position = 0; return { ...total }; }",
 			callerDataMutationTotalling("return entries.reduce(add, {});"),
 		}, []string{"entry.position"}},
 		{"the list that is gone through", []string{
 			"function add(total: TotalInterface, entry: EntryInterface, at: number, all: EntryInterface[]): TotalInterface {",
 			"    all.pop();",
-			"    return total;",
+			"    return { ...total };",
 			"}",
 			callerDataMutationTotalling("return entries.reduce(add, {});"),
 		}, []string{"all.pop"}},
@@ -274,6 +282,19 @@ func TestAReducerIsJudgedByWhatItAnswers(test *testing.T) {
 			"function add(total: TotalInterface, sale: SaleInterface): TotalInterface { total['a'] = 1; return sale.counts; }",
 			"export function totalled(sales: SaleInterface[]): unknown { return sales.reduce(add, {}); }",
 		}, []string{"total['a']"}},
+		{"one the module holds, beside a reducer that answers with its total", []string{
+			"const shared: TotalInterface = {};",
+			"function add(total: TotalInterface, entry: EntryInterface): TotalInterface { total[entry.status] = 1; return total; }",
+			"function give(total: TotalInterface): TotalInterface { total['a'] = 1; return shared; }",
+			callerDataMutationTotalling("return [entries.reduce(add, {}), entries.reduce(give, {})];"),
+		}, []string{"total['a']"}},
+		{"a promise of the total", []string{
+			"async function add(total: TotalInterface, entry: EntryInterface): Promise<TotalInterface> {",
+			"    total[entry.status] = 1;",
+			"    return total;",
+			"}",
+			callerDataMutationTotalling("return entries.reduce<any>(add, {});"),
+		}, written},
 		{"nothing", []string{
 			"function add(total: TotalInterface, entry: EntryInterface): void { total[entry.status] = 1; }",
 			callerDataMutationTotalling("return entries.reduce(add as never, {});"),
@@ -290,7 +311,8 @@ func TestAReducerThatMayAnswerNothing(test *testing.T) {
 	within := func(listed string, statements ...string) []string {
 		return append(append([]string{
 			"function made(entry: EntryInterface): TotalInterface | undefined { if(entry.position > 0) return; return {}; }",
-			"export function totalled(entries: " + listed + "[], first: EntryInterface, kept: TotalInterface): unknown {",
+			"export function totalled(entries: " + listed +
+				"[], first: EntryInterface, kept: TotalInterface): unknown {",
 			"    use(made);",
 			"    function orKept(total: TotalInterface | undefined = kept): TotalInterface { return total; }",
 		}, statements...), "}")
@@ -301,19 +323,21 @@ func TestAReducerThatMayAnswerNothing(test *testing.T) {
 			" { if(total) total[entry.status] = 1; " + statement +
 			" let next: TotalInterface | undefined = total; next = orKept(next); return next; }"
 	}
+	// defaulting is a reducer whose total is the caller's where there is none, and which writes to it first.
+	defaulting := func(statement string) string {
+		return "    function add(total: TotalInterface | undefined = kept, entry: EntryInterface)" +
+			": TotalInterface | undefined { total[entry.status] = 1; " + statement + " }"
+	}
 	const bare = "if(entry.position > 0) return;"
 	const reduced = "    use(orKept); return entries.reduce(add, {});"
 	written := []string{"total[entry.status]"}
 	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
 		{"by a bare return, and has a default", within("EntryInterface",
-			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface | undefined { "+
-				"total[entry.status] = 1; "+bare+" return total; }", reduced), written},
+			defaulting(bare+" return total;"), reduced), written},
 		{"by coming to its end, and has a default", within("EntryInterface",
-			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface | undefined { "+
-				"total[entry.status] = 1; if(entry.position > 0) return total; }", reduced), written},
+			defaulting("if(entry.position > 0) return total;"), reduced), written},
 		{"where another function answers nothing, and has a default", within("EntryInterface",
-			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface | undefined { "+
-				"total[entry.status] = 1; return made(entry); }", reduced), written},
+			defaulting("return made(entry);"), reduced), written},
 		{"in a callback with a default", within("EntryInterface",
 			"    function book(ledger: TotalInterface, entry: EntryInterface): TotalInterface { "+
 				"ledger[entry.status] = 1; return ledger; }",
@@ -330,9 +354,12 @@ func TestAReducerThatMayAnswerNothing(test *testing.T) {
 			"    use(orKept); return fill(entries.reduce(add, {}));"), []string{"total['a']"}},
 
 		{"only a call of its own may hand it nothing, and it has a default", within("EntryInterface",
-			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface { "+
+			"    function add(total: TotalInterface = kept, entry: EntryInterface): TotalInterface { "+
 				"total[entry.status] = 1; return total; }",
 			"    use(add(made(first), first));", reduced), written},
+		{"never, and it has a default all the same", within("EntryInterface",
+			"    function add(total: TotalInterface = kept, entry: EntryInterface): TotalInterface { "+
+				"total[entry.status] = 1; return total; }", reduced), written},
 		{"only a call of its own may hand it nothing", within("EntryInterface",
 			passing("(total: TotalInterface | undefined", ": TotalInterface", ""),
 			"    use(add(made(first), first));", reduced), written},
@@ -385,7 +412,8 @@ func TestAReducerWithoutStrictNullChecksReports(test *testing.T) {
 		"function add(total: TotalInterface, name: string): TotalInterface { total[name] = 1; return total; }\n" +
 		"export function totalled(names: string[]): TotalInterface { return names.reduce(add, {}); }\n"
 	rule_testing.ExpectClean(test, callerDataMutationRunStrictness(test, source, true))
-	rule_testing.ExpectFindings(test, callerDataMutationRunStrictness(test, source, false), correctnessNoCallerDataMutationId)
+	loose := callerDataMutationRunStrictness(test, source, false)
+	rule_testing.ExpectFindings(test, loose, correctnessNoCallerDataMutationId)
 }
 
 // A helper with a default is judged by what its calls hand over there, whose types say nothing of a missing value.
@@ -428,9 +456,9 @@ func TestATotalThatAnotherReduceStartsFrom(test *testing.T) {
 			"return tree.children.reduce((all, child) => collect(all, child), names);", "[]"), nil},
 
 		{"by itself, from the caller's own", folded("return tree.children.reduce(collect, names);", "kept"), written},
-		{"by one that keeps it", folded("return tree.children.reduce(hold, names);", "[]"), written},
+		{"by one that keeps it", folded("tree.children.reduce(hold, names); return names;", "[]"), written},
 		{"by one written in the call that keeps it", folded(
-			"return tree.children.reduce((all, child) => { last = all; return all; }, names);", "[]"), written},
+			"tree.children.reduce((all, child) => { last = all; return all; }, names); return names;", "[]"), written},
 		{"which is kept once it's given back", folded(
 			"last = tree.children.reduce(put, names); return names;", "[]"), written},
 		// Only the last of the promises is awaited, so the others may go on after the call.
@@ -561,7 +589,8 @@ func TestAHelperHandedARunningTotal(test *testing.T) {
 			book, callerDataMutationTotalling("return [kept].map((ledger) => book(ledger, entries[0]!));"),
 		}, []string{written}},
 		{"by a callback of another method, with a new object beside it", []string{
-			book, callerDataMutationTotalling("return [kept].map((ledger) => book(ledger, entries[0]!), {});"),
+			book, callerDataMutationTotalling(
+				"return Reflect.apply((ledger: TotalInterface) => book(ledger, entries[0]!), {}, [kept]);"),
 		}, []string{written}},
 		{"by a reducer with a name, from the caller's own", []string{
 			book, booking,
@@ -575,6 +604,11 @@ func TestAHelperHandedARunningTotal(test *testing.T) {
 			"function mark(ledger: TotalInterface, entry: EntryInterface): TotalInterface { entry.position = 0; return ledger; }",
 			callerDataMutationTotalling(
 				"return entries.reduce<TotalInterface>((ledger, entry) => mark(ledger, entry), {});"),
+		}, []string{"entry.position"}},
+		{"the entry beside it, by a reducer with a name", []string{
+			"function mark(ledger: TotalInterface, entry: EntryInterface): TotalInterface { entry.position = 0; return ledger; }",
+			"function add(total: TotalInterface, entry: EntryInterface): TotalInterface { mark(total, entry); return { ...total }; }",
+			callerDataMutationTotalling("return entries.reduce(add, {});"),
 		}, []string{"entry.position"}},
 	})
 }

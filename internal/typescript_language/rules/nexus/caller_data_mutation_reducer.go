@@ -98,9 +98,9 @@ func callerDataMutationTypesShowMissing(program rule.Program) bool {
 	return type_checking.IsStrictCompilerOptionEnabled(options, options.StrictNullChecks)
 }
 
-// callerDataMutationIsNeverMissing says whether a value of a type is always there and never `undefined`. An `any` may be
-// anything, and so may a value of a type that is left open. Without strict null checks no type says that a value may be
-// missing, so there none is known to be there.
+// callerDataMutationIsNeverMissing says whether a value of a type is always there and never `undefined`. An `any` may
+// be anything, and so may a value of a type that is left open. Without strict null checks no type says that a value may
+// be missing, so there none is known to be there.
 func callerDataMutationIsNeverMissing(program rule.Program, given *checker.Type) bool {
 	const mayBeMissing = checker.TypeFlagsAnyOrUnknown | checker.TypeFlagsVoidLike | checker.TypeFlagsInstantiable
 	if given == nil || !callerDataMutationTypesShowMissing(program) {

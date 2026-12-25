@@ -143,24 +143,19 @@ func (only callerDataMutationOnlyNew) isEverythingHandedNew(
 
 // isNextTotalNew says whether what a reducer answers is new where the running total it's handed is.
 //
-// It's a question of its own, going by the total, where the total is handed over. A reducer that is met on the way to
-// what a function answers is read as a part of that answer, each once. If every one of them opened a question and read
-// all the others afresh, a file whose reducers all answer with each other's would be walked road by road.
+// It's a question of its own, going by the total, and the same one where the total is handed over and on the way to
+// what another function answers. So each reducer is read once, however many of a file's answer with each other's.
 //
 // Mutates: seen the total and the reducer are asked about from here on, so two that answer with each other's end
 func (only callerDataMutationOnlyNew) isNextTotalNew(taking callerDataMutationChange, seen map[*ast.Node]bool) bool {
 	total := callerDataMutationParameterOf(taking)
 	seen[total] = true
-	ask := func(asking callerDataMutationOnlyNew, seen map[*ast.Node]bool) bool {
+	question := callerDataMutationNewness{declared: total, places: 1, isAnswering: only.isAnswering}
+	return only.settle(question, nil, seen, func(asking callerDataMutationOnlyNew, seen map[*ast.Node]bool) bool {
 		asking.taken = maps.Clone(asking.taken)
 		asking.taken[total] = true
 		return asking.isAnswerNew(taking.helper, seen)
-	}
-	if only.isInAnswer {
-		return ask(only, seen)
-	}
-	question := callerDataMutationNewness{declared: total, places: 1, isAnswering: only.isAnswering}
-	return only.settle(question, nil, seen, ask)
+	})
 }
 
 // isTotalNew says whether the running total a reducer takes is new each time, for a parameter that takes one. It's
