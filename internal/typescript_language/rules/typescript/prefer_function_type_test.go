@@ -642,3 +642,77 @@ func TestPreferFunctionTypeKeepsACommentBetweenTokensThatAreNoNodes(test *testin
 		rule_testing.ExpectFixedSource(test, result, want)
 	}
 }
+
+// A comment is written once, in the order it stood, and never takes in the code behind it. A colon in one is no
+// return type's.
+func TestPreferFunctionTypeKeepsEachCommentAndTheDeclaration(test *testing.T) {
+	test.Parallel()
+	for name, testCase := range map[string]struct{ source, want string }{
+		"a line comment behind the member": {
+			"interface Reader {\n  (book: string): string; // reads one\n}\n",
+			"// reads one\ntype Reader = (book: string) => string;\n"},
+		"a line comment behind the member of an exported one": {
+			"export interface Reader {\n  (book: string): string; // reads one\n}\n",
+			"// reads one\nexport type Reader = (book: string) => string;\n"},
+		"a line comment behind the member of a global one": {
+			"declare global {\n  interface Reader {\n    (book: string): string; // reads one\n  }\n}\nexport {};\n",
+			"declare global {\n  // reads one\ntype Reader = (book: string) => string;\n}\nexport {};\n"},
+		"a line comment behind the member of a type literal": {
+			"type Reader = {\n  (book: string): string; // reads one\n};\n",
+			"type Reader = // reads one\n(book: string) => string;\n"},
+		"a line comment behind the member of a type in a union": {
+			"type Reader = { (book: string): string; // reads one\n} | undefined;\n",
+			"type Reader = // reads one\n((book: string) => string) | undefined;\n"},
+		"a block comment behind the member": {
+			"interface Reader {\n  (book: string): string; /* reads one */\n}\n",
+			"/* reads one */ type Reader = (book: string) => string;\n"},
+		"a block comment behind the member of an exported one": {
+			"export interface Reader {\n  (book: string): string; /* reads one */\n}\n",
+			"/* reads one */\nexport type Reader = (book: string) => string;\n"},
+		"several comments": {
+			"interface Reader {\n  // reads one\n  /* and another */\n  (book: string): string; /* aloud */\n}\n",
+			"// reads one\n/* and another */\n/* aloud */ type Reader = (book: string) => string;\n"},
+		"a comment in the type parameters": {
+			"interface Reader<Book /* any kind */> {\n  (book: Book): string;\n}\n",
+			"type Reader<Book /* any kind */> = (book: Book) => string;\n"},
+		"a comment in the type parameters of an exported one": {
+			"export interface Reader /* reads one */ <\n  Book, // any kind\n> {\n  (book: Book): string;\n}\n",
+			"export type Reader /* reads one */ <\n  Book, // any kind\n> = (book: Book) => string;\n"},
+		"a comment between the name and the braces": {
+			"interface Reader /* reads one */ {\n  (book: string): string;\n}\n",
+			"/* reads one */\ntype Reader = (book: string) => string;\n"},
+		"a colon in a comment behind the return type's": {
+			"interface Reader {\n  (): /* pages: all */ string;\n}\n",
+			"type Reader = () => /* pages: all */ string;\n"},
+		"a colon in a line comment behind the return type's": {
+			"interface Reader {\n  (): // pages: all\n    string;\n}\n",
+			"type Reader = () => // pages: all\n    string;\n"},
+		"a colon in a comment in front of the return type's": {
+			"interface Reader {\n  (book: string, /* book: any */) /* pages: all */: string;\n}\n",
+			"type Reader = (book: string, /* book: any */) /* pages: all */ => string;\n"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile, testCase.source)
+			rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
+			rule_testing.ExpectFixedSource(test, result, testCase.want)
+		})
+	}
+}
+
+// While a declaration is half written it is reported, and no fix is built from a token that isn't there.
+func TestPreferFunctionTypeLeavesABrokenDeclarationAsItIs(test *testing.T) {
+	test.Parallel()
+	for name, sourceText := range map[string]string{
+		"no end of the type parameters": "interface Reader<Book {\n  (book: Book): string;\n}\n",
+		"no end of the parameters":      "interface Reader {\n  (book: string: string;\n}\n",
+		"an arrow for the colon":        "interface Reader {\n  (book: string) => string;\n}\n",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile, sourceText)
+			rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+		})
+	}
+}
