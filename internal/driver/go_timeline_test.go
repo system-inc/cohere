@@ -247,6 +247,7 @@ func TestAGoRunPrintsItsTimeline(test *testing.T) {
 		requireLines(test, output,
 			"\ntimeline: when each step began or ended, as wall time since the child started, and the cores busy "+
 				"since the step before, the process's CPU over the wall between them\n",
+			"  (no earlier run answers a --timeline run, and it answers no later one, since its times are its own)\n",
 			fmt.Sprintf("  %-*s %9s %7s\n", timelineLabelWidth, "step", "wall", "cores"),
 			fmt.Sprintf("  %-*s %9s %7s\n", timelineLabelWidth, "engine.main.begin", "3.0ms", "-"),
 			fmt.Sprintf("  %-*s %9s %7s\n", timelineLabelWidth, "host.load.end", "403ms", "3.50"),

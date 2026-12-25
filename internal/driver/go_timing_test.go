@@ -112,6 +112,7 @@ func TestAGoRunPrintsItsTimingTable(test *testing.T) {
 	requireLines(test, table,
 		"timing: rule CPU, from each analyzer's own thread clock, not wall time: 5 rules, 10.0ms of rule CPU summed "+
 			"across goroutines\n",
+		measuredAfresh,
 		fmt.Sprintf("  %-*s %9s %9s %9s\n", nameWidth, "rule", "cpu", "packages", "calls"),
 		"shared: buildir, staticcheck's intermediate representation build, cost 8.0ms of CPU over 40 packages\n",
 		"shared: build_intermediate_representation, the child's intermediate representation build, cost 3.0ms of "+
@@ -259,6 +260,7 @@ func TestAGoTimingRecordWithNoClockKeepsItsCounts(test *testing.T) {
 	requireLines(test, table,
 		"timing: no rule CPU this run, because this platform has no per-thread CPU clock. The counts below are real; "+
 			"the CPU columns are left out rather than shown as zero.\n",
+		measuredAfresh,
 		fmt.Sprintf("  %-*s %9s %9s\n", len(longestRule), "rule", "packages", "calls"),
 		fmt.Sprintf("  %-*s %9d %9d\n", len(longestRule), longestRule, 3, 1408),
 		"  shared: buildir, staticcheck's intermediate representation build, over 40 packages\n",

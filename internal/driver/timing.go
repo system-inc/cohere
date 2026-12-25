@@ -42,6 +42,7 @@ func printTimings(out *bufio.Writer, timings *program.Timings, lintDuration time
 	account := timings.Account
 	if account.Unavailable != "" {
 		printTimingUnavailable(out, account.Unavailable)
+		printMeasuredAfresh(out)
 		fmt.Fprintf(out, "  %-*s %8s %8s %8s\n", timingNameWidth, "rule", "files", "nodes", "found")
 		for _, timing := range sorted {
 			fmt.Fprintf(
@@ -66,6 +67,7 @@ func printTimings(out *bufio.Writer, timings *program.Timings, lintDuration time
 	fmt.Fprintf(out, "\ntiming: rule CPU, from each walk thread's own CPU clock, not wall time: "+
 		"%d rules, %s of rule CPU across all workers, %s wall clock\n",
 		len(sorted), formatMilliseconds(ruleCpu), formatMilliseconds(lintDuration))
+	printMeasuredAfresh(out)
 	perCall := time.Duration(0)
 	if account.Calls > 0 {
 		perCall = account.InstrumentCpu / time.Duration(account.Calls)
@@ -104,6 +106,13 @@ func printTimings(out *bufio.Writer, timings *program.Timings, lintDuration time
 // nothing, which must not print as though it measured everything and found it fast.
 func printNothingToMeasure(out *bufio.Writer) {
 	fmt.Fprintf(out, "\ntiming: no rules ran, so there is nothing to measure\n")
+}
+
+// printMeasuredAfresh says why a second `--timing` run is no quicker than the first, under each table's first line.
+// Somebody who times one run after another otherwise reads a cache that failed (#q1zg505).
+func printMeasuredAfresh(out *bufio.Writer) {
+	fmt.Fprintf(out, "  (a --timing run checks everything afresh: it takes no findings from the cache and leaves none "+
+		"in it, since a rule answered from there would cost nothing)\n")
 }
 
 // printTimingUnavailable heads a table whose CPU was not measured, saying why. No CPU is not zero CPU. A table of
@@ -377,6 +386,7 @@ func printContractTimings(out *bufio.Writer, record *contract.TimingRecord) {
 
 	if record.Unavailable != "" {
 		printTimingUnavailable(out, record.Unavailable)
+		printMeasuredAfresh(out)
 		printExtraBuildsFromSource(out, record.ExtraBuildsFromSource)
 		fmt.Fprintf(out, "  %-*s %9s %9s\n", nameWidth, "rule", "packages", "calls")
 		for _, row := range rules {
@@ -402,6 +412,7 @@ func printContractTimings(out *bufio.Writer, record *contract.TimingRecord) {
 	fmt.Fprintf(out, "\ntiming: rule CPU, from each analyzer's own thread clock, not wall time: "+
 		"%s, %s of rule CPU summed across goroutines\n",
 		counted(len(rules), "rule", "rules"), formatMilliseconds(ruleCpu))
+	printMeasuredAfresh(out)
 	fmt.Fprintf(out, "  (a rule that waits, sleeps or is descheduled costs nothing here. Compare rules to each other: "+
 		"the measurement makes a --timing run slower than a real one.)\n")
 	printExtraBuildsFromSource(out, record.ExtraBuildsFromSource)

@@ -75,6 +75,9 @@ func TestSharedFillIsReported(test *testing.T) {
 	}
 }
 
+// measuredAfresh is what every `--timing` table says of the cache.
+const measuredAfresh = "  (a --timing run checks everything afresh: it takes no findings from the cache and leaves none"
+
 func setCost(timings *program.Timings, name string, cost time.Duration, nodes int) {
 	timings.SetForTest(name, cost, nodes)
 }
@@ -155,6 +158,9 @@ func TestTheHeaderNamesItsUnit(test *testing.T) {
 	if !strings.Contains(rendered, "1000 measured calls costs about 150ns to measure") {
 		test.Fatalf("the header does not state what measuring a call cost:\n%s", rendered)
 	}
+	if strings.Count(rendered, measuredAfresh) != 1 {
+		test.Errorf("the table doesn't say once that it took nothing from the cache:\n%s", rendered)
+	}
 }
 
 // TestNoClockIsSaidRatherThanPrintedAsZero covers a platform with no thread CPU clock. A table of zeros
@@ -174,6 +180,9 @@ func TestNoClockIsSaidRatherThanPrintedAsZero(test *testing.T) {
 	}
 	if !strings.Contains(rendered, "a-rule") || !strings.Contains(rendered, " 100 ") {
 		test.Fatalf("the counts, which were still counted, were dropped:\n%s", rendered)
+	}
+	if strings.Count(rendered, measuredAfresh) != 1 {
+		test.Errorf("a table with no clock doesn't say once that it took nothing from the cache:\n%s", rendered)
 	}
 }
 
