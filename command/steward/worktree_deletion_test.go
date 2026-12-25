@@ -329,15 +329,18 @@ func TestTheDeleterAtWorkTakesWhatLeavesMeanwhile(test *testing.T) {
 }
 
 // The deleter a make starts holds its lock from its start, handed over by the make, before it has asked git anything:
-// here a git standing in for the machine's holds it on the first thing it asks, and nobody else can take the lock.
+// here a git standing in for the machine's holds it on the first thing it asks, and nobody else can take the lock. The
+// stand-in tells the deleter's asking from the make's by GOMAXPROCS, which the make has and starts the deleter without
+// (outsideAToken).
 func TestTheDeleterHoldsItsLockFromItsStart(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	fixture.withOrigin()
 	fixture.retiresLater("old")
 	held, once := filepath.Join(test.TempDir(), "held"), filepath.Join(test.TempDir(), "once")
-	fixture.standInGit("*) if [ ! -e '" + once + "' ]; then case \"$(ps -o args= -p $PPID)\" in *" + deleteLeavingVerb +
-		"*) : > '" + once + "'; : > '" + held + "'; while [ -f '" + held + "' ]; do sleep 0.05; done ;; esac; fi ;;")
+	fixture.environment = append(fixture.environment, "GOMAXPROCS=2")
+	fixture.standInGit("*) if [ -z \"$GOMAXPROCS\" ] && [ ! -e '" + once + "' ]; then : > '" + once + "'; : > '" + held +
+		"'; while [ -f '" + held + "' ]; do sleep 0.05; done; fi ;;")
 	_, said, code := fixture.namedWorktree(fixture.repository, "new")
 	if code != 0 {
 		test.Errorf("the make exited %d:\n%s", code, said)
