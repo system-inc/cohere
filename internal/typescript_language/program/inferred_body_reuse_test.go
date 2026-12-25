@@ -256,7 +256,7 @@ func declarationSeen(file *ast.SourceFile, declaration *ast.Node) string {
 	return declaration.Kind.String()
 }
 
-const inferredBodyConfiguration = `{"compilerOptions": {"target": "ES2022", "module": "esnext",
+const inferredBodyConfiguration = `{"compilerOptions": {"lib": ["ES2022"], "target": "ES2022", "module": "esnext",
 	"moduleResolution": "bundler", "strict": true, "allowJs": true, "checkJs": true, "noEmit": true},
 	"include": ["./*.ts", "./*.js"]}`
 

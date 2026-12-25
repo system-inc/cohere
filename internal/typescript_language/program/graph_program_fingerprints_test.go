@@ -81,8 +81,9 @@ func TestAGraphLetGoWaitsForTheFingerprintsBegunAhead(test *testing.T) {
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: "/project/tsconfig.json", CurrentDirectory: "/project", Checkers: 2,
 		FileSystem: program.NewMemoryFileSystem(map[string]string{
-			"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
-			"/project/one.ts":        "export const one = 1;\n",
+			"/project/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "types": []}, ` +
+				`"include": ["*.ts"]}`,
+			"/project/one.ts": "export const one = 1;\n",
 		}),
 	})
 	if buildError != nil {
@@ -117,7 +118,8 @@ func TestAGraphLetGoOfAtAnyMomentEndsNothing(test *testing.T) {
 	test.Parallel()
 	const count = 40
 	files := map[string]string{
-		"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
+		"/project/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "types": []}, ` +
+			`"include": ["*.ts"]}`,
 	}
 	for index := range count {
 		files[fmt.Sprintf("/project/file%d.ts", index)] = fmt.Sprintf("export const held%d = 1;\n", index)
@@ -169,8 +171,9 @@ func TestNoFingerprintBeginsForAFileTheRunDoesNotWalk(test *testing.T) {
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: "/project/tsconfig.json", CurrentDirectory: "/project", Checkers: 2,
 		FileSystem: program.NewMemoryFileSystem(map[string]string{
-			"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
-			"/project/one.ts":        "export const one = 1;\n",
+			"/project/tsconfig.json": `{"compilerOptions": {"lib": ["ES2022"], "noEmit": true, "types": []}, ` +
+				`"include": ["*.ts"]}`,
+			"/project/one.ts": "export const one = 1;\n",
 		}),
 	})
 	if buildError != nil {
