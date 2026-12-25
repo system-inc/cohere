@@ -8,8 +8,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/typescript"
 )
 
-// unwaitedCallsAmbient is what the rows import by a package's name: Node's test runner the way @types/node 26 writes it,
-// where one function has two names and the module gives `test` itself, and another package's.
+// unwaitedCallsAmbient is what the rows import by a package's name: Node's test runner the way @types/node 26 writes
+// it, where one function has two names and the module gives `test` itself, and another package's.
 const unwaitedCallsAmbient = `declare module 'node:test' {
 	function test(name?: string, fn?: test.TestFn): Promise<void>;
 	namespace test {
@@ -64,6 +64,7 @@ func TestATestNodeWaitsForIsLeftAlone(test *testing.T) {
 		"it":                      `import { it } from 'node:test'; it('a', async () => { await load(); });`,
 		"describe":                `import { describe } from 'node:test'; describe('a', () => {});`,
 		"suite":                   `import { suite } from 'node:test'; suite('a', () => {});`,
+		"with brackets around it": `import { test } from 'node:test'; (test('a', () => {}));`,
 		"by another name":         `import { test as check } from 'node:test'; check('a', async () => { await load(); });`,
 		"the module's own":        `import check from 'node:test'; check('a', async () => { await load(); });`,
 		"out of the whole module": `import * as runner from 'node:test'; runner.it('a', async () => { await load(); });`,
