@@ -342,14 +342,16 @@ func themeFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]b
 
 // The fingerprint is the whole of what a file's verdict reads beyond the file (#kdee854), proven both ways:
 // every change to the theme map moves it, a value's order included since the message lists them in order, and
-// an edit that cannot change any verdict leaves it, so the findings cache replays across it.
+// an edit that cannot change any verdict leaves it, so the findings cache replays across it. Each fixture sits in a
+// folder of its own, so a tie named by its whole path would move it too.
 func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing.T) {
 	test.Parallel()
-	base := map[string]string{
-		themeFilePath:   buttonThemeSource,
+	base := buttonLibrary(map[string]string{
 		libraryFilePath: "export const a = <Button variant=\"Ghost\" />;\n",
 		projectFilePath: "export const b = 1;\n",
-	}
+	})
+	const buttonFilePath = "/repository/libraries/structure/source/components/buttons/Button.tsx"
+	const animatedFilePath = "/repository/libraries/structure/source/components/buttons/AnimatedButton.tsx"
 	with := func(path string, text string) map[string]string {
 		files := map[string]string{}
 		for name, contents := range base {
@@ -373,6 +375,15 @@ func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing
 		),
 		"a theme file added": with("/repository/libraries/structure/source/components/cards/CardTheme.ts",
 			"export interface CardVariantsInterface {\n    Flat: string;\n}\n"),
+		"a component that stops importing its theme": with(buttonFilePath,
+			"export declare function Button(properties: object): unknown;\n"),
+		"a component that takes another name": with(buttonFilePath,
+			strings.Replace(base[buttonFilePath], "function Button", "function Switch", 1)),
+		"an alias that takes another alias's name": with(animatedFilePath,
+			strings.Replace(base[animatedFilePath], "function AnimatedButton", "function TipButton", 1)),
+		"a second component tied to the theme": with(
+			"/repository/libraries/structure/source/components/porch/Button.tsx",
+			componentImporting("Button", "../buttons/ButtonTheme")),
 	}
 	for name, files := range moves {
 		if themeFingerprintOf(test, files) == original {
@@ -381,8 +392,10 @@ func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing
 	}
 
 	holds := map[string]map[string]string{
-		"a library file edited":       with(libraryFilePath, "export const a = <Button variant=\"Outline\" />;\n"),
-		"a project file edited":       with(projectFilePath, "export const b = 2;\n"),
+		"a library file edited": with(libraryFilePath, "export const a = <Button variant=\"Outline\" />;\n"),
+		"a project file edited": with(projectFilePath, "export const b = 2;\n"),
+		"a component edited and tied as before": with(buttonFilePath,
+			"// A button.\n"+base[buttonFilePath]+"export const count = 1;\n"),
 		"a comment in the theme file": with(themeFilePath, "// The button's looks.\n"+buttonThemeSource),
 		"an unexported interface beside the theme": with(themeFilePath,
 			buttonThemeSource+"\ninterface ButtonKindsInterface {\n    Secret: string;\n}\n"),

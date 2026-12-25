@@ -135,7 +135,8 @@ func TestATagInItsComponentsOwnFileGoesByItsScope(test *testing.T) {
 	files := tagLibrary(map[string]string{
 		tagFolder + "Tag.tsx": "export interface Tag {\n    kind: 'Tag';\n}\n" + tagComponent +
 			"export const own = <Tag variant=\"Brand\" />;\n" +
-			"export function other(Day: unknown) {\n    const Tag = Day;\n    return <Tag variant=\"Monday\" />;\n}\n",
+			"export function other(Day: unknown) {\n    const Tag = Day;\n    return <Tag variant=\"Monday\" />;\n}\n" +
+			"export function another() {\n    function Tag() {}\n    return <Tag variant=\"Tuesday\" />;\n}\n",
 		dayFolder + "Row.tsx": "import { Tag } from '../tags/Tag';\nexport const a = <Tag variant=\"Neon\" />;\n",
 	})
 	expectThemeJudgment(test, files, tagFolder+"Tag.tsx", []string{"Brand"}, []string{})
