@@ -57,6 +57,7 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 		held.FixHeld = fixHeld{Runtimes: runtimeNamesOf([]string{"Workerd"}), Reason: "it reports no such finding"}
 		printFindingOffering(invocation, out, held, []findingSuggestion{
 			{Message: "Use it.", Edits: []contract.Edit{{Start: 0, End: 5, Text: "it"}}},
+			{Message: "Drop it.", Edits: []contract.Edit{{Start: 0, End: 9}}, Deletes: []string{"/* why */"}},
 		}, "")
 		diagnostic.SourceFile = nil
 		printFinding(invocation, out, ruleFinding(diagnostic, nil), "")

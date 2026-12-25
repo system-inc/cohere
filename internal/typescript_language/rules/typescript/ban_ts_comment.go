@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
@@ -234,11 +235,16 @@ func reportBanTsComments(ruleContext rule.Context, options BanTsCommentOptions) 
 				if comment.IsBlock {
 					repaired = "/*" + replaced + "*/"
 				}
-				ruleContext.ReportRangeWithSuggestions(comment.Range, messageBanTsCommentPreferExpectError(),
-					rule.Suggestion{
+				ruleContext.Report(rule.Diagnostic{
+					Range:      comment.Range,
+					Message:    messageBanTsCommentPreferExpectError(),
+					SourceFile: ruleContext.SourceFile,
+					Suggestions: []rule.Suggestion{{
 						Message: messageBanTsCommentReplaceIgnore(),
 						Fixes:   []rule.Fix{{Range: comment.Range, Text: repaired}},
-					})
+					}},
+					TakesOut: []core.TextRange{comment.Range},
+				})
 				continue
 			}
 			ruleContext.ReportRange(comment.Range, messageBanTsCommentBanned(directive))

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
@@ -72,6 +73,7 @@ var ConsistencyNoSingleLineJsDoc = rule.Rule[rule.NoOptions]{
 						Fixes: []rule.Fix{
 							rule.ReplaceRange(comment.Range, "// "+description),
 						},
+						TakesOut: []core.TextRange{comment.Range},
 					})
 				}
 			},
