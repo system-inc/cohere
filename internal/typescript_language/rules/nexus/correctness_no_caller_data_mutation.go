@@ -94,8 +94,9 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //
 //  1. A write (callerDataMutationWrite). The left side of any assignment operator, each target in a pattern
 //     that is assigned to, `[lines[0], lines[1]] = [lines[1], lines[0]]`, or that stands in the head of a
-//     `for...of` or a `for...in`, the operand of `++` or `--`, the operand of `delete`, the first argument
-//     of `Object.assign`, or the receiver of a call of a mutating collection method: for an array `push`,
+//     `for...of` or a `for...in`, the operand of `++` or `--`, the operand of `delete`, what is handed to
+//     `Object.assign`, `Object.defineProperty` or another of callerDataMutationHandedWriters to be changed, or
+//     the receiver of a call of a mutating collection method: for an array `push`,
 //     `unshift`, `pop`, `shift`, `splice`, `sort`, `reverse`, `fill`, `copyWithin`; for a Map or
 //     WeakMap `set`, `delete`, and a Map's `clear`; for a Set or WeakSet `add`, `delete`, and a Set's
 //     `clear`. Each method is resolved to the default library's declaration, so a project type with a
@@ -297,11 +298,10 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// correctnessNoCallerDataMutationWriters are the mutating methods of the default library, by the
-// interface that declares them: a collection's, which change what they're called on, and `Object.assign`,
-// which changes its first argument.
+// correctnessNoCallerDataMutationWriters are the mutating methods of the default library's
+// collections, by the interface that declares them. The functions that change what they're handed are
+// callerDataMutationHandedWriters.
 var correctnessNoCallerDataMutationWriters = map[string]map[string]bool{
-	"ObjectConstructor": {"assign": true},
 	"Array": {"push": true, "unshift": true, "pop": true, "shift": true, "splice": true, "sort": true,
 		"reverse": true, "fill": true, "copyWithin": true},
 	"Map":     {"set": true, "delete": true, "clear": true},
@@ -319,15 +319,7 @@ var correctnessNoCallerDataMutationDataShapes = map[string]bool{
 
 // correctnessNoCallerDataMutationWriterNames is every writer's name, the cheap gate a call passes
 // before any checker question.
-var correctnessNoCallerDataMutationWriterNames = func() map[string]bool {
-	names := map[string]bool{}
-	for _, writers := range correctnessNoCallerDataMutationWriters {
-		for name := range writers {
-			names[name] = true
-		}
-	}
-	return names
-}()
+var correctnessNoCallerDataMutationWriterNames = callerDataMutationNamesOf(correctnessNoCallerDataMutationWriters)
 
 // correctnessNoCallerDataMutationCheckWrite judges the change a node makes, where it makes one.
 func correctnessNoCallerDataMutationCheckWrite(
@@ -502,8 +494,12 @@ func correctnessNoCallerDataMutationOrigin(
 			return nil
 		}
 		access := callee.AsPropertyAccessExpression()
-		if write, isWritten := callerDataMutationWriteAt(unwrapped); isWritten && write.isAssign &&
+		if write, isWritten := callerDataMutationWriteAt(unwrapped); isWritten && write.isHanded &&
 			write.isMade(ruleContext) {
+			if write.method.Text() != "assign" {
+				// `Object.defineProperty(order, key, descriptor)` and its kin give back order.
+				return next(write.holder, depth)
+			}
 			// `Object.assign(order, patch)` gives back order itself. What it copied from the others is followed only
 			// for a value that is handed over, as what a spread copies is.
 			for _, source := range callerDataMutationAssignedOnto(
@@ -1077,19 +1073,27 @@ func correctnessNoCallerDataMutationHoldsData(ruleContext rule.Context, receiver
 	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(receiverType))
 }
 
-// correctnessNoCallerDataMutationIsWriter says whether a method name resolves to one of the default library's
-// mutating methods, with every declaration there.
-func correctnessNoCallerDataMutationIsWriter(ruleContext rule.Context, name *ast.Node) bool {
+// correctnessNoCallerDataMutationIsWriter says whether a method name resolves to one of writers, the default library's
+// own by the interface or the namespace that declares them, with every declaration there.
+func correctnessNoCallerDataMutationIsWriter(
+	ruleContext rule.Context,
+	name *ast.Node,
+	writers map[string]map[string]bool,
+) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
 	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
-		if owner == nil || owner.Kind != ast.KindInterfaceDeclaration || owner.Name() == nil {
+		if owner != nil && owner.Kind == ast.KindModuleBlock {
+			owner = owner.Parent
+		}
+		if owner == nil || owner.Name() == nil ||
+			owner.Kind != ast.KindInterfaceDeclaration && owner.Kind != ast.KindModuleDeclaration {
 			return false
 		}
-		if !correctnessNoCallerDataMutationWriters[owner.Name().Text()][name.Text()] {
+		if !writers[owner.Name().Text()][name.Text()] {
 			return false
 		}
 		file := ast.GetSourceFileOfNode(declaration)
