@@ -109,9 +109,13 @@ func describeProject(request invocation) (described *describedProject, describeE
 	// again.
 	listsEarly := !timed && loads && request.writesNothingBeforeLoad()
 	var listings load.ListingReader
-	// A run whose first load looks for a kept listing reads its folders early (startReadingFolders), but not one under
+	// A run that checks types or lints reads its kept listing's folders early (startReadingFolders), but not one under
 	// `--timing`, whose steps' CPU is each its own, nor the editor's save, whose load lists its file's package alone.
-	readsFoldersEarly := !timed && loads && request.stdinPath == "" && !request.switches["no-cache"]
+	// Nor one narrowed to paths: the folders are read from the description's bytes, which hold every file of ours, and
+	// the load holds the files inside the paths alone and parses the others from the disk. A file outside them, saved
+	// between the two, would be judged by its old bytes and parsed from its new ones.
+	readsFoldersEarly := !timed && loads && request.stdinPath == "" && len(request.paths) == 0 &&
+		!request.switches["no-cache"]
 	if readsFoldersEarly {
 		listings = keptListings{store: cache.OpenListings(request.projectCacheDirectory(), shardStamps)}
 	}

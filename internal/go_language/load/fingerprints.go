@@ -43,8 +43,8 @@ import (
 // starts its Fingerprints over at every change to the bytes it holds (the pipeline's heldChanged), so a header the
 // fix, the wrap or a rename rewrote is read again by the load after it and never keeps the fingerprint of the bytes
 // before it (#t7h2sm4). A writer outside the run, an editor saving while the builds run, is read by the next run: the
-// builds check the tree as the host's last load read it. One is made for each run (newPipeline), never kept past it,
-// since any file can move between runs. A nil Fingerprints shares nothing, and each fingerprint is read again.
+// builds check the tree as the host's last load read it. One is made for each run (describeProject), never kept past
+// it, since any file can move between runs. A nil Fingerprints shares nothing, and each fingerprint is read again.
 type Fingerprints struct {
 	// computed counts the directories fingerprinted, which a test reads: one for each directory however many builds
 	// ask.

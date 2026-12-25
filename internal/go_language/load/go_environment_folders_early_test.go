@@ -88,36 +88,48 @@ func TestTheFoldersReadEarlyAreTheOnesTheLoadReads(test *testing.T) {
 
 // Whatever is saved once a kept listing's folders are read early, before the load that reads them, the next run lists
 // what a run that keeps nothing lists (#q6fbag4), and the one after reads that kept: left as it is, and put back once
-// the run is over. The run it was saved under may answer of the workspace as it was.
+// the run is over. The run it was saved under may answer of the workspace as it was, where the kept listing still
+// stands. Where an earlier save has moved that listing, the run lists, and keeps what it lists under no folder read
+// before the save.
 func TestWhateverIsSavedOnceTheFoldersAreReadIsListedByTheNextRun(test *testing.T) {
 	test.Parallel()
 
 	for name, save := range movedSaves {
 		for lister, goMod := range map[string]string{"in process": "", "go list": goDebugLine} {
-			for _, isPutBack := range []bool{false, true} {
-				test.Run(fmt.Sprintf("%s, %s, put back %t", name, lister, isPutBack), func(test *testing.T) {
+			for _, each := range []struct{ isStale, isPutBack bool }{{false, false}, {false, true}, {true, false},
+				{true, true}} {
+				test.Run(fmt.Sprintf("%s, %s, stale %t, put back %t", name, lister, each.isStale, each.isPutBack), func(
+					test *testing.T,
+				) {
 					test.Parallel()
 
 					root := test.TempDir()
 					writeListingFiles(test, root, movedFiles)
 					appended("beside/go.mod", goMod)(test, root)
-					before := filesOf(test, root)
 					runs := &aheadRuns{root: root, environment: []string{"GOOS=linux", "CGO_ENABLED=0", "GOFLAGS="},
 						patterns: movedPatterns, store: newMemoryStore()}
 					if first, _ := runs.next(test); first.inProcess != (goMod == "") {
 						test.Fatalf("listed in process %t: %s", first.inProcess, first.goListReason)
 					}
+					if each.isStale {
+						writeListingFiles(test, root, map[string]string{"stale/stale.go": "package stale\n"})
+					}
+					before := filesOf(test, root)
 					goEnvironment, fingerprints := goEnvironmentOf(test, root, runs.environment), NewFingerprints()
 					goEnvironment.ReadFoldersEarly(runs.patterns, runs.store, nil, fingerprints)
 					if directories, _ := fingerprints.DirectoriesFingerprinted(); directories == 0 {
 						test.Fatal("no folder was read early, so this proves nothing of it")
 					}
 					save(test, root)
-					if _, _, listError := cachedList(goEnvironment, runs.patterns, runs.store, nil, nil, fingerprints,
-						nil, nil); listError != nil {
+					_, kept, listError := cachedList(goEnvironment, runs.patterns, runs.store, nil, nil, fingerprints,
+						nil, nil)
+					if listError != nil {
 						test.Fatal(listError)
 					}
-					if isPutBack {
+					if each.isStale && kept {
+						test.Error("a listing an earlier save moved was read kept")
+					}
+					if each.isPutBack {
 						putBack(test, root, before)
 					}
 					runs.holdToFresh(test)

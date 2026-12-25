@@ -170,6 +170,37 @@ func hostLoad(test *testing.T, root string, run string) (*pipeline, *load.Loaded
 	return pipeline, loaded
 }
 
+// A file outside the paths a run is narrowed to, saved as its first load begins, is judged and parsed from the same
+// bytes (#q6fbag4): the load holds only the files inside the paths, so an import the file gains is listed and resolves,
+// and the run is as clean as the tree.
+func TestAFileSavedOutsideANarrowedRunsPathsIsJudgedAsItIsParsed(test *testing.T) {
+	test.Parallel()
+	root := fingerprintsModule(test)
+	runOverExiting(test, root, rules.All(), nil, "--no-fix")
+	wasSaved := false
+	_, stream, standardError, exitCode := runOverExiting(test, root, rules.All(), func(pipeline *pipeline) {
+		pipeline.watchPrelude = func(step preludeStep) {
+			if step != preludeLoadBegan || wasSaved {
+				return
+			}
+			wasSaved = true
+			// Whatever the description reads early is read by now.
+			pipeline.described.awaitStarted()
+			if writeError := os.WriteFile(filepath.Join(root, "first", "first.go"), []byte("package first\n\n"+
+				"import \"strings\"\n\n// First is one.\nconst First = 1\n\n// Upper is text in capitals.\n"+
+				"func Upper(text string) string {\n\treturn strings.ToUpper(text)\n}\n"), 0o644); writeError != nil {
+				test.Error(writeError)
+			}
+		}
+	}, "--no-fix", filepath.Join(root, "second"))
+	if !wasSaved {
+		test.Fatal("no load began, so nothing was saved")
+	}
+	if exitCode != 0 || strings.Contains(stream, "could not import") {
+		test.Errorf("the run exited %d over a tree that is clean:\n%s\n%s", exitCode, stream, standardError)
+	}
+}
+
 // The description has the folders of the host's kept listing read beside it, into the fingerprints the run's loads read
 // (#q6fbag4), in every run whose first load looks for one and in no other, nor in the first run, which finds none.
 func TestTheDescriptionReadsTheFoldersOfARunThatLooksForAKeptListing(test *testing.T) {
@@ -186,6 +217,7 @@ func TestTheDescriptionReadsTheFoldersOfARunThatLooksForAKeptListing(test *testi
 		"one that keeps nothing":    {arguments: []string{"--no-cache"}},
 		"one that times its steps":  {arguments: []string{"--timing"}},
 		"one that formats alone":    {arguments: []string{"--format-only"}},
+		"one narrowed to a path":    {arguments: []string{"ROOT/second"}},
 		"the save of a file's text": {arguments: []string{"--fix", "--stdin-filepath", "ROOT/first/first.go"}},
 	} {
 		test.Run(name, func(test *testing.T) {
