@@ -30,7 +30,7 @@ func (words unwaitedCallWords) message() rule.Message {
 	call := ast.SkipParentheses(words.statement.Expression())
 	name := writtenName(lastNameOf(call.Expression()))
 	written := words.ruleContext.NodeText(call)
-	isShort := name != "" && len(written) <= longestCallInWords && !strings.ContainsAny(written, "`\n")
+	isShort := len(written) <= longestCallInWords && !strings.ContainsAny(written, "`\n")
 
 	subject, function := "`"+written+"`", "`"+name+"`"
 	silenced, waited := "write `void "+written+";`", "`await "+written+";`"

@@ -35,13 +35,13 @@ func runUnwaitedCallWords(
 	fileName string,
 	source string,
 	options typescript.NoFloatingPromisesOptions,
-) []rule.Diagnostic {
+) rule_testing.Result {
 	test.Helper()
-	return rule_testing.RunTypedFilesGuarded(test, typescript.NoFloatingPromises, map[string]string{
+	return rule_testing.RunTypedFilesGiven(test, typescript.NoFloatingPromises, map[string]string{
 		fileName: unwaitedCallWordsDeclarations + source,
 		"ambient.d.ts": "declare module 'node:os' { export function hostname(): string }\n" +
 			"declare module 'tools' { export function tidy(): string }\n",
-	}, fileName, rule.Configured(options), rule_testing.Guards{}).Diagnostics
+	}, fileName, rule.Configured(options))
 }
 
 // TestTheWordsForACallThatCatchesEverythingItself holds every form of the words whole, and what each offers to write
@@ -158,6 +158,14 @@ func TestTheWordsForACallThatCatchesEverythingItself(test *testing.T) {
 				"function it calls, after the work.",
 			[]string{"void (async () => { try { await load(); } catch { show(); } })();"},
 		},
+		"short, with no name": {
+			"file.ts", `later(() => { (pay)(); show(); });`,
+			"Nothing waits for this call. What if the lines below run first, if it's called again before it's" +
+				" done, or if the page or the process is gone by then? If all of that is fine, write " +
+				"`void (pay)();` to say so. If not, mend that first: a line that depends on it belongs in the " +
+				"function it calls, after the work.",
+			[]string{"void (pay)();"},
+		},
 		"in brackets": {
 			"file.ts", `later(() => { (pay()); });`,
 			"Nothing waits for `pay()`. What if it's called again before it's done, or if the page or the " +
@@ -168,10 +176,10 @@ func TestTheWordsForACallThatCatchesEverythingItself(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			found := runUnwaitedCallWords(test, row.fileName, row.source, typescript.NoFloatingPromisesOptions{})
-			if len(found) != 1 || found[0].Message.Id != caughtCallId {
-				test.Fatalf("no-floating-promises reported %+v, want %s alone", found, caughtCallId)
-			}
+			result := runUnwaitedCallWords(test, row.fileName, row.source, typescript.NoFloatingPromisesOptions{})
+			// Asserted this way, the id is one that documentation/generated/rules.json lists for the rule.
+			rule_testing.ExpectFindings(test, result, caughtCallId)
+			found := result.Diagnostics
 			if got := found[0].Message.Description; got != row.want {
 				test.Errorf("the finding says\n%s\nwant\n%s", got, row.want)
 			}
@@ -251,7 +259,7 @@ func TestWhatCountsAsALineBelow(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			found := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{})
+			found := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{}).Diagnostics
 			if len(found) != 1 || found[0].Message.Id != caughtCallId {
 				test.Fatalf("no-floating-promises reported %+v, want %s alone", found, caughtCallId)
 			}
@@ -282,7 +290,7 @@ func TestWhereACallCanBeAwaited(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			found := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{})
+			found := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{}).Diagnostics
 			if len(found) != 1 || found[0].Message.Id != caughtCallId || len(found[0].Suggestions) != row.offered {
 				test.Errorf("no-floating-promises reported %+v, want %s alone with %d to offer", found, caughtCallId,
 					row.offered)
@@ -324,7 +332,7 @@ func TestALineThatNeededTheWorkDoneIsStillTold(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			found := runUnwaitedCallWords(test, "file.ts", source, typescript.NoFloatingPromisesOptions{})
+			found := runUnwaitedCallWords(test, "file.ts", source, typescript.NoFloatingPromisesOptions{}).Diagnostics
 			if len(found) != 1 || found[0].Message.Id != caughtCallId {
 				test.Errorf("no-floating-promises reported %+v, want %s alone", found, caughtCallId)
 			}
@@ -368,7 +376,7 @@ func TestWhereUpstreamsWordsStay(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			found := runUnwaitedCallWords(test, "file.ts", row.source, row.options)
+			found := runUnwaitedCallWords(test, "file.ts", row.source, row.options).Diagnostics
 			if len(found) != 1 || found[0].Message.Id != row.want {
 				test.Errorf("no-floating-promises reported %+v, want %s alone", found, row.want)
 			}
