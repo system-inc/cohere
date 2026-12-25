@@ -10,28 +10,40 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// callerDataMutationLeaving follows the value a helper is handed through everything the helper does with it, and asks
-// one question: does the value leave the helper by any road but being given back? One that leaves may be looked at by
-// somebody who never called the helper, and the change shows there. What stays may be changed freely where its caller
-// has just made it (callerDataMutationOnlyNew).
+// callerDataMutationLeaving follows the value a function takes by one parameter through everything the function does
+// with it, and asks one question: does the value leave the function by any road but being given back? One that leaves
+// may be looked at by somebody who never called the function, and the change shows there. What stays may be changed
+// freely where its caller has just made it (callerDataMutationOnlyNew).
 //
 // The value stays where it's read, looped over, spread or changed, where a part of it is taken, and where it's handed
 // to something that can be read and keeps nothing: a function of the file, followed in turn, or one of the language's
 // own named in the tables below. It leaves by everything else: a function that can't be read, `use(items)`, a list, an
 // object, a field or a variable of somebody else's, a `throw` or a `yield`, and a function that may run after the call,
 // a timer's, a listener's or one that is given back. A way of using it that isn't named here leaves too.
+//
+// None of that depends on who calls the function, so each function is followed once for the file, however many helpers
+// hand it their value (callerDataMutationFollow).
 type callerDataMutationLeaving struct {
 	ruleContext rule.Context
 	helpers     *callerDataMutationHelpers
-	// names are the parameters and variables that may hold the value.
+	// taking is the function, and the place of the parameter that takes the value.
+	taking callerDataMutationChange
+	// names are the parameters and variables that may hold the value, and asked the expressions that may be it and have
+	// been asked about.
 	names map[*ast.Symbol]bool
-	// handedBy are the functions the value is handed to and the calls that hand it over, the helper that's asked about
-	// among them with none. givesBack are those of them that may give the value back.
-	handedBy  map[*ast.Node][]*ast.Node
-	givesBack map[*ast.Node]bool
-	// pending are the expressions that may be the value and are still to be asked about, and asked those that were.
-	pending []*ast.Node
-	asked   map[*ast.Node]bool
+	asked map[*ast.Node]bool
+	// handedBy are the calls that hand the function the value, each in the function that was followed to it.
+	handedBy []callerDataMutationUse
+	// givesBack says the function may give the value back, and leaves that the value leaves it, or leaves a function it
+	// hands the value to.
+	givesBack bool
+	leaves    bool
+}
+
+// callerDataMutationUse is an expression that may be the value a function takes.
+type callerDataMutationUse struct {
+	leaving *callerDataMutationLeaving
+	value   *ast.Node
 }
 
 // callerDataMutationCollectionInterfaces are the default library's collections, by the interfaces that declare what
@@ -77,42 +89,78 @@ var callerDataMutationRunningSecond = map[string]map[string]bool{
 	"String":           {"replace": true, "replaceAll": true},
 }
 
-// callerDataMutationFollow follows the value a helper is handed and changed. It answers with the names that may hold
-// the value, and whether it stays inside.
+// callerDataMutationFollow says whether the value a function takes by a parameter leaves it.
+//
+// The functions it hands the value to are followed as well, and whatever is found of one is kept. An answer is read
+// only once no use is left to ask about. By then every function the value can come to has been followed to its end, so
+// what's kept rests on nothing that is still open. In a ring each member is followed once, whichever is asked about
+// first.
+//
+// Mutates: helpers what's followed is kept there for the file, and the uses still to ask about
 func callerDataMutationFollow(
 	ruleContext rule.Context,
 	helpers *callerDataMutationHelpers,
-	change callerDataMutationChange,
-) (names map[*ast.Symbol]bool, stays bool) {
+	taking callerDataMutationChange,
+) (leaves bool) {
+	followed := callerDataMutationLeavingOf(ruleContext, helpers, taking)
+	for len(helpers.uses) > 0 {
+		use := helpers.uses[len(helpers.uses)-1]
+		helpers.uses = helpers.uses[:len(helpers.uses)-1]
+		if use.leaving.leaves || use.leaving.asked[use.value] {
+			continue
+		}
+		use.leaving.asked[use.value] = true
+		if use.value.Kind == ast.KindIdentifier && !use.leaving.isReadInTheCall(use.value) ||
+			!use.leaving.staysAt(use.value) {
+			use.leaving.leave()
+		}
+	}
+	return followed.leaves
+}
+
+// callerDataMutationLeavingOf is what is known of the value a function takes by a parameter. On the first ask its uses
+// are put with those still to ask about, which callerDataMutationFollow goes through.
+//
+// Mutates: helpers as callerDataMutationFollow does
+func callerDataMutationLeavingOf(
+	ruleContext rule.Context,
+	helpers *callerDataMutationHelpers,
+	taking callerDataMutationChange,
+) *callerDataMutationLeaving {
+	if known := helpers.leavings[taking]; known != nil {
+		return known
+	}
 	leaving := &callerDataMutationLeaving{
 		ruleContext: ruleContext,
 		helpers:     helpers,
+		taking:      taking,
 		names:       map[*ast.Symbol]bool{},
-		handedBy:    map[*ast.Node][]*ast.Node{change.helper: nil},
-		givesBack:   map[*ast.Node]bool{},
 		asked:       map[*ast.Node]bool{},
 	}
-	parameter := change.helper.Parameters()[change.position]
-	if parameter.Name().Kind != ast.KindIdentifier || !leaving.isTaken(change.helper, parameter) {
-		return leaving.names, false
+	helpers.leavings[taking] = leaving
+	name := callerDataMutationParameterOf(taking).Name()
+	if name.Kind != ast.KindIdentifier || callerDataMutationReadsArguments(taking.helper) {
+		leaving.leaves = true
+		return leaving
 	}
-	for len(leaving.pending) > 0 {
-		value := leaving.pending[len(leaving.pending)-1]
-		leaving.pending = leaving.pending[:len(leaving.pending)-1]
-		if leaving.asked[value] {
-			continue
-		}
-		leaving.asked[value] = true
-		if value.Kind == ast.KindIdentifier && !leaving.isReadInTheCall(value) || !leaving.staysAt(value) {
-			return leaving.names, false
-		}
+	leaving.name(name)
+	return leaving
+}
+
+// leave notes that the value leaves the function, and so each function that hands it the value.
+func (leaving *callerDataMutationLeaving) leave() {
+	if leaving.leaves {
+		return
 	}
-	return leaving.names, true
+	leaving.leaves = true
+	for _, handing := range leaving.handedBy {
+		handing.leaving.leave()
+	}
 }
 
 // follow asks about an expression that may be the value.
 func (leaving *callerDataMutationLeaving) follow(value *ast.Node) {
-	leaving.pending = append(leaving.pending, value)
+	leaving.helpers.uses = append(leaving.helpers.uses, callerDataMutationUse{leaving, value})
 }
 
 // name asks about every mention of a name that may hold the value.
@@ -122,13 +170,19 @@ func (leaving *callerDataMutationLeaving) name(name *ast.Node) {
 		return
 	}
 	leaving.names[symbol] = true
-	leaving.pending = append(leaving.pending, callerDataMutationMentionsOf(leaving.ruleContext, symbol)...)
+	leaving.helpers.holders[symbol] = append(
+		leaving.helpers.holders[symbol],
+		callerDataMutationParameterOf(leaving.taking),
+	)
+	for _, mention := range callerDataMutationMentionsOf(leaving.ruleContext, symbol) {
+		leaving.follow(mention)
+	}
 }
 
-// isTaken notes that a function takes the value by a parameter, nil where none takes it, and says whether the function
-// can only reach it by that. A pattern takes parts of the value and never the value.
-func (leaving *callerDataMutationLeaving) isTaken(function *ast.Node, parameter *ast.Node) bool {
-	if callerDataMutationReadsArguments(function) {
+// isTakenByCallback notes that a callback written in the function takes the value by a parameter, nil where none takes
+// it, and says whether the callback can only reach it by that. A pattern takes parts of the value and never the value.
+func (leaving *callerDataMutationLeaving) isTakenByCallback(callback *ast.Node, parameter *ast.Node) bool {
+	if callerDataMutationReadsArguments(callback) {
 		return false
 	}
 	if parameter != nil && parameter.Name().Kind == ast.KindIdentifier {
@@ -209,11 +263,7 @@ func (leaving *callerDataMutationLeaving) isPutIn(target *ast.Node) bool {
 		symbol := reference.ReadSymbol(leaving.ruleContext.TypeChecker, target)
 		declarations := rule.DeclarationsIn(leaving.ruleContext.SourceFile, symbol)
 		// A variable of a function further out outlives the call.
-		function := ast.FindAncestor(target, func(around *ast.Node) bool {
-			_, isHanded := leaving.handedBy[around]
-			return isHanded
-		})
-		if len(declarations) != 1 || !ast.IsNodeDescendantOf(declarations[0], function) {
+		if len(declarations) != 1 || !ast.IsNodeDescendantOf(declarations[0], leaving.taking.helper) {
 			return false
 		}
 		leaving.name(target)
@@ -271,7 +321,7 @@ func (leaving *callerDataMutationLeaving) isCallbackInside(call *ast.Node, metho
 	if callback.Kind == ast.KindArrowFunction || callback.Kind == ast.KindFunctionExpression {
 		taking := callerDataMutationParameterTaking(callback, place)
 		return (taking == nil || !callerDataMutationIsRest(taking) &&
-			ast.GetFunctionFlags(callback) == ast.FunctionFlagsNormal) && leaving.isTaken(callback, taking)
+			ast.GetFunctionFlags(callback) == ast.FunctionFlagsNormal) && leaving.isTakenByCallback(callback, taking)
 	}
 	if function := leaving.helpers.graph.functionNamed(leaving.ruleContext, callback); function != nil {
 		return callerDataMutationRunsAsWritten(function) && !callerDataMutationReadsArguments(function) &&
@@ -362,11 +412,19 @@ func (leaving *callerDataMutationLeaving) isHandedToFunction(function *ast.Node,
 	if parameter != nil && callerDataMutationIsRest(parameter) {
 		return false
 	}
-	leaving.handedBy[function] = append(leaving.handedBy[function], call)
-	if leaving.givesBack[function] {
+	if parameter == nil || parameter.Name().Kind != ast.KindIdentifier {
+		// Nothing takes the value, or a pattern does, which takes parts of it.
+		return !callerDataMutationReadsArguments(function)
+	}
+	handed := callerDataMutationLeavingOf(leaving.ruleContext, leaving.helpers, callerDataMutationChange{
+		helper:   function,
+		position: slices.Index(function.Parameters(), parameter),
+	})
+	handed.handedBy = append(handed.handedBy, callerDataMutationUse{leaving, call})
+	if handed.givesBack {
 		leaving.follow(call)
 	}
-	return leaving.isTaken(function, parameter)
+	return !handed.leaves
 }
 
 // isGivenBack says whether a `return`, or an arrow's body, gives the value to a call that handed it over, which is the
@@ -377,10 +435,12 @@ func (leaving *callerDataMutationLeaving) isGivenBack(giving *ast.Node) bool {
 	if giving.Kind != ast.KindArrowFunction {
 		function = ast.GetContainingFunction(giving)
 	}
-	if calls, isHanded := leaving.handedBy[function]; isHanded {
-		if !leaving.givesBack[function] {
-			leaving.givesBack[function] = true
-			leaving.pending = append(leaving.pending, calls...)
+	if function == leaving.taking.helper {
+		if !leaving.givesBack {
+			leaving.givesBack = true
+			for _, handing := range leaving.handedBy {
+				handing.leaving.follow(handing.value)
+			}
 		}
 		return true
 	}

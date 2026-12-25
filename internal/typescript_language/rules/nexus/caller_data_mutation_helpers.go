@@ -36,6 +36,20 @@ type callerDataMutationHelpers struct {
 	// onlyHandedNew says of each change asked about whether it's only ever made to something new
 	// (callerDataMutationIsOnlyHandedNew).
 	onlyHandedNew map[callerDataMutationChange]bool
+	// leavings are what has been followed of the value a function takes by a parameter, uses what of them is still to
+	// be asked about, and holders the parameters whose value each name may hold (callerDataMutationFollow).
+	leavings map[callerDataMutationChange]*callerDataMutationLeaving
+	uses     []callerDataMutationUse
+	holders  map[*ast.Symbol][]*ast.Node
+	// rings are the functions that call each other round in a ring with each function asked about, and handings what
+	// the calls of one hand over.
+	rings    map[*ast.Node]map[*ast.Node]bool
+	handings map[callerDataMutationChange]callerDataMutationHandings
+	// isLetOut says of a change that somebody may see the value it's made to, however new that was. mentions are the
+	// places that read a name, and questions what is known of whether an answer or a name's values are new.
+	isLetOut  map[callerDataMutationChange]bool
+	mentions  map[*ast.Symbol]*callerDataMutationMentions
+	questions callerDataMutationQuestions
 }
 
 // callerDataMutationChange is a change a quiet helper makes: to the parameter at a position, depth elements down in it
@@ -60,6 +74,16 @@ func callerDataMutationHelpersOf(ruleContext rule.Context, program rule.Program)
 				mayHoldState:  callerDataMutationMayHoldState(ruleContext),
 				changesState:  map[callerDataMutationChange]bool{},
 				onlyHandedNew: map[callerDataMutationChange]bool{},
+				leavings:      map[callerDataMutationChange]*callerDataMutationLeaving{},
+				holders:       map[*ast.Symbol][]*ast.Node{},
+				rings:         map[*ast.Node]map[*ast.Node]bool{},
+				handings:      map[callerDataMutationChange]callerDataMutationHandings{},
+				isLetOut:      map[callerDataMutationChange]bool{},
+				mentions:      map[*ast.Symbol]*callerDataMutationMentions{},
+				questions: callerDataMutationQuestions{
+					settled: map[callerDataMutationNewness]callerDataMutationSettled{},
+					open:    map[callerDataMutationNewness]callerDataMutationOpen{},
+				},
 			}
 		})
 }
