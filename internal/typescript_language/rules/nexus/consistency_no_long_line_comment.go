@@ -10,24 +10,13 @@ import (
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
 
 // Four or fewer double-slash lines read fine as a stack; the block delimiters would be noise.
 const defaultMaximumLineCount = 4
-
-// prefixesReadElsewhere begin the comments whose reader a rule can't ask: other tools', and the one cohere's formatter
-// honors, since a rule package that imported the formatter would be rebuilt with it. Every other comment a tool reads
-// is asked of its reader (isDirectiveComment).
-//
-// Editors fold code between a `#region` and an `#endregion` in line comments alone, and TSLint reads its word only at a
-// comment's start, where a block has a star. Two are not here. A `biome-ignore` goes on working in a block, because
-// Biome reads every line of one. A `prettier-ignore` is an ordinary comment to cohere's formatter (#ft27ahs).
-var prefixesReadElsewhere = []string{
-	"cohere-format-ignore", "istanbul ", "c8 ", "v8 ", "#__PURE__", "global ", "globals ", "exported ",
-	"#region", "#endregion", "tslint:",
-}
 
 const consistencyNoLongLineCommentId = "longLineComment"
 
@@ -45,7 +34,9 @@ var consistencyNoLongLineCommentText = policy.MessageOf(
 //
 // A comment a tool reads, such as `// cohere-disable-next-line no-eval`, is never folded: inside a block it stops
 // working. It ends the run above it and begins another below it, and each is counted and folded by itself, which
-// leaves the directive right above the code it is for (#s0ywd50).
+// leaves the directive right above the code it is for (#s0ywd50). So does the header of a group of imports, such as
+// `// Dependencies - Local`, since structure/consistency-require-organized-imports would write a second one below the
+// block (#nhsgb9r).
 //
 // The fix preserves each line's text verbatim and changes only the delimiters, which is what makes
 // it safe to apply unattended. It is withheld in the three places where the delimiters matter (isSafeToFold).
@@ -69,7 +60,7 @@ var ConsistencyNoLongLineComment = rule.Rule[ConsistencyNoLongLineCommentOptions
 				var stack []comments.Comment
 				flush := func() {
 					if len(stack) > maximumLineCount {
-						for _, run := range runsBetweenDirectives(ruleContext.SourceFile, stack) {
+						for _, run := range runsToFold(ruleContext.SourceFile, stack) {
 							reportLineCommentRun(ruleContext, sourceLines, run, maximumLineCount)
 						}
 					}
@@ -115,11 +106,11 @@ func isFoldableLineComment(comment comments.Comment, sourceLines []string) bool 
 	return text.TrimWhitespace(line[:comment.StartColumn]) == ""
 }
 
-// runsBetweenDirectives splits a stack of line comments at each directive in it, and leaves the directives out.
-func runsBetweenDirectives(sourceFile *ast.SourceFile, stack []comments.Comment) [][]comments.Comment {
+// runsToFold splits a stack of line comments at each directive and each header of imports in it, and leaves those out.
+func runsToFold(sourceFile *ast.SourceFile, stack []comments.Comment) [][]comments.Comment {
 	runs := [][]comments.Comment{nil}
 	for _, comment := range stack {
-		if isDirectiveComment(sourceFile, comment) {
+		if isDirectiveComment(sourceFile, comment) || imports.IsHeaderComment(comment) {
 			runs = append(runs, nil)
 			continue
 		}
@@ -135,7 +126,7 @@ func runsBetweenDirectives(sourceFile *ast.SourceFile, stack []comments.Comment)
 //	a disable or an enable for a range, which does nothing in a line comment and is reported as such where it stands
 //	a `@ts-ignore` or `@ts-expect-error`, by the list the compiler kept of the file
 //	a `@ts-nocheck` or a `/// <reference>`, by the compiler too
-//	any other, by how it begins (prefixesReadElsewhere)
+//	any other tool's, by what that tool looks for (directives.IsReadAsALineComment)
 func isDirectiveComment(sourceFile *ast.SourceFile, comment comments.Comment) bool {
 	if _, isHonored := directives.Recognize(comment.Text); isHonored {
 		return true
@@ -146,13 +137,7 @@ func isDirectiveComment(sourceFile *ast.SourceFile, comment comments.Comment) bo
 	isRead := slices.ContainsFunc(sourceFile.CommentDirectives, func(directive ast.CommentDirective) bool {
 		return directive.Loc.Pos() == comment.Range.Pos()
 	})
-	if isRead || directives.IsReadForTheWholeFile(comment.Text) {
-		return true
-	}
-	body := text.TrimWhitespace(strings.TrimPrefix(comment.Text, "//"))
-	return slices.ContainsFunc(prefixesReadElsewhere, func(prefix string) bool {
-		return strings.HasPrefix(body, prefix)
-	})
+	return isRead || directives.IsReadForTheWholeFile(comment.Text) || directives.IsReadAsALineComment(comment.Text)
 }
 
 // isConsecutiveComment reports whether two comments stack.

@@ -726,12 +726,27 @@ func precedingTokenAllowsALiteral(ruleContext rule.Context, node *ast.Node) bool
 	return false
 }
 
+// wordBefore returns the identifier-or-keyword word ending at `index`, or "" when the character
+// there is not part of one.
+func wordBefore(text string, index int) (string, int) {
+	isWordByte := func(character byte) bool {
+		return character == '_' || character == '$' || (character >= '0' && character <= '9') ||
+			(character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
+	}
+	if index < 0 || !isWordByte(text[index]) {
+		return "", -1
+	}
+	start := index
+	for start > 0 && isWordByte(text[start-1]) {
+		start--
+	}
+	return text[start : index+1], start
+}
+
 // lastMeaningfulIndexSkippingComments walks backwards past whitespace and comments to the last byte
 // of the previous real token.
 //
-// The package's `lastMeaningfulIndex` skips whitespace only, which is right for its caller and wrong
-// here: `getTokenBefore` skips comments too, so `new RegExp(/* note */ 'a')` written after a `=`
-// must see the `=`.
+// `getTokenBefore` skips comments too, so `new RegExp(/* note */ 'a')` written after a `=` must see the `=`.
 func lastMeaningfulIndexSkippingComments(text string, start int) int {
 	index := start - 1
 	for index >= 0 {
