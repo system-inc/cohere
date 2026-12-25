@@ -1518,10 +1518,10 @@ func TestACopyGivenAMemberByItsKeyIsSilent(test *testing.T) {
 		}, []string{"copy[0]!.position", "copy clearFirst(copy)"}},
 		{"the caller's own table", []string{
 			table, inTable("entries[key] = { ...entries[key]! }; clearAt(entries, key);"), clearAt,
-		}, []string{"entries[key]","call clearAt(entries, key)"}},
+		}, []string{"entries[key]", "call clearAt(entries, key)"}},
 		{"the caller's own table by another name", []string{
 			table, inTable("const held = entries; held[key] = { ...held[key]! }; clearAt(held, key);"), clearAt,
-		}, []string{"held[key]","call clearAt(held, key)"}},
+		}, []string{"held[key]", "call clearAt(held, key)"}},
 		{"the caller's own list", []string{
 			inList("entries[0] = { ...entries[0]! }; clearFirst(entries);"), clearFirst,
 		}, []string{"entries[0]", "call clearFirst(entries)"}},
