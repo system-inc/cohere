@@ -30,7 +30,7 @@ func TestTwinSpelledAndCoreSpelledDirectivesBothSilenceTheCoreRule(test *testing
 				" -- the cycle cannot run early\n    return later();\n}\nfunction later() {\n    return 1;\n}\n"
 			index := buildText(source)
 			index.SetSpelling(twinSpelling)
-			if !index.Suppresses("no-use-before-define", strings.Index(source, "later();")) {
+			if !suppressesAt(index, "no-use-before-define", strings.Index(source, "later();")) {
 				test.Fatalf("a directive naming %s did not silence no-use-before-define on the line below", named)
 			}
 			if index.AppliedCount(0) != 1 || len(index.Unused()) != 0 {
@@ -44,7 +44,7 @@ func TestTwinSpelledAndCoreSpelledDirectivesBothSilenceTheCoreRule(test *testing
 	source := "export function run() {\n    // eslint-disable-next-line nexus/no-use-before-define -- the cycle cannot run early\n    return later();\n}\nfunction later() {\n    return 1;\n}\n"
 	index := buildText(source)
 	index.SetSpelling(twinSpelling)
-	if index.Suppresses("require-await", strings.Index(source, "later();")) {
+	if suppressesAt(index, "require-await", strings.Index(source, "later();")) {
 		test.Fatal("a directive naming nexus/no-use-before-define silenced require-await")
 	}
 	if len(index.Unused()) != 1 {
@@ -70,7 +70,8 @@ func TestAPrefixNoSpellingDeclaresSilencesNothing(test *testing.T) {
 		source := "// eslint-disable-next-line " + shape.named + " -- why\nlater();\n"
 		index := buildText(source)
 		index.SetSpelling(shape.spelling)
-		if got := index.Suppresses("no-use-before-define", strings.Index(source, "later();")); got != shape.silences {
+		got := suppressesAt(index, "no-use-before-define", strings.Index(source, "later();"))
+		if got != shape.silences {
 			test.Errorf("%s with a spelling given %v silences no-use-before-define %v, want %v",
 				shape.named, shape.spelling != nil, got, shape.silences)
 		}
