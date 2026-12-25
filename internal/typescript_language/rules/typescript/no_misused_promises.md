@@ -94,6 +94,45 @@ them in the one file:
   `ready && save().catch(() => null);`, and `.catch((error) => report(error).catch(() => null))`.
 - Without `strictNullChecks` a type doesn't say that a handler may be left out, so `.catch(options.onError)` is quiet.
 
+## Deliberate divergence: a call that waits, and one that never runs the function
+
+```ts
+await load().finally(async () => { await close(); }); // quiet: `finally` waits
+button.addEventListener('click', onClick); // reported, where `onClick` is `async`
+button.removeEventListener('click', onClick); // quiet: it never runs `onClick`
+load().catch(show).finally(close); // reported: nothing catches a failure of `close`
+```
+
+The library's type gives nothing back in all four. Upstream knows `finally` and is quiet about every one, the last line
+too. It reports `removeEventListener`. Here a call is quiet where nothing is lost by it (#22f3kh5):
+
+- **It never runs the function.** It takes a listener away or looks for one: `removeEventListener`, Node's `off`,
+  `removeListener`, `listenerCount`, `unsubscribe` and `unwatchFile`, `has`, `get` and `delete` of a `Set` or a `Map`,
+  and `includes`, `indexOf` and `lastIndexOf` of a list.
+- **It waits, and somebody hears of a failure.** `finally` waits for what its function gives back, and a failure in it
+  fails the promise that `finally` gives. That is fine where the promise is awaited, returned or kept, or has a `.catch`
+  after it. A `void` in front says that you mean to let it go. A Node stream's `compose` waits too, and a failure is the
+  stream's `'error'`.
+
+**A `finally` nobody hears.** `load().catch(show).finally(close);` is a whole statement, and its `.catch` stands before
+the `finally`. When `close` fails, nothing catches it, and in Node the program ends. `no-floating-promises` looks past
+the `finally`, finds the `.catch` and says nothing. So this rule reports `close`:
+
+> `finally` waits for this function, and nothing catches a failure that gets out of it. Put a `.catch` after the
+> `finally`, or catch it inside the function.
+
+`load().finally(close);` has no `.catch` at all. `no-floating-promises` reports that one, so this rule leaves it, as long
+as that rule is on, as severe as this one, and really reports the statement under its own options. A function that
+catches everything itself is quiet in both.
+
+One that nobody reports: `button.onclick = () => load().catch(show).finally(close);`. The function gives the promise back
+to the browser, which drops it. The DOM's type for `onclick` gives back `any`, so no rule takes it for a place that
+wants nothing. `addEventListener` with the same function is reported.
+
+It goes by who declares the method: TypeScript's own library files, or `@types/node`. An `off` or a `finally` of your own
+may well start the function, so it's reported as before. So is one of another package, and one of the library's that you
+declare another way to call.
+
 ## Who speaks where
 
 `strict-void-return` also reports a function that gives back a value where none is wanted. Where this rule finds a
@@ -101,11 +140,13 @@ promise, that one leaves the place to it, so one place has one finding at most, 
 `warn` beside an error of `strict-void-return`'s, both speak: otherwise a gate that was red would pass. That rule leaves
 only the places this one judges, and it doesn't pick up a promise this one sees lose nothing:
 
-| The place                                                                | Who reports it       |
-| ------------------------------------------------------------------------ | -------------------- |
-| An argument, an attribute, a property, a variable, a `return`            | this rule            |
-| A method or property whose type comes from what its class extends        | this rule            |
-| An item of a list, and what a short arrow function gives back            | `strict-void-return` |
-| A kind of place this rule is told not to look at with `checksVoidReturn` | `strict-void-return` |
-| Any place in a file where this rule is off, or only warns beside it      | `strict-void-return` |
-| A list of promises, `any` or `unknown`                                   | `strict-void-return` |
+| The place                                                                | Who reports it         |
+| ------------------------------------------------------------------------ | ---------------------- |
+| An argument, an attribute, a property, a variable, a `return`            | this rule              |
+| A method or property whose type comes from what its class extends        | this rule              |
+| An item of a list, and what a short arrow function gives back            | `strict-void-return`   |
+| A kind of place this rule is told not to look at with `checksVoidReturn` | `strict-void-return`   |
+| Any place in a file where this rule is off, or only warns beside it      | `strict-void-return`   |
+| A list of promises, `any` or `unknown`                                   | `strict-void-return`   |
+| A call that never runs the function, or a `finally` somebody hears       | neither                |
+| `load().finally(close);`, with no `.catch`                               | `no-floating-promises` |

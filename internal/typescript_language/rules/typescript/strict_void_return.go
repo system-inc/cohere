@@ -101,6 +101,13 @@ func DecodeStrictVoidReturnOptions(raw []byte) (StrictVoidReturnOptions, error) 
 // Upstream's two rules both report `later(async () => {})`. Here a place that one judges is left to it, where it is on
 // and as severe as this rule (isLeftToPromiseRule), whether it reports the promise or sees that nothing is lost. Its
 // own judgment and its own options are asked, so what it is told not to look at, or never does, is still reported here.
+//
+// # Deliberate divergence: a call that waits, and one that never runs the function
+//
+// Upstream reports `load().finally(async () => {})` and `button.removeEventListener('click', onClick)`. `finally`
+// waits, and `removeEventListener` never runs the function, so here both are quiet, whatever no-misused-promises is set
+// to (isPromiseKept, #22f3kh5). A `finally` hands a failure on, so where nobody takes it the function is still reported
+// (promiseChains).
 var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	Name: "@typescript-eslint/strict-void-return",
 
@@ -108,10 +115,12 @@ var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	// Whether a method that only answers, as `name.trim()` does, is the default library's.
-	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	// Whether a method that only answers, as `name.trim()` does, is the default library's, and whether what is called
+	// is that library's or declared by Node's types (libraryCalls).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
-	Guards: []string{strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard},
+	// The two it leaves places to, and the one that may report a statement that ends in a `finally` (promiseChains).
+	Guards: []string{strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard, noFloatingPromisesName},
 
 	Run: func(ruleContext rule.Context, options rule.Given[StrictVoidReturnOptions]) rule.Listeners {
 		settings, isSettings := options.Read()

@@ -187,6 +187,18 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // Upstream reports `setInterval(async () => { try { await poll(); } catch (error) { show(error); } }, 1000)`. Nothing
 // is lost there, and here it's quiet (losesNothing, #gz30c3q).
 //
+// # Deliberate divergence: a call that waits, and one that never runs the function
+//
+// Upstream reports `button.removeEventListener('click', onClick)`, which never runs the function, so here it's quiet
+// (libraryCalls, #22f3kh5).
+//
+// `@typescript-eslint` is quiet about every `finally`, which waits, and tsgolint, whose port this is, reports each one.
+// Here it goes by whether anything is lost. `finally` hands the failure of its function on, and in
+// `open().catch(show).finally(close);` nobody takes it: no-floating-promises looks past the `finally` and finds the
+// `.catch`. So there `close` is reported, in words of its own (promiseChains, voidPlaceWords.ofFinally). With
+// no-floating-promises off, so is that of `open().finally(close);`, which is how upstream's two rows of a `finally`
+// come to be in the corpus's known gaps: a row there is run with this rule alone.
+//
 // # There are no fixes and no suggestions
 //
 // tsgolint ships neither for this rule, and neither does the corpus assert any. There is nothing for
@@ -231,18 +243,11 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	// ProgramReads is deliberately absent, and that is a measurement rather than an omission. The
-	// program handle appears nowhere in this body: the rule asks the checker questions about nodes in
-	// the file it was handed, and the checker resolves across module boundaries on its own without the
-	// rule reaching past its own file. While this family was adapted, `upstream.Adapt` declared the
-	// flag on every rule it wrapped by assumption; absorbing makes it answerable per rule, and the
-	// honest answer here is no.
-	//
-	// Worth knowing for whoever writes the next one of these: the guard in `internal/dispatch` that
-	// enforces the flag is textual, a grep for the selector over the rule's whole file, comments
-	// included. So a doc comment that merely names the thing it is declining to use fails the guard
-	// with a message asserting the opposite of the truth. This paragraph is worded around the token
-	// for that reason, rather than because the phrasing reads better.
+	// Whether what is called is declared by the default library or by Node's types (libraryCalls).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+
+	// Whether it reports a statement that ends in a `finally` (promiseChains).
+	Guards: []string{noFloatingPromisesName},
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoMisusedPromisesOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
@@ -265,6 +270,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checked := settings.checkedVoidPlaces()
 
 		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
+		calls := newLibraryCalls(ruleContext, ruleContext.Program, strictVoidReturnPromiseGuard)
 		words := voidPlaceWords{ruleContext: ruleContext}
 
 		checkArrayPredicates := func(node *ast.Node) {
@@ -426,8 +432,20 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 
 		checkArguments := func(node *ast.Expression) {
 			misused := places.ofArguments(node)
+			if len(misused) == 0 || calls.areLossless(node) {
+				return
+			}
+			isFinally := calls.areFinally(node)
 			for index, argument := range node.Arguments() {
-				if wanted := misused[index]; wanted != nil && !losesNothing(ruleContext, argument) {
+				wanted := misused[index]
+				switch {
+				case wanted == nil:
+				case isFinally:
+					// It waits, so a failure is all that can be lost, and an answer is nobody's to miss.
+					if fate := caught_promise.FateOf(ruleContext, argument); fate != caught_promise.Caught {
+						ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(words.ofFinally(fate)))
+					}
+				case !losesNothing(ruleContext, argument):
 					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(
 						words.ofArgument(node, argument, wanted)))
 				}

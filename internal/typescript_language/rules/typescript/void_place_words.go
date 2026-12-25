@@ -12,6 +12,10 @@ import (
 // do, and the reader has the type in the code.
 const longestTypeInWords = 60
 
+// nothingHears is what a finding says of a function that would catch all its failures, but for an empty `.catch`.
+const nothingHears = "Nothing hears of a failure in this function: the `.catch` at its end does nothing with it. Say " +
+	"in it what should happen then, or in a comment why nothing should."
+
 // voidPlaceWords says what a finding of no-misused-promises says of a place voidPlaces found.
 type voidPlaceWords struct {
 	ruleContext rule.Context
@@ -38,8 +42,7 @@ func (words voidPlaceWords) nobodyWaitsIn(
 	wanted *checker.Type,
 ) string {
 	if fateOfUnwaited(words.ruleContext, value) == caught_promise.Unheard {
-		return "Nothing hears of a failure in this function: the `.catch` at its end does nothing with it. Say in it " +
-			"what should happen then, or in a comment why nothing should."
+		return nothingHears
 	}
 	function := words.voidFunctionIn(wanted)
 	if isLibraryType(function) {
@@ -63,6 +66,16 @@ func (words voidPlaceWords) ofArgument(call *ast.Node, value *ast.Node, wanted *
 		return words.nobodyWaits(value, nothingWaitsFor(nil), wanted)
 	}
 	return words.nobodyWaits(value, "`"+name+"` takes this function, and nothing waits for it when it runs", wanted)
+}
+
+// ofFinally is what a finding says of a function handed to a promise's `finally`, where nobody takes the promise that
+// gives. `finally` does wait for the function, so it's the failure alone that is lost. fate is what becomes of it.
+func (words voidPlaceWords) ofFinally(fate caught_promise.Fate) string {
+	if fate == caught_promise.Unheard {
+		return nothingHears
+	}
+	return "`finally` waits for this function, and nothing catches a failure that gets out of it. Put a `.catch` " +
+		"after the `finally`, or catch it inside the function."
 }
 
 // ofInheritedMember is nobodyWaits for value, that of member of a class or an interface, and says where its type comes
