@@ -52,14 +52,14 @@ func newStatementReach(
 	}
 	source := sourceFile.Text()
 	if sibling := siblingOf(source, braces, -1); sibling != nil {
-		reach.beforeAnchor = firstTokenOf(source, braces)
-		reach.before = append(reach.before, core.NewTextRange(firstTokenOf(source, sibling), sibling.End()))
+		reach.beforeAnchor = scanner.SkipTrivia(source, braces.Pos())
+		reach.before = append(reach.before, core.NewTextRange(scanner.SkipTrivia(source, sibling.Pos()), sibling.End()))
 	} else {
-		reach.readBefore(firstTokenOf(source, braces))
+		reach.readBefore(scanner.SkipTrivia(source, braces.Pos()))
 	}
 	if sibling := siblingOf(source, braces, 1); sibling != nil {
 		reach.afterStart = braces.End()
-		reach.after = append(reach.after, core.NewTextRange(firstTokenOf(source, sibling), sibling.End()))
+		reach.after = append(reach.after, core.NewTextRange(scanner.SkipTrivia(source, sibling.Pos()), sibling.End()))
 	}
 	return reach
 }
@@ -143,22 +143,16 @@ func (reach *statementReach) readAfter(end int) {
 	startsAtFirst := false
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
-		start := firstTokenOf(source, node)
-		line := reach.index.LineOf(start)
-		switch {
-		case node.Flags&ast.NodeFlagsReparsed != 0 || node.End() <= first || start >= node.End():
-		case node.Kind != ast.KindSourceFile && line == reach.directive.StartLine && start >= first:
-			reach.after = append(reach.after, core.NewTextRange(start, node.End()))
-			startsAtFirst = startsAtFirst || start == first
-		case line <= reach.directive.StartLine:
-			node.ForEachChild(visit)
+		start := scanner.SkipTrivia(source, node.Pos())
+		if start < first || reach.index.LineOf(start) != reach.directive.StartLine {
+			return node.ForEachChild(visit)
 		}
+		reach.after = append(reach.after, core.NewTextRange(start, node.End()))
+		startsAtFirst = startsAtFirst || start == first
 		return false
 	}
-	visit(reach.sourceFile.AsNode())
-	opening := source[first:]
-	if startsAtFirst || strings.ContainsRune(")}]>", rune(opening[0])) ||
-		strings.HasPrefix(opening, "</") || strings.HasPrefix(opening, "/>") {
+	reach.sourceFile.AsNode().ForEachChild(visit)
+	if startsAtFirst {
 		return
 	}
 	if statement := reach.statementAround(first); statement != nil {
@@ -179,49 +173,36 @@ func (reach *statementReach) readBefore(start int) {
 	var ended *ast.Node
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
-		switch {
-		case node.Flags&ast.NodeFlagsReparsed != 0 || node.End() < endBeforeSign || node.Pos() >= end:
-		case node.End() == end || node.End() == endBeforeSign:
+		if node.End() == end || node.End() == endBeforeSign {
 			ended = node
 			return true
-		default:
-			return node.ForEachChild(visit)
 		}
-		return false
+		return node.ForEachChild(visit)
 	}
 	reach.sourceFile.AsNode().ForEachChild(visit)
 	if ended == nil {
 		ended = reach.statementAround(end - 1)
 	}
 	if ended != nil {
-		reach.before = append(reach.before, core.NewTextRange(firstTokenOf(source, ended), start))
+		reach.before = append(reach.before, core.NewTextRange(scanner.SkipTrivia(source, ended.Pos()), start))
 	}
 }
 
-// statementAround is the innermost statement or class member that position is in, other than a block, which is part of
-// the one it belongs to.
+// statementAround is the innermost statement, class member or JSX element that position is in, other than a block,
+// which is part of the statement it belongs to.
 func (reach *statementReach) statementAround(position int) *ast.Node {
 	var around *ast.Node
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
-		if node.Flags&ast.NodeFlagsReparsed != 0 || position < node.Pos() || position >= node.End() {
+		if position < node.Pos() || position >= node.End() {
 			return false
 		}
-		if ast.IsStatement(node) && !ast.IsBlock(node) || ast.IsClassElement(node) {
+		if ast.IsStatement(node) && !ast.IsBlock(node) || ast.IsClassElement(node) || ast.IsJsxElement(node) ||
+			ast.IsJsxSelfClosingElement(node) || ast.IsJsxFragment(node) {
 			around = node
 		}
-		node.ForEachChild(visit)
-		return true
+		return node.ForEachChild(visit)
 	}
 	reach.sourceFile.AsNode().ForEachChild(visit)
 	return around
-}
-
-// firstTokenOf is where node's first token begins, or the first word of a JSX element's text, whose blanks are part of
-// it.
-func firstTokenOf(source string, node *ast.Node) int {
-	if node.Kind != ast.KindJsxText {
-		return scanner.SkipTrivia(source, node.Pos())
-	}
-	return node.End() - len(strings.TrimLeftFunc(source[node.Pos():node.End()], text.IsWhitespace))
 }

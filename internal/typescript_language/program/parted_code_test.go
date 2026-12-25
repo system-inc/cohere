@@ -77,8 +77,11 @@ func expectPartedCode(test *testing.T, cases []partedCodeCase) {
 			comments := 0
 			for _, finding := range findings {
 				line := strings.Count(testCase.source[:finding.Range.Pos()], "\n") + 1
-				if strings.Contains(finding.Message.Description, "may be meant for this code") {
+				if said := strings.Count(finding.Message.Description, "may be meant for this code"); said > 0 {
 					held = append(held, line)
+					if said > 1 {
+						test.Errorf("the finding on line %d says it %d times", line, said)
+					}
 					if len(finding.Fixes) > 0 {
 						test.Errorf("the finding on line %d says it isn't fixed and has a fix", line)
 					}
@@ -145,6 +148,21 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 		{name: "over the end of a block",
 			source: "if(first()) {\n    second();\n    " + next + "}\nmarked();\n",
 			fixed:  "if(first()) {\n    second();\n}\nfixed();\n"},
+		{name: "over the end of an element before the one with the finding",
+			source: "export const view = (\n    <div>\n        <b>\n            {/* cohere-disable-next-line " +
+				"test-marked */}\n" +
+				"        </b>\n        <i title={marked}></i>\n    </div>\n);\n",
+			fixed: "export const view = (\n    <div>\n        <b>\n        </b>\n        <i title={fixed}></i>\n    " +
+				"</div>\n);\n"},
+		{name: "over the end of an element with no children",
+			source: "export const view = (\n    <div>\n        <b\n            " + next + "        />\n" +
+				"        <i title={marked}></i>\n    </div>\n);\n",
+			fixed: "export const view = (\n    <div>\n        <b\n        />\n        <i title={fixed}></i>\n    " +
+				"</div>\n);\n"},
+		{name: "after a property and not the one before it",
+			source: "export const value = {\n    first: [\n        marked,\n    ],\n" +
+				"    second: 2, // cohere-disable-line test-marked\n};\n",
+			fixed: "export const value = {\n    first: [\n        fixed,\n    ],\n    second: 2, \n};\n"},
 		{name: "over an empty line",
 			source: next + "\nmarked();\n", fixed: "fixed();\n"},
 		{name: "over a property before the one with the finding",
@@ -199,6 +217,8 @@ func TestADisableCommentPartedFromItsCodeKeepsIt(test *testing.T) {
 			held:   []int{4}},
 		{name: "after a word in the middle of a statement",
 			source: "if(first()) {\n    second();\n}\n" + next + "else {\n    marked();\n}\n", held: []int{6}},
+		{name: "after the end of a block in the middle of a statement",
+			source: "if(first()) {\n    second();\n    " + next + "} else {\n    marked();\n}\n", held: []int{5}},
 		{name: "after a sign in the middle of a chain",
 			source: "first()\n    " + next + "    .second()\n    .third(marked);\n", held: []int{4}},
 		{name: "with as much code as a line holds", source: next + longCall(240), held: []int{3}},
@@ -236,6 +256,8 @@ func TestADisableCommentPartedFromItsCodeKeepsIt(test *testing.T) {
 			held: []int{3}},
 		{name: "in the condition before a comment after the brace",
 			source: "if(\n    marked\n) { // cohere-disable-line test-marked\n    first();\n}\n", held: []int{2}},
+		{name: "between two comments that may each be for it",
+			source: next + "if(first()) {\n    marked();\n} // cohere-disable-line test-marked\n", held: []int{3}},
 		{name: "from a comment that names no rule",
 			source: "// cohere-disable-next-line\nif(first()) {\n    marked(other);\n}\n", held: []int{3, 3}},
 		{name: "from a comment that still silences another rule",
@@ -265,6 +287,9 @@ func TestPartedCodeStillOpen(test *testing.T) {
 			source: next + longCall(300), fixed: strings.Replace(longCall(300), "marked", "fixed", 1)},
 		{name: "open, a comment that still silences one finding of the rule",
 			source: next + "if(marked()) {\n    marked();\n}\n", fixed: next + "if(marked()) {\n    fixed();\n}\n"},
+		{name: "open, a comment that names no rule and still silences a finding",
+			source: "// cohere-disable-next-line\nif(other()) {\n    marked();\n}\n",
+			fixed:  "// cohere-disable-next-line\nif(other()) {\n    fixed();\n}\n"},
 	})
 }
 
@@ -360,6 +385,46 @@ func TestPartedCodeIsKeptOnReplay(test *testing.T) {
 			if finding.RuleName == "test-marked" && len(finding.Fixes) == 0 {
 				test.Errorf("the cache holds the finding without its fix: %+v", finding)
 			}
+		}
+	}
+}
+
+// TestAFindingAboutADisableCommentIsNotHeld: a range written as a line comment is reported by its own rule, which no
+// comment silences, so the stale comment above it goes.
+func TestAFindingAboutADisableCommentIsNotHeld(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	source := "// cohere-disable-next-line\nif(first()) {\n    // cohere-disable test-quiet\n    second();\n}\n"
+	findings := lintPartedCode(test, root, source)
+	want := "if(first()) {\n    // cohere-disable test-quiet\n    second();\n}\n"
+	if got := fixedOnce(test, root, source, findings); len(findings) != 2 || got != want {
+		test.Errorf("with %d findings, want 2, the fix leaves\n%s\nwant\n%s", len(findings), got, want)
+	}
+}
+
+// TestPartedCodeIsFoundInEachFileOfAWalk: a worker walks many files, and holds the findings of each by that file alone.
+func TestPartedCodeIsFoundInEachFileOfAWalk(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	files := map[string]string{filepath.Join(root, "tsconfig.json"): minimalConfiguration}
+	for _, name := range []string{"a.ts", "b.ts", "c.ts"} {
+		files[filepath.Join(root, name)] = "other();\n// cohere-disable-next-line test-marked\nif(first()) {\n" +
+			"    marked();\n}\n"
+	}
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: "tsconfig.json", CurrentDirectory: root, SingleThreaded: true,
+		FileSystem: program.NewMemoryFileSystem(files),
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	findings := walkDeadDirectiveFixture(test, graph, rule_testing.EntriesOf(test, partedCodeRules()...)).Diagnostics
+	if len(findings) != 9 {
+		test.Fatalf("want 3 findings in each of 3 files, got %+v", findings)
+	}
+	for _, finding := range findings {
+		if isOther := finding.RuleName == "test-other"; isOther != (len(finding.Fixes) > 0) {
+			test.Errorf("want only test-other's finding to have a fix, got %+v", finding)
 		}
 	}
 }

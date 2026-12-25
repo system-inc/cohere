@@ -462,7 +462,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 		}
 	}
 
-	parted := FindPartedCode(sourceFile, directives, dispatcher.found(), verdictsElsewhere)
+	parted := FindPartedCode(sourceFile, directives, dispatcher.found())
 	if resolution.UnusedDisableSeverity() != settings.SeverityOff {
 		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, resolution, spelling,
 			verdictsElsewhere, parted, report)

@@ -10,7 +10,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
@@ -36,14 +35,11 @@ type partedFinding struct {
 	line      int
 }
 
-// FindPartedCode finds the parted code among a file's findings, once index has seen every one of them. isShare says the
-// rules that ran are only some of the file's, whose others are judged elsewhere, so a comment that names no rule may
-// silence one of theirs and is left out.
+// FindPartedCode finds the parted code among findings, a file's own, once index has seen every one of them.
 func FindPartedCode(
 	sourceFile *ast.SourceFile,
 	index *suppression.Index,
 	findings []rule.Diagnostic,
-	isShare bool,
 ) *PartedCode {
 	found := &PartedCode{index: index}
 	isOneLine := func(directive *suppression.Directive) bool { return directive.Kind != suppression.KindFile }
@@ -53,8 +49,8 @@ func FindPartedCode(
 	var ruleNames []string
 	byRule := map[string][]int{}
 	for place, finding := range findings {
-		if finding.SourceFile != sourceFile || finding.RuleName == settings.UnusedDisable ||
-			directives.IsSubject(finding.RuleName) {
+		// No comment silences a finding about a disable comment, so none was written for one.
+		if finding.RuleName == settings.UnusedDisable {
 			continue
 		}
 		if byRule[finding.RuleName] == nil {
@@ -64,7 +60,7 @@ func FindPartedCode(
 	}
 	comments := sync.OnceValue(func() []comment_ranges.Range { return comment_ranges.Of(sourceFile) })
 	for directiveIndex, directive := range index.Directives() {
-		if !isOneLine(directive) || isShare && len(directive.Rules) == 0 {
+		if !isOneLine(directive) {
 			continue
 		}
 		var reach *statementReach

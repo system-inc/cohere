@@ -252,7 +252,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 	}
 
 	// Formatting may have moved code off the line a comment covers since the walk, and then neither is fixed.
-	parted := program.FindPartedCode(sourceFile, directives, diagnostics, false)
+	parted := program.FindPartedCode(sourceFile, directives, diagnostics)
 	parted.Hold(diagnostics)
 
 	if len(directives.Directives()) > 0 &&

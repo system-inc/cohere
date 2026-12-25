@@ -19,7 +19,7 @@ type partedCodeRun struct {
 }
 
 // partedCodeSetup is what every source stands under.
-const partedCodeSetup = "declare const width: number;\ndeclare const name: string;\n\n"
+const partedCodeSetup = "declare const width: number;\ndeclare const word: string;\n\n"
 
 // partedCodeProject writes source as fileName in a project whose rules each have a fix.
 func partedCodeProject(test *testing.T, fileName string, source string) string {
@@ -53,7 +53,7 @@ func TestFormattingKeepsTheCodeOfAOneLineDisable(test *testing.T) {
 	test.Parallel()
 	joined := "export const message = [String(width).padStart(12, '0'), 'a word and then the number ' + width, " +
 		"'and another word here'].join(' ');"
-	typed := "export const message = [name.padStart(12, '0'), 'a word and another word', `${name}`, " +
+	typed := "export const message = [word.padStart(12, '0'), 'a word and another word', `${word}`, " +
 		"'and another word here', 'and one more'].join(' ');"
 	for _, run := range []partedCodeRun{
 		{name: "a block", source: "if(Date.now() > 1) { debugger; }",
@@ -63,7 +63,7 @@ func TestFormattingKeepsTheCodeOfAOneLineDisable(test *testing.T) {
 		{name: "a long line", source: joined,
 			comment: "prefer-template -- kept on purpose", code: "'a word and then the number ' + width"},
 		{name: "a long line under a rule with types", source: typed,
-			comment: "@typescript-eslint/no-unnecessary-template-expression -- kept on purpose", code: "`${name}`"},
+			comment: "@typescript-eslint/no-unnecessary-template-expression -- kept on purpose", code: "`${word}`"},
 		{name: "a comment that names no rule", source: "if(Date.now() > 1) { debugger; }", code: "debugger;"},
 		{name: "an element", isElement: true,
 			source: `<section title="a title long enough to make this line break, with a few more words in it" ` +
@@ -198,5 +198,22 @@ func TestFormattingAddsNoBlankLineToAStatement(test *testing.T) {
 				test.Errorf("a blank line was added inside the statement:\n%s", written)
 			}
 		})
+	}
+}
+
+// TestABareDisableARuntimeUsesIsNotReportedForCodeBesideIt: the comment silences the runtime's finding on its line, and
+// the project's own program, which runs other rules, sees only a finding of theirs further on in the statement. It
+// says so, and the comment is still not reported unused, since a program used it.
+func TestABareDisableARuntimeUsesIsNotReportedForCodeBesideIt(test *testing.T) {
+	test.Parallel()
+	adapter := "export function load(url: string) {\n    // eslint-disable-next-line\n    if(url) { debugger;\n" +
+		"        return globalThis.fetch(url);\n    }\n    return undefined;\n}\n"
+	root := networkProject(test, `{"extends":"./tsconfig.json"}`, adapter, nodeRuntimeAtEntry)
+	output, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", "--no-cache")
+	if found := unusedDisablesIn(test, root, output); len(found) != 0 {
+		test.Errorf("a comment the runtime uses is reported unused: %+v\n%s", found, output)
+	}
+	if found := ruleFindingsIn(test, root, output, networkRuleName); len(found) != 1 {
+		test.Errorf("want the fetch reported, or this row shows nothing, got %+v\n%s", found, output)
 	}
 }
