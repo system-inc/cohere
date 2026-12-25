@@ -102,6 +102,7 @@ func TestAPromiseMadeInsideIsLetGo(test *testing.T) {
 		"a .then":                        `load().then((loaded) => { show(loaded); });`,
 		"an empty .catch":                `save(text).catch(() => {});`,
 		"a .catch that gives null":       `save(text).catch(() => null);`,
+		"a null, awaited as a list":      `const both = (): Promise<unknown> | Promise<unknown>[] => save(text).catch(() => null); await both();`,
 		"in a .then's function":          `await load().then((loaded) => { save(loaded); });`,
 		"in a .catch's function":         `await load().catch((error) => { report(error); });`,
 		"in a loop over a list":          `for (const each of texts) { save(each); }`,
