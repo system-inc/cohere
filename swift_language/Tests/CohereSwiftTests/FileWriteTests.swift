@@ -6,7 +6,7 @@ import Testing
 /*
  How cohere-swift writes a file (`FileWrite`, #mhb1zrj): atomically through a temporary file beside the target, which
  is gone whether the write succeeds or fails, and an output file in place. The last test runs the real `FileWrite`
- source under a sandbox that lets a process write only in one folder, as ahra's commit verify does, where Foundation's
+ source under a sandbox that lets a process write only in one folder, as a commit check can, where Foundation's
  atomic write fails because it stages in `/var/folders/.../T/TemporaryItems`.
  */
 struct FileWriteTests {
@@ -72,7 +72,7 @@ struct FileWriteTests {
     }
 
     /*
-     Whether `sandbox-exec` can apply a profile here. A process already in a sandbox, as ahra's commit verify runs this
+     Whether `sandbox-exec` can apply a profile here. A process already in a sandbox, as a commit check can run this
      suite, may not start another, so the sandboxed test runs wherever the suite itself is not sandboxed.
      */
     static let sandboxAvailable: Bool = {

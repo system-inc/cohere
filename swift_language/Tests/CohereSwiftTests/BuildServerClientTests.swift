@@ -36,7 +36,7 @@ struct BuildServerClientTests {
     /*
      Prepare's log names each host tool it linked, timed from the first message that names it. A partial link of a
      library's objects (`Link ArgumentParser.o`) is part of a tool, not one, and a tool linked twice is counted once.
-     The words are the ones measured on ahraos-presence, mlx-swift's `encuda`.
+     The words are the ones measured on a large project, mlx-swift's `encuda`.
      */
     @Test func prepareNamesTheToolsItLinked() {
         let start = Date()

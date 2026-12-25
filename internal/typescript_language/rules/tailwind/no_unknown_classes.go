@@ -185,7 +185,7 @@ var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 // completes.
 //
 // Upstream 4.9.1's no-unknown-classes skips exactly these, through isConcatenatedLeft and
-// isConcatenatedRight, measured under ESLint with ahra's theme: `'notaclass' + x` and
+// isConcatenatedRight, measured under ESLint with a project's theme: `'notaclass' + x` and
 // `x + 'notaclass'` are silent, `'notaclass ' + x` reports. Reporting them would call a class
 // unknown because the linter could not see the rest of it. The literal's Edges are those two
 // questions already, since they say which end touches class text once the value is joined.

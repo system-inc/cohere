@@ -374,7 +374,7 @@ var consistentTypeImportsMeasuredCases = []struct {
 	},
 	{
 		// No JSX, so nothing makes `React` a value, and it reports like any other type-only import.
-		// This was a skip by name, oxc's, until phi web found ESLint reporting it. All five React
+		// This was a skip by name, oxc's, until a project's own run found ESLint reporting it. All five React
 		// cases here were measured on the installed ESLint and typescript-eslint, 8.67.0.
 		name:    "reactDefaultImportWithoutJsxReports",
 		source:  "import React from 'react';\ntype T = React.FC;\n",

@@ -42,7 +42,7 @@ func TestIsRouteContractExport(test *testing.T) {
 
 		// The `app` test is a segment test, unlike IsInApplicationDirectory's substring test, so a
 		// checkout whose name ends in the word does not make every file in it a route.
-		{"a checkout named for the word", "/www-connected-app/source/page.tsx", "revalidate", false},
+		{"a checkout named for the word", "/www-example-app/source/page.tsx", "revalidate", false},
 		{"no app directory at all", "/repository/pages/index.tsx", "revalidate", false},
 		{"a template exports only default", "/repository/app/template.tsx", "revalidate", false},
 		{"a page with no module extension", "/repository/app/page.mdx", "revalidate", false},

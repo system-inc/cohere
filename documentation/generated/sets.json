@@ -2340,8 +2340,8 @@
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
-            "library": "Phi's nexus-project",
-            "representativeFile": "source/PhiIdentity.ts",
+            "library": "nexus-project",
+            "representativeFile": "source/Identity.ts",
             "written": 203,
             "consumers": [
                 {
@@ -3112,7 +3112,7 @@
             {
                 "definedIn": "cohere:system-inc/structure",
                 "files": ["**/graphql/GraphQl*.Generated.ts"],
-                "reason": "Interim, until the last open decision on the generated-code ruling (#c076xbg) lands: the GraphQL schema itself names fields like min, max and idx, a wire change still to be decided, since an installed mobile app may read them. When it lands, this override is deleted.",
+                "reason": "Interim, until the last open decision on the generated-code ruling (#c076xbg) lands: a GraphQL schema's own field names reach the code generated from it, and renaming one changes what its clients read. When it lands, this override is deleted.",
                 "rules": {
                     "off": ["nexus/consistency-no-abbreviated-identifier"]
                 }

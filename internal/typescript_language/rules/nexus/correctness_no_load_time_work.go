@@ -128,7 +128,7 @@ var noLoadTimeWorkTexts = func() map[string]policy.MessageHandle {
 //
 // # Which programs
 //
-// On at error in the sets that judge Nexus, Phi's nexus-project and Structure from their own roots
+// On at error in the sets that judge Nexus, nexus-project and Structure from their own roots
 // (library_sets.Ons), and in no consumer set.
 var CorrectnessNoLoadTimeWork = rule.Rule[WorkersOptions]{
 	Name: "nexus/correctness-no-load-time-work",

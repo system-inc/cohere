@@ -36,8 +36,8 @@ var Libraries = []Library{
 	},
 	{
 		SetFile:            "system-inc/nexus-project.json",
-		Name:               "Phi's nexus-project",
-		RepresentativeFile: "source/PhiIdentity.ts",
+		Name:               "nexus-project",
+		RepresentativeFile: "source/Identity.ts",
 		Consumers:          []ConsumerChain{structureChain, baseChain},
 	},
 	{
@@ -234,7 +234,7 @@ type ProjectImportAllowance struct {
 }
 
 // ProjectImportAllowances are the library sets whose code may import from @project/, each with the set its list is
-// taken from. Nexus and Phi's nexus-project have no row, so the rule stays bare in their sets and allows nothing.
+// taken from. Nexus and nexus-project have no row, so the rule stays bare in their sets and allows nothing.
 var ProjectImportAllowances = []ProjectImportAllowance{
 	{
 		Library: "cohere:system-inc/structure-library",

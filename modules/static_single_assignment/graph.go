@@ -64,7 +64,7 @@ func ReversePostorder[G Graph[F, B, P], F any, B comparable, P any](graph G, fun
 	// The three sets are dense slices over block ids rather than maps, and the walk keeps its frames
 	// and their successors in two flat buffers rather than a frame and two slices per block. The
 	// traversal is unchanged; only where its bookkeeping lives moved, because this runs for every
-	// lowered function and the per-block allocations were a million objects on a cold ahra run
+	// lowered function and the per-block allocations were a million objects on a cold run of a large project
 	// (#rwsffzm). Ids are bounded by BlockBound.
 	bound := graph.BlockBound(function)
 	scratch.bound = bound
@@ -174,7 +174,7 @@ type reversePostorderFrame struct {
 }
 
 // reversePostorderScratch is ReversePostorder's working memory, kept between calls. It runs once per
-// lowered function, and its stack, its postorder and its three sets were 22 MB of a cold ahra run,
+// lowered function, and its stack, its postorder and its three sets were 22 MB of a cold run of a large project,
 // allocated and dropped every call (#p4h0p54). Only the ordered block list it returns needs to be new.
 //
 // It holds block ids rather than an IR's blocks, so one pool serves every IR. The walk looks each kept
@@ -183,7 +183,7 @@ type reversePostorderFrame struct {
 // The two callbacks the walk hands to Graph live here too, made once with the scratch. A callback
 // handed to a Graph method escapes, since the compiler cannot see through a type parameter's method,
 // and so does every local it captures: made per call, they were about eight allocations a call and a
-// million on a cold ahra run. These read and write only the scratch.
+// million on a cold run of a large project. These read and write only the scratch.
 type reversePostorderScratch struct {
 	postorder                       []BlockId
 	visited, used, usedFallthroughs []bool

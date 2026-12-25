@@ -135,7 +135,7 @@ func isNodeMatches(node Node, nameOrPaths []string) bool {
 
 // isNodeMatchesNameOrPath is upstream's isNodeMatchesNameOrPath. Upstream splits the path on "." and walks
 // the names from the last; this reads the same names from the end of the string, so no list is made: one
-// per call was 0.36M objects a cold run on ahra (#wcgw0n4). A name is first (upstream's index 0) when no dot
+// per call was 0.36M objects a cold run on a large project (#wcgw0n4). A name is first (upstream's index 0) when no dot
 // is left before it, and second (index 1) when exactly one name is.
 func isNodeMatchesNameOrPath(node Node, nameOrPath string) bool {
 	rest := nameOrPath

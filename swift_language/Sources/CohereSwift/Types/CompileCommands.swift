@@ -436,14 +436,14 @@ struct CompileCommands {
      module for. Empty, which leaves sourcekitd building its modules implicitly, whenever any of that cannot
      be read as the build left it.
 
-     Measured on ahraos-presence: the first check in a scratch sourcekitd had never used took 12.2s, 217 Clang
+     Measured on a large project: the first check in a scratch sourcekitd had never used took 12.2s, 217 Clang
      modules and 74 Swift modules built into the implicit cache, against 1.7s once they were there. The build's
      own Clang modules in that cache sit under other hashes, because sourcekitd forces Clang options of its own,
      so it never shares them. Given this map instead, a cold check of a cohere file took 0.29s against 2.1s
      and wrote nothing, with the same error and warning at the same places when both were planted.
 
      The map is `<Module>-dependencies-<N>.json` in the directory of the compile's output file map, the newest when
-     there are several: the number is not the build's order (on ahraos-macos, a `-2` written at 11:08 beside a `-1`
+     there are several: the number is not the build's order (in one project, a `-2` written at 11:08 beside a `-1`
      rewritten at 11:34, the same content), and the newest is the one the last build wrote. Every module it names
      must exist, or the map describes a build that is gone. The Clang target is the driver's, which sets every
      Clang dependency's to the SDK's version rather than the deployment target (swift-driver #1274, and #2172 for

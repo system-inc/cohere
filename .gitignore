@@ -52,7 +52,7 @@
 
 # Operating systems and editors
 #
-# These are the only entries carried over from the ahra tree's ignore file. The rest of it covers a
+# These are the only entries carried over from another project's ignore file. The rest of it covers a
 # TypeScript application — node_modules, .next, .env, wrangler, a Python venv — and none of that can
 # appear in a Go repository, so copying it whole would leave a reader guessing which lines are load
 # bearing and which are inherited.

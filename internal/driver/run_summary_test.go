@@ -16,7 +16,7 @@ var coveredSkipCases = []struct {
 	want   int
 }{
 	{
-		// ahra: noImplicitReturns is on, the types phase ran, and lint ran behind it.
+		// noImplicitReturns is on, the types phase ran, and lint ran behind it.
 		name: "covered, and its cover ran",
 		skip: ruleSkip{Rule: "nexus/correctness-no-implicit-return", CoveredBy: "types"},
 		phases: []phaseRecord{

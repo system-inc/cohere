@@ -86,10 +86,10 @@ func TestIsInApplicationDirectory(test *testing.T) {
 		// the needle is doing real work.
 		{"a directory whose name merely starts with app", "application/thing.tsx", false},
 		// The looseness that is real: a segment ending in `app` answers true.
-		// Not theoretical: this is our own project directory, so every file in that checkout
+		// Not theoretical: one of our own checkouts is named this way, so every file in it
 		// answers true and any rule gating on this is silent across it. Asserted so the cost is
 		// visible rather than rediscovered.
-		{"our own www-connected-app checkout", "www-connected-app/source/Thing.tsx", true},
+		{"a checkout whose name ends in app", "www-example-app/source/Thing.tsx", true},
 		{"a directory ending in app", "src/myapp/thing.tsx", true},
 		{"a pages route", "pages/index.tsx", false},
 		{"an empty path", "", false},

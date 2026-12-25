@@ -586,12 +586,12 @@ func TestInvariantMutableStaysCleanWhereAMethodTakesWhatItIsGiven(test *testing.
 		"an inferred type argument": animals +
 			`interface DogSink { put(dog: Dog, then: (dog: Dog) => void): void } declare const sink: { put<T extends Animal>(animal: T, then: (animal: T) => void): void }; const dogSink: DogSink = sink;`,
 		// A generic function's two signatures are related the same way, so its Promise<Row[]> is one `Row` on both
-		// sides when it reaches `then` (DrizzleAdapterSql's executeRows on api).
+		// sides when it reaches `then` (a database adapter's executeRows).
 		"a generic function property": `interface Adapter { executeRows: <Row>(query: string) => Promise<Row[]> } class Sql { executeRows<Row>(query: string): Promise<Row[]> { return Promise.resolve([]); } } const adapter: Adapter = new Sql();`,
 		// The parameter is judged whole: below `then`'s callback is the promise's value, here a literal nobody else
 		// holds.
 		"a promise's value": `const done: Promise<{ result: string }> = Promise.resolve({ result: 'ok' as const });`,
-		// A default takes what the wider type's `?` passes (OrmDatabase's increment on api).
+		// A default takes what the wider type's `?` passes (a counter's increment).
 		"a defaulted parameter": `interface Counter { add(value?: number): void } class Tally { add(value = 1): void { value; } } const counter: Counter = new Tally();`,
 		// #y0ejf6a's near-misses, return-probe.tgz's n1 to n4: a read-only return, a method building what it returns,
 		// and the library's iterator, whose next() hands back a new result each call (hundreds of findings on real

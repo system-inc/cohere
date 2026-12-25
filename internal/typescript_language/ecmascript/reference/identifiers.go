@@ -43,8 +43,8 @@ func IdentifiersNamed(ruleContext rule.Context, name string) []*ast.Node {
 //
 // One slice rather than a slice per name, because a file has hundreds of distinct names and each
 // slice was its own allocation, grown by doubling. With four rules asking (#fcac58b) the index is
-// built on nearly every file, and the per-name shape cost 21 MB and 220K objects on a cold ahra run
-// over the files prefer-const alone had asked about. This shape is a few objects per file.
+// built on nearly every file, and the per-name shape cost 21 MB and 220K objects on a cold run of a large project over
+// the files prefer-const alone had asked about. This shape is a few objects per file.
 type identifierIndex struct {
 	ordered []*ast.Node
 	// positions is each name's place in spans, so a name is hashed once while the index is built.

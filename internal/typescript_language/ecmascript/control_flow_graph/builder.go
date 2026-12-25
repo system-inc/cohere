@@ -39,7 +39,7 @@
 // Both are additive. No vendored file lost a line to them, and the three consumers that predate
 // them (`internal/unused/reachable.go`, `no_useless_assignment_analysis.go`, and
 // `internal/rules/react/rules_of_hooks.go`) were measured byte-identical in their findings across
-// the whole `~/Projects/ahra` tree afterwards.
+// the whole of a large project afterwards.
 //
 // Three rules consume this package today. It began as a foundation lift with no callers, and the
 // coupling to the rest of the tree is still deliberately zero: it imports one shim and the standard

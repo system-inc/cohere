@@ -12,10 +12,10 @@ import (
 // that follows asks the disk the same questions again. Two consumers read the answers instead (#kdee854):
 //
 //   - the content pack validates a file it serves against the check's stat rather than taking one: about 18ms of
-//     a graph phase's 32ms of serving on ahra, at 12 workers;
+//     a graph phase's 32ms of serving on a large project, at 12 workers;
 //   - the build's existence checks and stats are answered from it (Options.CheckedStats), most of all module
-//     resolution's, which asks whether a path exists about 35,000 times on an ahra edit run and is told no for
-//     most of them, two stats each beneath the recorder.
+//     resolution's, which asks whether a path exists about 35,000 times on an edit run of a large project and is told
+//     no for most of them, two stats each beneath the recorder.
 //
 // It is sound because nothing the run reads can be newer than its clock. The run-cache clock starts before the
 // check (startRunCacheClock), so a path that changed after its stat here, a file edited or a file created where

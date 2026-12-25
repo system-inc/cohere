@@ -19,7 +19,7 @@ import SwiftSyntax
    there. One-type-per-file still is. A standalone script is judged as `main.swift` is (#13nbb1s): its name is
    the command a person types, `swift Labels/Label.swift`, and the types it declares serve the code it runs.
  - Two extensions of another type stay beside the file's type, because moving them would cost what the
-   ruling is for. Both were raised by @system_cohere_swift_ahraos_macos on real code:
+   ruling is for. Both were raised on real code:
    - A `private` or `fileprivate` extension. It is used only in this file, and moving it out would force
      it to `internal`, widening access to satisfy a naming rule. This holds in a `Type+Purpose.swift` file
      too (a color helper beside the extension that uses it), as long as the file has a visible face of its

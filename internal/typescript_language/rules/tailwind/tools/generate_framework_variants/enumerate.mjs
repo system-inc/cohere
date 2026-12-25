@@ -47,7 +47,7 @@
  * set of readings that cannot differ cannot detect a table that varies.
  *
  * With a real entry point the comparison is real, and measured it holds: the 88 registrations are
- * identical across ahra, www-connected-app, www-phi-health, an independent design system sharing no
+ * identical across three of our own projects, an independent design system sharing no
  * submodule, and a bare install. The mechanism is `Variants.set` assigning kind onto an existing
  * record without touching `order`, so a repository redefining `dark` moves nothing, while a
  * `@custom-variant` under a new name appends. Both halves were probed rather than assumed.

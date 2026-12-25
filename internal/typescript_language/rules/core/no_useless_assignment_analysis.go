@@ -79,7 +79,7 @@ func analyzeDeadStoresByLiveness(ruleContext rule.Context, sourceFile *ast.Node)
 	symbols, occupied := collectSymbolFacts(ruleContext, sourceFile)
 
 	// Only a root holding an occurrence of a tracked binding emits an event, and a root with no event
-	// solves to nothing, so only those are built. On a cold ahra run that is 8.1% of roots (#tmn9n27).
+	// solves to nothing, so only those are built. On a cold run of a large project that is 8.1% of roots (#tmn9n27).
 	for _, root := range codePathRoots(ruleContext, sourceFile) {
 		if !occupied[root.Node] {
 			if CheckCodePathGates {

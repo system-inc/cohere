@@ -7,7 +7,7 @@ import SwiftSyntax
  One swift-format lint pass per file, shared by every `SwiftFormatRule`.
 
  Each wrapped rule used to fold the tree and run swift-format's lint pipeline on its own, so two naming
- rules cost two passes over every file: on ahraos-presence they took lint from 0.6s to 3.1s. Now the first
+ rules cost two passes over every file: on a large project they took lint from 0.6s to 3.1s. Now the first
  rule to ask runs one pass with every wrapped incumbent rule enabled, and the rest read its result.
 
  The result is keyed by the file's path and its exact text, so a file the fixer rewrote is a new key and is

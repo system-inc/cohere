@@ -203,7 +203,7 @@ func TestASharedFileNeitherHoldsGoesByPathThenOrder(test *testing.T) {
 	}
 }
 
-// One TypeScript project is never read: nothing is shared, so ahra's run keeps its cost. Proved by a
+// One TypeScript project is never read: nothing is shared, so a run there keeps its cost. Proved by a
 // tsconfig that cannot be read leaving no trace; with a second project beside it, the same tsconfig is read
 // and its failure leaves it running, for its own run to report.
 func TestOneProjectIsNotRead(test *testing.T) {

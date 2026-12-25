@@ -255,7 +255,7 @@ export function Badge(properties: { variant: string }): ReactNode {
 	},
 	{
 		// Upstream: Identical, but unwrapped, React is read only in `React.ReactNode`. Reduced from Structure's
-		// buttons and dialog triggers in www, whose `import React` the type-import rule turned into `import type`.
+		// buttons and dialog triggers, whose `import React` the type-import rule turned into `import type`.
 		name: "an unwrap that would leave a namespace import read only as a type",
 		source: `import * as React from 'react';
 export function Badge(properties: { variant: string }): React.ReactNode {
@@ -515,7 +515,7 @@ export function usePicker(start: number) {
 `,
 	},
 	{
-		// Upstream: Different. Reduced from a form in www's Structure: `form` is read in its own hook's argument and
+		// Upstream: Different. Reduced from a form in Structure: `form` is read in its own hook's argument and
 		// then handed to a call, so unwrapped, the linked fields' range grows with it and they aren't memoized.
 		name: "a memo of a map's result handed to a hook that reads its own result",
 		source: redundantMemoizationFormPrelude + `export function Fields(properties: Fields) {
@@ -555,7 +555,7 @@ export function usePicker(start: number) {
 		},
 	},
 	{
-		// Upstream: SameChecks. Reduced from a table in www's Structure: with the memo, the compiled function keeps
+		// Upstream: SameChecks. Reduced from a table in Structure: with the memo, the compiled function keeps
 		// `properties.theme?.Grid;` as a statement of its own, and unwrapped it has none.
 		name: "a dependency that is an optional chain",
 		source: `import { useMemo } from 'react';
@@ -589,7 +589,7 @@ export function Label(properties: { label: string; count: number }) {
 	{
 		// Upstream: Identical, but the memo's dependency array is what keeps `const timeInterval =
 		// properties.timeInterval` from being an alias nexus/consistency-no-property-alias refuses. Reduced from a
-		// chart axis in www's Structure.
+		// chart axis in Structure.
 		name: "an unwrap that would take the dependency array keeping an alias",
 		source: `import { useCallback } from 'react';
 export function Axis(properties: { timeInterval: number; label: string }) {
@@ -715,7 +715,7 @@ export function Label(properties: { label: string; count: number }) {
 	},
 	{
 		// Upstream: Identical, but the unwrap would leave `Item` a component made during render, which three rules on
-		// at error refuse. Reduced from a time range field in www's Structure.
+		// at error refuse. Reduced from a time range field in Structure.
 		name: "an unwrap that would leave a component made during render",
 		source: `import { useCallback } from 'react';
 export function Picker(properties: { first: string }) {

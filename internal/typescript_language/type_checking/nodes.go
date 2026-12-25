@@ -22,7 +22,7 @@ import (
 // The scanner's only use of its factory is NewCommentRange, which builds a CommentRange by value and
 // reads and writes nothing on the factory (scanner.go's iterateCommentRanges, ast.go's
 // NewCommentRange). So one shared factory serves every call on every goroutine. A factory built per
-// call was 30 MB in 22K objects on a cold ahra run, each one about 1.4 KB of node pools never used.
+// call was 30 MB in 22K objects on a cold run of a large project, each one about 1.4 KB of node pools never used.
 // TestCommentRangeFactoryStaysUntouched fails if the scanner ever starts writing to it, which is the
 // day this sharing would become a race.
 var commentRangeFactory ast.NodeFactory

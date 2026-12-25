@@ -418,8 +418,8 @@ func TestAProjectOnStructureMissesTheTreeRowAndTakesThePathsRow(test *testing.T)
 
 // A repository nested in a project whose own tsconfig maps @nexus-project onto it is the shared code the alias names,
 // and takes nexus-project's set, with a Cohere.ts naming no `extends` and with none, as a nexus-project keeps. The
-// mapping may come from a file the tsconfig extends, as api's comes from Base's TypeScript.jsonc. The enclosing
-// tsconfig is no source of the nested chain: it is the run's own, an input of every run already.
+// mapping may come from a file the tsconfig extends, as a Base project's comes from Base's TypeScript.jsonc. The
+// enclosing tsconfig is no source of the nested chain: it is the run's own, an input of every run already.
 func TestARepositoryTheRunsAliasMapsOntoIsTheNexusProject(test *testing.T) {
 	test.Parallel()
 	for name, files := range map[string]map[string]string{

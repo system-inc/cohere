@@ -36,7 +36,7 @@ const goTestFileVariable = "LOOM_GO_TEST_FD"
 // can't override, so it says what the verb's verdicts are of.
 const goTestTreeVariable = "LOOM_GO_TEST_TREE"
 
-// goTestRunner is where loom-node's release installs the runner, root:root 0755, on Linux and on a Mac alike, the
+// goTestRunner is where Loom installs the runner, root:root 0755, on Linux and on a Mac alike, the
 // path every job's sudoers line and a Mac's LaunchDaemon run it by. goTestRunnerVariable names another in its
 // place, for a test.
 const (

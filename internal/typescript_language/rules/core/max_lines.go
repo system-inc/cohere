@@ -151,8 +151,8 @@ var MaximumLines = rule.Rule[MaximumLinesOptions]{
 // file, split at upstream's line breaks. It drops the empty line a final break leaves, as upstream
 // does.
 //
-// Yielded rather than returned as a slice: a slice of every line of every file was 29 MB on a cold
-// ahra run, for a rule that only needs a count and one offset.
+// Yielded rather than returned as a slice: a slice of every line of every file was 29 MB on a cold run of a large
+// project, for a rule that only needs a count and one offset.
 func maximumLinesEach(text string) iter.Seq2[int, int] {
 	return func(yield func(int, int) bool) {
 		start := 0

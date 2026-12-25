@@ -106,7 +106,7 @@ func applyProposedFixes(
 	//
 	// An earlier version of this comment said the opposite: that a reporting walk had already
 	// happened and this one merely asked again, cheaply. Both halves were wrong. Fix is phase 2 and
-	// lint runs after phase 3, so nothing walks before this; and measured on the ahra tree a run
+	// lint runs after phase 3, so nothing walks before this; and measured on a large project a run
 	// costs roughly a fixed 0.9s plus 1.1s per walk, so this is about a third of a default run
 	// rather than a cheap repeat. The judgment was disclosed at the call site, which is the only
 	// reason it was checkable at all.
@@ -129,8 +129,8 @@ func applyProposedFixes(
 	}
 	// The transform and the candidates come from the format scope. Without an early pass they are needed now, to
 	// start the speculation. With one, the speculation is already running from the early pass's own scope, and the
-	// walk needs neither, so they are taken only once the walk is done: on a cold ahra run the scope was ready
-	// 36 to 51ms after the graph, and the walk used to wait for it (#g3046x5).
+	// walk needs neither, so they are taken only once the walk is done: on a cold run of a large project the scope was
+	// ready 36 to 51ms after the graph, and the walk used to wait for it (#g3046x5).
 	var transform edit.Transform
 	var formatCandidates []string
 	planTaken := false
@@ -906,7 +906,7 @@ func reportOutsideRepository(out *bufio.Writer, fixesByRepository map[string]int
 //
 // Formatting needs no checker and no program, only each file's text and the options its directory resolves
 // to, so it waits on neither the walk nor the type check and can run beside them, on a quarter of the cores
-// (speculationWorkers), rather than after the walk. Measured on ahra in October 2026 (#679s763), the pass
+// (speculationWorkers), rather than after the walk. Measured on a large project in October 2026 (#679s763), the pass
 // after the walk was 0.5 to 0.6s of a 3.2s cold run, and starting it early takes about 0.17s off: the rest is
 // the type check, which then sets the run.
 //
@@ -1046,8 +1046,8 @@ func speculateFormatOn(
 
 // speculationWorkers is how many files speculateFormat formats at once: a quarter of the cores, and none
 // when the parallel pass is off. The walk and the type check have every core besides, and the type check is
-// what a cold run waits on once formatting has left the critical path. Measured on ahra (#679s763), load 7 to
-// 15, interleaved: 4 workers 3.02s median against 3.19s without speculating, 8 workers 3.12s and 16 workers
+// what a cold run waits on once formatting has left the critical path. Measured on a large project (#679s763), load 7
+// to 15, interleaved: 4 workers 3.02s median against 3.19s without speculating, 8 workers 3.12s and 16 workers
 // 3.13s, the type check slowing from 1.6s to 2.2s as more formatting competed with it.
 func speculationWorkers() int {
 	if parallelFormatWorkers() == 0 {

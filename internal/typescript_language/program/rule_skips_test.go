@@ -14,7 +14,7 @@ import (
 
 // An enabled rule that declines a file on a compiler option says so, once per file, and a replaying walk
 // counts the same skips an uncached one does, so --coverage names the rule and the reason warm and cold
-// (#pa7k7zv). no-useless-default-assignment declined every file in ahra and www while every run read
+// (#pa7k7zv). no-useless-default-assignment declined every file in two projects while every run read
 // green (#6ar414z); here the project turns strict off, which is the case that rule really declines.
 func TestARuleThatDeclinesOnACompilerOptionNotesASkipPerFile(test *testing.T) {
 	test.Parallel()

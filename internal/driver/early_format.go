@@ -11,7 +11,7 @@ import (
 
 // earlyFormat is a bare run's format pass begun before the graph is built (#g3046x5).
 //
-// Traced on ahra, cold: in the 540ms before the walk, about 6.3 of the 8.6 CPU-seconds the cores could give
+// Traced on a large project, cold: in the 540ms before the walk, about 6.3 of the 8.6 CPU-seconds the cores could give
 // went unused, since discovery, the tsconfig's enumeration and the program's file loads are bound by the
 // kernel rather than the CPU. Begun here, about 2.6 of formatting's 5.8 CPU-seconds are done before the walk
 // and none after it, against 1.35 after it before: about 0.06s of a cold run's wall, measured. It is not more
@@ -157,7 +157,7 @@ func (early *earlyFormat) formatScopeOf() (formatScope, []string) {
 //
 // Not all of them, though most sit idle before the walk: what bounds that window is the kernel, which on macOS
 // runs file opens one at a time, and the early pass opens its files on the same path as the program's loads.
-// Measured on ahra (#g3046x5), cold, 6 rotated rounds at load 4 to 6, against 1.787s with no early pass: 16
+// Measured on a large project (#g3046x5), cold, 6 rotated rounds at load 4 to 6, against 1.787s with no early pass: 16
 // workers 1.720s with the graph build about 45ms slower, 12 workers 1.730s, 8 workers 1.729s with the graph
 // about 10ms slower. Half keeps the saving and leaves the build its pace.
 func earlyFormatWorkers() int {

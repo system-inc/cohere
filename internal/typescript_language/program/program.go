@@ -702,7 +702,7 @@ func projectFilesMismatchMessage(named int, matched int) string {
 //
 // The compiler's own default is a fixed 4, which was chosen for a machine we are not on: on a
 // 16-core box it leaves the checking phase at a 2.6x speedup where the hardware allows more, so the
-// ceiling was the setting rather than the workload. Measured on the ahra tree, 9,982 files:
+// ceiling was the setting rather than the workload. Measured on a large project, 9,982 files:
 //
 //	checkers   types    allocated
 //	       4   942ms      2,150MB
@@ -720,8 +720,8 @@ func projectFilesMismatchMessage(named int, matched int) string {
 // developer machine and worth watching if this ever runs somewhere small.
 //
 // And it stops at checkerCeiling, where the whole run's wall stops improving. Measured 2026-10-05 on this
-// 16-core machine (#xwv641q): a cold ahra run, pinned at 802d78bb, on cache's interleaved pairs, medians
-// of 4 rounds at load about 4 to 8:
+// 16-core machine (#xwv641q): a cold run of a large project, pinned at one commit, on cache's interleaved pairs,
+// medians of 4 rounds at load about 4 to 8:
 //
 //	checkers   wall    user     sys     allocated   objects
 //	       8   2.23s   16.58s   3.77s   10.15 GB    112.8M

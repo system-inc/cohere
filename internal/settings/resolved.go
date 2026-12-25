@@ -83,7 +83,7 @@ func (resolved Resolved) Identity() *ResolutionIdentity {
 //
 // A resolution depends on nothing else: the base rules, then each matching override in order. So two
 // paths matching the same overrides resolve identically, and copying the base map for each was the
-// largest cost of resolving: 248 MB allocated on a cold ahra run, one copy of about 500 settings per file
+// largest cost of resolving: 248 MB allocated on a cold run of a large project, one copy of about 500 settings per file
 // (#9jpmqm9). A tree has a few dozen distinct override matches across thousands of files.
 //
 // Per Config, which under zero config means per variant of the detected sets: the whole stack's Config dispatches to a
@@ -241,7 +241,7 @@ func (resolved Resolved) RuleAliases(registeredNames []string) map[string]string
 // three rules unconfigured, and their findings disappeared with no warning.
 //
 // It is asked for every configured key against every rule not named exactly, for every file, so it
-// allocates nothing: building "/"+ruleName for each comparison was about 0.2s of CPU in a cold ahra run
+// allocates nothing: building "/"+ruleName for each comparison was about 0.2s of CPU in a cold run of a large project
 // (#zqsdzbq).
 func KeyReachesRule(key string, ruleName string) bool {
 	if key == ruleName {

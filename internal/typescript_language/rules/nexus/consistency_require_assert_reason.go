@@ -56,7 +56,7 @@ const consistencyRequireAssertReasonParameter = "reason"
 // from Assert's own module and its const aliases of them (imports.ExportBindingsOf); a file with none
 // registers no listener, and a call whose receiver starts with none of those names is passed over by its text. Only
 // the rest are asked of the checker, once per binding. Assert re-exported through another module is not followed,
-// since we keep no barrels and asking every import where it resolves cost about 430 ms on ahra, against
+// since we keep no barrels and asking every import where it resolves cost about 430 ms on a large project, against
 // about 6 ms for the rule whole.
 //
 // # Which argument is the reason

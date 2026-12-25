@@ -42,8 +42,8 @@ import (
 // recognised instructions are lowered from. A substring search alone missed these: measured before
 // this was shared, five escaped spellings of `useCallback` wrapping a setter left
 // `react-hooks/set-state-in-effect` silent where the plain spelling reported, because the cache
-// handed it the memo-intact graph. The walk costs a fraction of lowering, and it matters: measured on
-// ahra, about one file in six carries a backslash, and lowering every function in them on a "maybe"
+// handed it the memo-intact graph. The walk costs a fraction of lowering, and it matters: measured on a large project,
+// about one file in six carries a backslash, and lowering every function in them on a "maybe"
 // was half of what preserve-manual-memoization still cost after the plain-text check.
 func MayNameManualMemoization(functionNode *ast.Node, text string) bool {
 	if SpellsManualMemoization(text) {

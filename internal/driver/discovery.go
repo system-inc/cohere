@@ -356,7 +356,7 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		}
 	}
 
-	// Directories are read in parallel, since the walk is reading directories and little else: on ahra,
+	// Directories are read in parallel, since the walk is reading directories and little else: on a large project,
 	// 3,138 of them cost 42ms one at a time. Each carries its own ignore scope, which is immutable, and the
 	// lock guards found.
 	var lock sync.Mutex

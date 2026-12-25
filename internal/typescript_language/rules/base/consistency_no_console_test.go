@@ -25,7 +25,7 @@ type consistencyNoConsoleFinding struct {
 // There is no upstream corpus for a base rule, so these are written here rather than imported, which
 // is the risk this whole file is built against: a fixture I invent encodes the same belief as the
 // port. The mitigation is that no verdict below is mine. Each was produced by driving the real
-// `ConsistencyNoConsoleRule` from `api-phi-health` over the eslint interface and recording what it answered.
+// `ConsistencyNoConsoleRule` from a project built on Base over the eslint interface and recording what it answered.
 //
 // The destructuring row is worth reading twice. `const { log } = console` is a genuine hole in the
 // rule, since it is exactly the aliasing the member-access anchor exists to catch, and it is

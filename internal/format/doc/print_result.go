@@ -11,7 +11,7 @@ import "unsafe"
 //
 // Both halves are one buffer, with the settled length marked, so settling copies nothing and the unsettled
 // half keeps its memory from line to line: two builders, one reset on every settle, regrew it each line,
-// and were 2.7M of the JavaScript printer's allocations on ahra (#fyw36kf).
+// and were 2.7M of the JavaScript printer's allocations on a large project (#fyw36kf).
 type printResult struct {
 	buffer  []byte
 	settled int

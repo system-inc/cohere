@@ -306,7 +306,7 @@ func TestNoThisInSfcReportsUnderADisableDirective(test *testing.T) {
 // Parenthesis behavior, which no imported fixture in either corpus writes.
 //
 // Guessing here is invisible at fixture time and ships a divergence in either direction, so all six
-// forms were run against `~/Projects/system/oxc/target/release/oxlint` and the results are pinned
+// forms were run against oxc's own `target/release/oxlint` and the results are pinned
 // rather than reasoned about. The anchor requires the `this`'s immediate parent to be a member
 // expression and skips no parentheses, so where the parentheses land decides the verdict:
 // `(this).props` puts a parenthesized expression between them and is silent, while `(this.props).a`

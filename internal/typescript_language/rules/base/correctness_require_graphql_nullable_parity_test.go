@@ -35,7 +35,7 @@ const graphQlNullableParityPreamble = "declare function GraphQlArgument(n?: unkn
 // TestGraphQlNullableParityStaysSilent covers the shapes that must not report.
 //
 // No upstream corpus exists for this rule, so these were written from the TypeScript source and then
-// checked against it: the real ESLint rule was driven over api-phi-health and over a seeded file
+// checked against it: the real ESLint rule was driven over a project built on Base and over a seeded file
 // carrying every shape below and in the fires list. Where a verdict here disagreed with that run,
 // the run won.
 func TestGraphQlNullableParityStaysSilent(test *testing.T) {
@@ -63,7 +63,7 @@ func TestGraphQlNullableParityStaysSilent(test *testing.T) {
 		// Shorthand `{ nullable }` names the key with a value no literal reading can know, so it is
 		// skipped like any non-boolean value. Read as absent, it became `false` and reported this
 		// nullable property, which Base's ESLint rule never did: estree gives shorthand the same node
-		// kind as `key: value`. Found by phi_api on api-phi-health (#n2nb03e). A method spelling
+		// kind as `key: value`. Found by a parity check (#n2nb03e). A method spelling
 		// names the key too.
 		"declare const nullable: boolean;\nclass C {\n  @GraphQlField(() => String, { nullable })\n  a?: string;\n}\n",
 		"class C {\n  @GraphQlField(() => String, { nullable() { return true; } })\n  a?: string;\n}\n",

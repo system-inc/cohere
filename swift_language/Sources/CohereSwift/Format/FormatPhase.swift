@@ -8,8 +8,8 @@ import SwiftFormat
  (`FormatVerdictCache`).
 
  It formats from source text rather than from the tree cohere-swift already parsed. The source-text entry
- point is the one measured byte-identical to `xcrun swift-format` (803 Presence files, 149 ahraos-macos
- files, 117 of them actually rewritten). The tree entry point needs the tree folded with swift-format's
+ point is the one measured byte-identical to `xcrun swift-format` (803 files of one project, 149 of another, 117
+ of them actually rewritten). The tree entry point needs the tree folded with swift-format's
  operator table first, and nothing has measured it. The cost is a second parse inside the formatter,
  about a millisecond per file across cores, and the parity is worth more than that.
  */

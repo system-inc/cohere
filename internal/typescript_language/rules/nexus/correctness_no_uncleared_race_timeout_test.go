@@ -12,7 +12,8 @@ const correctnessNoUnclearedRaceTimeoutFile = "/repository/source/CorrectnessNoU
 
 // correctnessNoUnclearedRaceTimeoutNodeTimers models `@types/node/web-globals/timers.d.ts`: the timer
 // functions declared inside `declare global` in a module, with the namespace `setTimeout` merges with.
-// That is how ahra's `setTimeout` resolves, and the fixture's ES2022 library has no timers of its own.
+// That is how `setTimeout` resolves in a project with Node's types, and the fixture's ES2022 library has no timers of
+// its own.
 var correctnessNoUnclearedRaceTimeoutNodeTimers = strings.Join([]string{
 	"export {};",
 	"declare global {",

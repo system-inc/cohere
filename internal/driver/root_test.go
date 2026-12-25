@@ -177,7 +177,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 // TestLocateProjectFindsSwiftPackages holds the second marker: the nearest directory holding either
 // marker is the root, and the marker decides the child.
 //
-// The tree mirrors ahra's: a TypeScript root with a Swift package under `projects/`, a Swift package
+// The tree is a nested one: a TypeScript root with a Swift package under `projects/`, a Swift package
 // vendored inside that one, and a TypeScript project inside a Swift package. Each case is one sentence
 // of swiftProjectMarker's rule, asserted both ways so neither marker can win by always winning.
 func TestLocateProjectFindsSwiftPackages(test *testing.T) {
@@ -490,7 +490,7 @@ func TestAMalformedGoWorkIsAnErrorNamingIt(test *testing.T) {
 //
 // Before the root could be found by walking up the two were the same directory, so comparing a named
 // `.` against the working directory was correct. From `modules/tasks` it is not: `cohere .` there
-// would have checked all of ahra, turning the narrowest thing a caller can type into the widest run.
+// would have checked the whole project, turning the narrowest thing a caller can type into the widest run.
 func TestDotFromASubdirectoryIsThatSubdirectory(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

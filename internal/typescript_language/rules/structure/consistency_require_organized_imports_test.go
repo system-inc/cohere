@@ -14,7 +14,7 @@ import (
 // fix's declines, were run against the ESLint twin before they were written down.
 //
 // A program's aliases come from its tsconfig, so every row runs in a program built under one. A row names its tree,
-// and an empty tree is a Structure tree, the shape ahra and www declare.
+// and an empty tree is a Structure tree, the shape a Structure project declares.
 //
 // The tables live at package scope so TestConsistencyOrganizeImportsNeverRendersAnImportAcrossASideEffectImport
 // can render every one of them.
@@ -23,11 +23,11 @@ import (
 type organizedTree string
 
 const (
-	// structureTree declares what ahra's and www's Structure declares.
+	// structureTree declares what Structure declares.
 	structureTree organizedTree = ""
-	// baseTree declares what api's Base declares.
+	// baseTree declares what Base declares.
 	baseTree organizedTree = "Base"
-	// connectedTree declares connected's aliases, `@connected/*` beyond the five.
+	// connectedTree declares an app's own aliases, `@connected/*` beyond the five.
 	connectedTree organizedTree = "Connected"
 	// noPathsTree declares no `paths` at all.
 	noPathsTree organizedTree = "NoPaths"
@@ -458,7 +458,7 @@ var organizedImportsFixCases = []organizedImportsFixCase{
 		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n",
 	},
 	{
-		// api-phi-health's shape: a next-line suppression directly above the first import is that import's.
+		// A next-line suppression directly above the first import is that import's.
 		name:   "a next-line suppression on the first import stays directly above it",
 		source: "// cohere-disable-next-line nexus/import-no-node-builtin -- the loader reads synchronously\nimport * as NodeFileSystem from 'node:fs';\nimport zebra from 'zebra';\nimport alpha from 'alpha';\n",
 		fixed:  "// Dependencies - Platform\n// cohere-disable-next-line nexus/import-no-node-builtin -- the loader reads synchronously\nimport * as NodeFileSystem from 'node:fs';\n\n// Dependencies - Third-party\nimport alpha from 'alpha';\nimport zebra from 'zebra';\n",

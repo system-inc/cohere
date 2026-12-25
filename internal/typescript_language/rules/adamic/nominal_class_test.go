@@ -164,7 +164,7 @@ class B { readonly kind: 'b' = 'b'; }
 const value: A | B = { kind: 'a' };`, "notAnInstance", "{ kind: 'a' }"},
 		"a literal as a class or undefined": {`class A { value(): number { return 1; } }
 const maybe: A | undefined = { value: () => 2 };`, "notAnInstance", "{ value: () => 2 }"},
-		// api's drizzle adapters: an intersection whose member is the subclass says the arguments differ.
+		// A server's drizzle adapters: an intersection whose member is the subclass says the arguments differ.
 		"a subclass in an intersection": {
 			heritage +
 				`declare const tagged: DogBox & { readonly tag: string }; const animalBox: Box<Animal> = tagged;`,

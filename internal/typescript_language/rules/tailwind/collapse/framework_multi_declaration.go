@@ -39,7 +39,7 @@
 //
 // # Repository-invariant, and checked rather than claimed
 //
-// Generated against ahra and against www-connected-app, which resolve different themes. Zero roots
+// Generated against two of our own projects, which resolve different themes. Zero roots
 // differ in their reading set, 256 answered on each. A root whose reading depended on a repository's
 // tokens would show up as a differing set, and none does, which is what makes this checked in rather
 // than derived live like the namespace half of the descriptor table.

@@ -19,7 +19,7 @@ import (
 // The integrate job's half of the runner's whole-tree ask (#stewverb, #s1f8sm3), as a whole job runs it: on the
 // go-test verb road the job asks root for its keyed whole tree readers before any test, and off it runs its own stage.
 
-// wholeTreeRunnerStandIn stands in for loom-job-runner's whole-tree word (loom-node's whole-tree client). It records
+// wholeTreeRunnerStandIn stands in for loom-job-runner's whole-tree word. It records
 // each call, its arguments' count and the descriptor LOOM_GO_TEST_FD names, in WHOLE_TREE_CALLS, and its word in the
 // fixture's calls beside the scripts' kinds, so a test reads which came first. It refuses, as the client does, when
 // that descriptor isn't open. Then it answers as root forwards steward whole-tree: WHOLE_TREE_ANSWER's file on its

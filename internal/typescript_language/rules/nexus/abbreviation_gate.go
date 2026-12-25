@@ -5,7 +5,7 @@ import "github.com/system-inc/cohere/internal/text_rules/abbreviation"
 // The candidate gate, expressed as lookups rather than as a regular expression.
 //
 // This decides whether a name is worth spending the rest of the rule on, and it runs once per
-// identifier in the tree. Measured on the ahra tree that is 667,947 calls, and the regular
+// identifier in the tree. Measured on a large project that is 667,947 calls, and the regular
 // expression form cost 1,830ms of a 2,825ms total, 64.8% of all rule time. Benchmarked against the
 // real pattern: 2,247 ns/op for the regex, 29.68 ns/op for this shape, a factor of 76.
 //

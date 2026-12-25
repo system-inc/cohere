@@ -360,7 +360,7 @@ var propertyNamePatternMatchers sync.Map
 // declined by kind at the call site rather than being stringified.
 //
 // `Run` is called once per file, so compiling here compiled the same pattern once per file: 179K
-// objects on a cold ahra run. A matcher depends only on its pattern, so each is compiled once and
+// objects on a cold run of a large project. A matcher depends only on its pattern, so each is compiled once and
 // kept in propNamePatternMatchers. Keyed by the pattern rather than held in one variable, because a
 // run can lint under more than one configuration.
 func compilePropNamePattern(pattern string) func(string) bool {

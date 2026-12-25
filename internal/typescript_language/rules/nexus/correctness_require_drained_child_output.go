@@ -205,7 +205,7 @@ type correctnessRequireDrainedChildOutputEvent struct {
 
 func correctnessRequireDrainedChildOutputScanFile(ruleContext rule.Context, sourceFile *ast.Node) {
 	if !strings.Contains(ruleContext.SourceFile.Text(), "child_process") {
-		// Resolving every call's signature cost 3.6 seconds of CPU on ahra, 15% of all rules, for the
+		// Resolving every call's signature cost 3.6 seconds of CPU on a large project, 15% of all rules, for the
 		// 3% of files that can reach the module at all. Any way of reaching it, an import, an
 		// `import()` type or `getBuiltinModule`, names it in the file, so this gate decides nothing:
 		// the producer is still judged by its declaration. A child_process re-exported through a

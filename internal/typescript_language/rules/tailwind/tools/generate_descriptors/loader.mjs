@@ -211,7 +211,7 @@ export async function loadDesignSystem(entryPointArgument, resolveRootArgument, 
  * passed all six assertions before this existed.
  *
  * The delta is what discriminates, and it is counted rather than named. A hardcoded canary
- * (`fade-in` exists on ahra, `brand-hover` on connected) is the same baked-in assumption the check
+ * (`fade-in` exists in one project, `brand-hover` in another) is the same baked-in assumption the check
  * is meant to catch, one repository's tokens standing in for a claim about any repository: it
  * cannot travel, and it goes quiet the day someone renames the utility. Comparing against a live
  * bare install asks the question directly, in whatever repository it runs, and needs no maintenance

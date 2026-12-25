@@ -137,8 +137,8 @@ func waitIsRequested() bool {
 // gate goes quietly green.
 //
 // Otherwise it returns early. cohere's report is the caller's answer, and after printing it cohere
-// still records the run, writes its cache table and gives back a heap of several gigabytes, about 85ms on
-// ahra that nobody needs to wait for (#zqsdzbq). So the binary runs as a child holding one more descriptor,
+// still records the run, writes its cache table and gives back a heap of several gigabytes, about 85ms on a large
+// project that nobody needs to wait for (#zqsdzbq). So the binary runs as a child holding one more descriptor,
 // and the moment it writes its exit code there, this process exits with that code while the child finishes
 // alone. Every byte the caller reads still comes from the child's own inherited stdout and stderr. A child
 // that exits without a verdict, crashing or killed, hands back its exit status as exec would have.

@@ -27,7 +27,7 @@ const verifyDecoratorPreamble = "declare function VerifyIsOptional(): PropertyDe
 // These fixtures are written rather than imported, because this is our own rule and there is no
 // upstream corpus. That inverts the usual risk: an invented fixture encodes the same belief as the
 // port, so each case below states which half of the rule it exercises, and the whole set was
-// checked against the existing ESLint rule running over api-phi-health.
+// checked against the existing ESLint rule running over a project built on Base.
 func TestVerifyOptionalParityFires(test *testing.T) {
 	test.Parallel()
 

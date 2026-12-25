@@ -60,7 +60,7 @@ as a thirteenth heading.
     write layer      internal/edit/
     vendored tsc     libraries/typescript_go/ (submodule) with shims in libraries/typescript_shim/
     upstream source  /tmp/lint-sources          (cloned from GitHub, see below)
-    installed build  ~/Projects/ahra/node_modules    (the RUNNING rule, for ground truth)
+    installed build  a project's node_modules    (the RUNNING rule, for ground truth)
     ahra CLI         only resolves from /Users/someone/Projects/ahra, so cd there for ahra commands
 
 The namespaces under `internal/typescript_language/rules/` are `base`, `core`, `next`, `nexus`,
@@ -200,7 +200,7 @@ you the classification happened somewhere else.** Go find where.
 
 **Read the installed build too, and prefer running it over reading it.** The
 published packages carry the compiled rule that this repository actually executes,
-and the ESLint Linter API runs from `~/Projects/ahra`, so the real rule can be
+and the ESLint Linter API runs from any project that installs it, so the real rule can be
 driven on inputs you invent rather than reasoned about. A porter was told `08` and
 `09` must not report and the dispatch was wrong: `/^0\d/u` matches them, and they
 are the same banned legacy production. They found it by running the rule. Note that
@@ -208,7 +208,7 @@ ESLint defaults to module mode, where an octal is a fatal parse error and the ru
 reports nothing, so ground truth needs `sourceType: "script"`.
 
 **`eslint-plugin-react-hooks` ships two bundles and the development one is
-readable.** `~/Projects/ahra/node_modules/eslint-plugin-react-hooks/cjs/eslint-plugin-react-hooks.development.js`
+readable.** `node_modules/eslint-plugin-react-hooks/cjs/eslint-plugin-react-hooks.development.js`
 is compiled TypeScript with types stripped: real function names, real comments,
 original variable names. Use it when you want to see what the shipped rule does; use
 the clone when you want comments and tests.
@@ -474,7 +474,7 @@ false-positive class no imported fixture can see.**
 upstream tester or rule file that imports `ast-utils`, `eslint-visitor-keys`,
 `esutils`, and friends fails to load with a _different_ missing module each time, so
 installing them one at a time costs a cycle per rule. Resolve them out of
-`~/Projects/ahra/node_modules/.pnpm` by package name and they all land at once.
+a project's `node_modules/.pnpm` by package name and they all land at once.
 
 **Render `options` and `languageOptions` beside every extracted case.** A case can
 carry its verdict above the rule: `no-alert` has byte-identical source in both the
@@ -1605,7 +1605,7 @@ the same from outside and are completely different:
                                           config layer hands to rule.Context. Port it;
                                           the zero means "nothing is configured yet".
     the rule reads a SHARED setting       it reads `context.settings.*`, which
-                                          rule.Context has no path to and which ahra
+                                          rule.Context has no path to and which our config
                                           configures nowhere. That arm cannot work here.
 
 `react/prefer-exact-props` is the second kind, measured independently by two agents weeks
@@ -2013,7 +2013,7 @@ works.** `was offered no files` is the failure signal. That separates "inert" fr
 `ctx.Skip("strictNullChecks is off")`, once, then return no listeners. The run names it
 by default and under `--coverage`, as `rule: skipped on N files, reason`. Without it, a
 rule that cannot judge reads exactly like one that judged and found nothing:
-no-useless-default-assignment declined every file in ahra and www while every run read
+no-useless-default-assignment declined every file in two projects while every run read
 green, because a shared helper read an unset `strict` as off (#6ar414z,
 #pa7k7zv). A file the rule is simply not about, a `.d.ts` or a file outside the directory
 it guards, is scope rather than a skip, and stays silent.
@@ -2131,7 +2131,7 @@ Three things must go wrong for a false reading: the pipe hides the failure, the 
 survives, and the count looks right. All three happened in one command tonight, and the agent
 nearly reported a clean finish from it.
 
-**The other face of this is the binary the tree resolves.** The ahra tree reaches a linter
+**The other face of this is the binary the tree resolves.** A project's tree reaches a linter
 through `node_modules/.bin/`, a symlink to something somebody built earlier, and rebuilding
 into your scratchpad does not update it. The gap between the two reads as a false negative in
 your rule rather than as two binaries answering, because it moves by exactly the one or two
@@ -2157,7 +2157,7 @@ they take the same repair as everything there.
 Every package green. **Never pipe a build or test through `head` when you care about the
 exit code**: a pipe reports the exit of the last command, not the first.
 
-**Run the dry-run from the ahra tree, not the cohere tree.** Pointed at the wrong root
+**Run the dry-run from the project's tree, not the cohere tree.** Pointed at the wrong root
 it emits a one-line failure that greps as silence — zero findings, which is the same
 thing a clean rule produces. It cost one author a cycle twice. Confirm the run offered
 files before reading its findings as a result.

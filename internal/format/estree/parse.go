@@ -25,7 +25,7 @@ func ParseTypeScript(fileName string, text string, nodes *Arena) (*Node, []*Node
 
 // ParseTypeScriptFrom is ParseTypeScript given a tree someone already parsed, so the file is not parsed a
 // second time: the fix pass's guard parses every TypeScript file it is handed, and the formatter parsed
-// the same bytes again, 0.18 GB a cold ahra run (#dk2502g).
+// the same bytes again, 0.18 GB a cold run of a large project (#dk2502g).
 //
 // The tree is taken only where ParseSourceFile would have built the same one: the same bytes, no hashbang
 // (which ParseTypeScript rewrites before parsing), the script kind this file's extension picks, and a name

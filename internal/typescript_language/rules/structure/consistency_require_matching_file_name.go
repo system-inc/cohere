@@ -120,7 +120,7 @@ var storiesFileSuffixes = []string{".stories", ".story"}
 // `export const Calendar = Object.assign(CalendarRoot, { Header: CalendarHeader })` is the component
 // `Calendar`, implemented by `CalendarRoot`. Unlike memo, `Object.assign` builds plenty of things
 // that are not components, so it counts only when its first argument names a component this file
-// declares. Both shapes were found by the first run on the ahra tree, where each reported an
+// declares. Both shapes were found by the first run on a large project, where each reported an
 // implementation function against the file named for its wrapper.
 //
 // # When the rule stays silent, and whose finding that is instead
@@ -330,8 +330,8 @@ func componentsNamingTheFile(sourceFile *ast.Node) []fileComponent {
 				// Assertions as well as parentheses. `React.memo(Inner, compare) as typeof Inner`
 				// is how a memoized generic component keeps its type parameter, and real files are
 				// written that way. Skipping only parentheses left the wrapper unseen and reported
-				// the implementation against the wrapper's file, which is how the first run on the
-				// ahra tree found it.
+				// the implementation against the wrapper's file, which is how the first run on a
+				// large project found it.
 				initializer := ast.SkipOuterExpressions(declaration.Initializer, ast.OEKParentheses|ast.OEKAssertions)
 				if initializer == nil {
 					continue

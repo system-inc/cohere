@@ -75,7 +75,8 @@ type Printer[N Node[N], S any, A any] struct {
 
 	// MayHoldEmbed, when set, says whether a tree could hold a node Embed answers for. A tree that cannot
 	// skips the embed walk, which visits every node through the path and was 7.6M of the JavaScript
-	// printer's allocations on ahra (#fyw36kf). It may answer true for a tree with none; never false for one.
+	// printer's allocations on a large project (#fyw36kf). It may answer true for a tree with none; never false for
+	// one.
 	MayHoldEmbed func(root N) bool
 
 	Embed              Embed[N, S, A]

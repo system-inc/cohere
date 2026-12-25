@@ -150,8 +150,8 @@ func forbidPropTypesMessage(target string) rule.Message {
 //
 // Its corpus is 31 cases, 17 of which carry a settings block. Replaying all 12 of its reporting
 // cases with no settings: all twelve go silent, none survive. Its other message id is `flow` and
-// needs Flow annotations a TypeScript tree does not have. Ahra configures `propWrapperFunctions`
-// nowhere.
+// needs Flow annotations a TypeScript tree does not have. The project it was measured on configures
+// `propWrapperFunctions` nowhere.
 //
 // So a port of it would register, pass a clean fixture set, and be structurally incapable of firing
 // here, which is the shape the audit's zero cannot distinguish from a clean tree. It also ships no

@@ -1,7 +1,7 @@
 // Command cohere type-checks, lints, fixes, and formats a TypeScript codebase in one process,
 // over one AST, against one type graph.
 //
-// See the domain body at `ahra tasks show system_cohere` for why this exists and what it replaces. The run itself
+// See the task #system_cohere for why this exists and what it replaces. The run itself
 // lives in package driver and the process's reading in package process_boundary; this file is the binary's rules and
 // nothing more.
 package main

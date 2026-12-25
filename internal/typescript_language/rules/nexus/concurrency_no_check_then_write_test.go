@@ -9,7 +9,7 @@ import (
 
 const concurrencyNoCheckThenWriteFile = "source/Subject.ts"
 
-// concurrencyNoCheckThenWriteNodeTypes models `@types/node` 26 as installed in ahra on 2026-10-02:
+// concurrencyNoCheckThenWriteNodeTypes models `@types/node` 26 as installed on 2026-10-02:
 // the file system and `path` declared under `node:` module names, with `fs.promises` re-exported
 // from the promise module.
 const concurrencyNoCheckThenWriteNodeTypes = `
@@ -67,7 +67,7 @@ declare module 'node:path' {
 }
 `
 
-// concurrencyNoCheckThenWriteSharpPackage models sharp 0.35's ESM declarations as installed in ahra.
+// concurrencyNoCheckThenWriteSharpPackage models sharp 0.35's ESM declarations.
 var concurrencyNoCheckThenWriteSharpPackage = map[string]string{
 	"node_modules/sharp/package.json": `{"name": "sharp", "version": "0.35.3", "types": "index.d.ts"}`,
 	"node_modules/sharp/index.d.ts": `

@@ -37,7 +37,7 @@ const compilerBailoutSubject = "components/Receipt.tsx"
 // compilerBailoutOn is next.config turning the compiler on as Structure's NextConfiguration does.
 const compilerBailoutOn = "export default { reactCompiler: true };\n"
 
-// compilerBailoutNoConfiguration is a row's configuration when the project has no next.config, as api has none.
+// compilerBailoutNoConfiguration is a row's configuration when the project has no next.config, as a server has none.
 const compilerBailoutNoConfiguration = "-"
 
 // compilerBailoutReact declares the React the rows import.

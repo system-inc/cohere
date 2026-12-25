@@ -33,7 +33,7 @@ import (
 // # Why the run checks here and not beside the walk
 //
 // The whole-program check and the walk want the same checkers. Run beside each other, they took turns at
-// every checker's lock and doubled the goroutines asking for cores: measured on ahra, the check slowed from
+// every checker's lock and doubled the goroutines asking for cores: measured on a large project, the check slowed from
 // 1.6s alone to 2.0 to 2.2s beside the walk and format, and became the run's critical path. And which reached a
 // checker first decided whether a rule's query reached the verdict, so the verdict was a race.
 //

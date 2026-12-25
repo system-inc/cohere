@@ -22,7 +22,7 @@ type correctnessRequireSerializableNullableParityFinding struct {
 
 // TestSerializableNullableParityStaysSilent and its Fires twin are measured, not invented.
 //
-// Same method as the ORM sibling: the real rule was loaded out of api-phi-health and driven over
+// Same method as the ORM sibling: the real rule was loaded out of a project built on Base and driven over
 // the eslint interface with a real program.
 //
 // The row worth reading twice is a bare `@SerializableField()` on a nullable property, which

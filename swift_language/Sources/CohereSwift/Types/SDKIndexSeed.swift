@@ -9,7 +9,7 @@ import Synchronization
  A check indexes every module its files import, the SDK's among them (`-index-system-modules`), because `--unused`
  and the typed rules read which module declares what through those units: without them, a project's scripts lost their
  unused-import findings while the phase said it ran. Into a store that already holds them the frontend skips them, but
- an empty store, every `--no-cache` run and every first run, writes them all again. Measured 2026-11-07 on ahra's four
+ an empty store, every `--no-cache` run and every first run, writes them all again. Measured 2026-11-07 on four loose
  scripts at load 10: 1.42s and 5.1 CPU seconds of 1.64s, against 0.20s into a store that held them; 30 MB in 2,719
  files, the same units each time, a function of the toolchain and the SDK alone, like Swift's own module cache for the
  SDK, which every run already shares.
@@ -61,7 +61,7 @@ struct SDKIndexSeed: Sendable {
      used by one importing Foundation and MapKit, held the same units as fresh indexing of the second script, but its
      record of math.h held four macro occurrences (`isfinite`, `isinf`, `isnan`, `isnormal`) that fresh indexing of
      the second did not write, since Clang records them in one context and not in the other. With the imports fixed,
-     fresh indexing is deterministic: eight fresh stores of ahra's four scripts, checked at once, held the same 2,588
+     fresh indexing is deterministic: eight fresh stores of the same four scripts, checked at once, held the same 2,588
      records. So a seed serves exactly the import set it was made from, and a store seeded from it holds what fresh
      indexing would have written, record for record (ruled on #f6pqraj, option a).
      */
@@ -316,8 +316,8 @@ struct SDKIndexSeed: Sendable {
     }
 
     /*
-     The records whose bytes are not the ones the seed recorded, hashed side by side. Measured 2026-11-07 on ahra's
-     seed, 2,580 records of 24.5 MB in a debug build: 64ms one after another with the files cached, 300ms the first time.
+     The records whose bytes are not the ones the seed recorded, hashed side by side. Measured 2026-11-07 on a seed of
+     2,580 records of 24.5 MB in a debug build: 64ms one after another with the files cached, 300ms the first time.
      */
     static func failing(_ records: [Manifest.Record], records folder: URL) -> Set<String> {
         let failed = Mutex(Set<String>())
@@ -539,7 +539,7 @@ struct SDKIndexSeed: Sendable {
 
     /*
      Every key's folder no hit or publish has touched in `staleAfter`, removed, so seeds do not pile up: each new import
-     set makes a seed of its own, about 30 MB for ahra's scripts (cache's review of 0d4f07c8f). A folder being read is
+     set makes a seed of its own, about 30 MB for four scripts (cache's review of 0d4f07c8f). A folder being read is
      never removed. A reader holds the folder's lock shared from before it resolves `current` until its clone is done,
      and the prune takes it exclusive without waiting, so a folder anyone holds is skipped. A folder the prune does
      take is first renamed out of every reader's path, under the lock, so a reader arriving after finds no key and

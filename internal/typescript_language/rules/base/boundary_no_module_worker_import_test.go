@@ -13,7 +13,7 @@ import (
 const moduleWorkerSubject = "source/modules/commerce/CommerceService.ts"
 
 // moduleWorkerTsconfig maps Base's alias, so the program is Base's, and the project's, by which a module reaches a
-// worker as api's do.
+// worker as a project's modules do.
 const moduleWorkerTsconfig = `{
 	"compilerOptions": {
 		"strict": true,

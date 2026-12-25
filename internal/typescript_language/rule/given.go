@@ -8,8 +8,8 @@ import (
 
 // OptionsReads counts every Given.Read call, so the registry's decoder agreement test can tell a rule whose
 // options read was reached from one that ran without reaching it (#zwd43jn). One atomic add per options read,
-// contended across the parallel file walk. Measured on ahra's full lint, five runs each: a median lint phase of
-// 3.88s with the counter and 4.07s without, against a run-to-run spread of 3.4s to 5.8s, so its cost is below
+// contended across the parallel file walk. Measured on a full lint of a large project, five runs each: a median lint
+// phase of 3.88s with the counter and 4.07s without, against a run-to-run spread of 3.4s to 5.8s, so its cost is below
 // what a run resolves rather than shown to be zero.
 var OptionsReads atomic.Int64
 

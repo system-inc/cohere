@@ -86,7 +86,7 @@ func (fixing *fixPhase) drawScope(
 
 	default:
 		// What changed since cohere last looked: every file the formatter handles, here and in each
-		// declared submodule, whose bytes are not on record as formatted. Measured on ahra's 3,084
+		// declared submodule, whose bytes are not on record as formatted. Measured on a project of 3,084
 		// formattable files, the native printers format the whole tree in about 10 seconds, which the
 		// first run with no record pays once; every run after formats what was edited.
 		//

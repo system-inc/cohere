@@ -58,7 +58,7 @@ type projectLocation struct {
 //
 // Silent in the ordinary case, because a line on every run is one people learn to skip. When the two
 // differ it is the most important context in the output: a green run from `modules/tasks` that
-// checked the whole of ahra and a green run that checked only `modules/tasks` would otherwise print
+// checked the whole project and a green run that checked only `modules/tasks` would otherwise print
 // the same verdict, and only one of them is what the caller probably assumed.
 //
 // The two are compared as real paths, so a run that starts in the link to its project's directory started where it

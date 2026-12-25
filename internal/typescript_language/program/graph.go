@@ -244,8 +244,8 @@ func (graph *Graph) Retired() bool {
 }
 
 // LetGo drops the program, its checkers and its type check, and everything the rules' caches keep of them, so the
-// next collection frees them. They are nearly all of what a run holds once it has walked: 4.1 of ahra's 4.9 GiB
-// (#a29cv84), which a graph built from the fixed text would otherwise be held beside.
+// next collection frees them. They are nearly all of what a run holds once it has walked: 4.1 of a large project's 4.9
+// GiB (#a29cv84), which a graph built from the fixed text would otherwise be held beside.
 //
 // What the graph found stays: its project files, shapes, findings cache and settings, which a rebuilt graph is handed
 // (carryCaches). Nothing may ask the graph about its program afterwards, and no rule may still be running over it.
@@ -441,7 +441,7 @@ func (graph *Graph) SourceFiles() []*ast.SourceFile {
 // ProjectFiles is the subset of the program that the tsconfig actually named: our code, without
 // the declarations it pulled in.
 //
-// On the ahra tree that is roughly 3,400 files out of 9,530. The other 6,100 are `node_modules`
+// On a large project that is roughly 3,400 files out of 9,530. The other 6,100 are `node_modules`
 // `.d.ts` that the checker needs in order to answer questions and that no rule should visit: a rule
 // walking them would cost most of the run to report findings against code nobody here can edit.
 func (graph *Graph) ProjectFiles() []*ast.SourceFile {
@@ -880,7 +880,7 @@ func (graph *Graph) walkOnce(
 	replayedFiles, keptFiles := map[string]bool{}, map[string]bool{}
 
 	// Computed once per walk, before any worker runs, and only when the findings cache is in use: about
-	// 47ms on ahra, the one cost type-aware caching adds over the walk. Shape fingerprints need this run's
+	// 47ms on a large project, the one cost type-aware caching adds over the walk. Shape fingerprints need this run's
 	// shapes, which the caller computes; without them the shape-keyed rules are keyed on the type
 	// fingerprint instead, which can only re-run them more often.
 	//
@@ -1390,8 +1390,8 @@ func (graph *Graph) walkOnce(
 
 			// This worker's own group first, then files from the end of whichever group has the most left, walked
 			// on this worker's own checker. Without the second loop the walk ends when its heaviest group does:
-			// measured quiet on ahra (#zqsdzbq), workers ended between 0.89s and 1.59s, the last waiting 0.79s on
-			// a checker lock its own group's type check also wanted.
+			// measured quiet on a large project (#zqsdzbq), workers ended between 0.89s and 1.59s, the last waiting
+			// 0.79s on a checker lock its own group's type check also wanted.
 			for _, round := range rounds {
 				own := round[worker]
 				if graph.WalkOnForeignCheckers {
@@ -1565,8 +1565,8 @@ func (graph *Graph) walkOnce(
 // A selection depends on the file's resolution alone, so it is made once per distinct resolution and
 // shared by every file that resolved the same way (see configuration.Resolved.Identity), whichever worker
 // walks it (see walkSelections). Made per file, the applicable slice, the decoded options and the cache
-// classes were about 1 GB of a cold ahra run's allocation, for a few dozen distinct answers (#9jpmqm9). The
-// scoped-off and unconfigured counts are still counted per file, from the selection's names.
+// classes were about 1 GB of the allocation of a cold run of a large project, for a few dozen distinct answers
+// (#9jpmqm9). The scoped-off and unconfigured counts are still counted per file, from the selection's names.
 //
 // Mutates: selections keeps each selection made here by its resolution, for later files that resolve the same way
 // Mutates: scopedOff counts each rule the configuration scoped off for this file, for the caller's totals
@@ -1705,7 +1705,7 @@ func (graph *Graph) optionsRegistryFor(resolution settings.Resolved) string {
 // Files used to be handed out by index stride, on the belief that the compiler assigns a file to a checker
 // by its position in the file list, which would keep each worker mostly on one checker. It does not: the
 // checker pool partitions files by import affinity, a balanced graph partition, so a stride sent every
-// worker across every checker. Traced on a cold ahra run, 2026-10-03 (#zqsdzbq): workers spent 34.4s,
+// worker across every checker. Traced on a cold run of a large project, 2026-10-03 (#zqsdzbq): workers spent 34.4s,
 // summed, blocked acquiring a checker, about half of all their time in a walk of about 4.4s. Interleaved
 // against the stride on the same tree, three rounds, the walk ran about 25% faster in wall time on the same
 // CPU, with identical findings.

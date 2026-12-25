@@ -369,7 +369,7 @@ func TestNoReturnAssignMessagesAreDistinct(test *testing.T) {
 // for a reason stated at the case.
 //
 // Every verdict below was taken by running eslint 10.8.1's own rule, whose file is byte-identical
-// to the clone, through the Linter API from ~/Projects/ahra. None was reasoned out from the source.
+// to the clone, through the Linter API. None was reasoned out from the source.
 func TestNoReturnAssignBeyondTheUpstreamCorpus(test *testing.T) {
 	test.Parallel()
 

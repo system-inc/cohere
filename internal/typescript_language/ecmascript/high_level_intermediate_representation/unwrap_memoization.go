@@ -50,11 +50,11 @@
 //   - The memo's value is handed to a hook whose argument also reads the hook's own result, as
 //     `const form = useForm({ fields, onSubmit() { send(form.values) } })` does. That result is a context binding,
 //     and a later call that may mutate it, `properties.children?.(form)`, grows the unfrozen value's range with it,
-//     so upstream stops memoizing the value; the port's ranges stop at the hook. Measured on www's Structure, where
+//     so upstream stops memoizing the value; the port's ranges stop at the hook. Measured on Structure, where
 //     two forms memoize their linked fields this way, and in 1.0.0 the same whatever the value is: a `.map`
 //     result, a call, an array, an object. Retires with #qgzpt6a's function-expression effects.
 //
-// Measured on www's own files and Structure in ahra against upstream 1.0.0's unwrap of every compiled memo:
+// Measured on two large projects against upstream 1.0.0's unwrap of every compiled memo:
 // without the paths, some sites read Identical where upstream's memoization changes; with them, none do, and about
 // one in fifteen of the sites where the port and upstream both say Identical read Undecided instead. The score test
 // beside the corpus (unwrap_memoization_test.go in conformance/score) pins the corpus's agreement.
