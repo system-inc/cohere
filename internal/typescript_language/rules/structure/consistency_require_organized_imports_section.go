@@ -151,7 +151,9 @@ func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment
 // accident: without a directive there is nothing above the block to separate it from a preamble, so
 // the original leaves it alone. The last such block wins, matching the original's `.pop()`.
 //
-// A block that silences a line is about that line, so it stays with the import under it.
+// A block that silences a line is about that line, so it stays with the import under it. So does one under a group
+// header, since the description is written above every header: taken for one, a comment the fix wrote above its import
+// would leave it on the next run.
 func fileDescriptionBlock(
 	sourceFile *ast.SourceFile,
 	fileComments []comments.Comment,
@@ -167,13 +169,13 @@ func fileDescriptionBlock(
 	var found *comments.Comment
 	for index := range fileComments {
 		comment := fileComments[index]
-		if !comment.IsBlock {
-			continue
-		}
 		if comment.Range.Pos() < directiveEnd {
 			continue
 		}
-		if comment.Range.End() >= firstImportStart {
+		if comment.Range.End() >= firstImportStart || isImportHeaderComment(comment) {
+			break
+		}
+		if !comment.IsBlock {
 			continue
 		}
 		if isSuppressionComment(sourceFile, comment) && !opensOrClosesARange(comment) {

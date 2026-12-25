@@ -248,7 +248,6 @@ var organizedImportsMisplacedSuppressions = []organizedImportsRangeSection{
 	{"a block trailing a directive", "'use client'; /* eslint-disable-line some-rule */\n" + importsOutOfOrder},
 	{"over a blank line under a directive",
 		"'use client';\n/* eslint-disable-next-line some-rule */\n\n" + importsOutOfOrder},
-	{"a file's `@ts-nocheck` under the header", "// Dependencies - Third-party\n// @ts-nocheck\n" + importsOutOfOrder},
 }
 
 // A comment that silences one line and stands where the fix can't keep it on that line holds the fix back (#mzgpvt8).
@@ -306,15 +305,90 @@ func TestConsistencyOrganizeImportsCarriesASuppressionWithItsImport(test *testin
 				"/* eslint-disable-next-line some-rule */\nimport zebra from 'zebra';\n",
 		},
 		{
-			name:   "with a `@ts-nocheck` at the top of the file",
-			source: "// @ts-nocheck\n" + importsOutOfOrder,
-			fixed:  "// @ts-nocheck\n" + importsInOrder,
+			name:   "in a block about the second import under a directive",
+			source: "'use client';\nimport zebra from 'zebra';\n/* About alpha. */\n" + alpha,
+			fixed:  useClient + header + "/* About alpha. */\n" + alpha + "import zebra from 'zebra';\n",
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			testCase.tree = structureTree
 			expectOrganizedFix(test, testCase)
+		})
+	}
+}
+
+// organizedImportsFileComments are every comment TypeScript reads for the whole file, above the first statement alone.
+var organizedImportsFileComments = []string{
+	"// @ts-nocheck\n",
+	"// @ts-check\n",
+	"/// @ts-nocheck\n",
+	"/// <reference path=\"./Globals.d.ts\" />\n",
+	"/// <reference types=\"node\" />\n",
+	"/// <reference lib=\"dom\" />\n",
+	"/** @jsx h */\n",
+	"/** @jsxFrag Fragment */\n",
+	"/** @jsxImportSource preact */\n",
+	"/** @jsxRuntime classic */\n",
+	"/*\n * How this file makes its elements.\n * @jsxImportSource preact\n */\n",
+}
+
+// A comment TypeScript reads for the whole file holds the fix back anywhere among the imports, whether it is read there
+// or not, since sorting could end what it does or begin it (#vz89hr1). At the top of the file it stays, and the imports
+// sort under it.
+func TestConsistencyOrganizeImportsNeverMovesACommentForTheWholeFile(test *testing.T) {
+	test.Parallel()
+	const header = "// Dependencies - Third-party\n"
+	const zebra = "import zebra from 'zebra';"
+	const alpha = "import alpha from 'alpha';\n"
+	for _, comment := range organizedImportsFileComments {
+		for _, place := range []struct {
+			name, source string
+			isRead       bool
+		}{
+			{"between two imports that sort", zebra + "\n" + comment + alpha, false},
+			{"between two that sort under a header", header + zebra + "\n" + comment + alpha, false},
+			{"between two that merge",
+				"import { a } from 'alpha';\n" + comment + "import { b } from 'alpha';\n", false},
+			{"after an import on its line", zebra + " " + comment + alpha, false},
+			{"under the header", header + comment + importsOutOfOrder, true},
+		} {
+			test.Run(place.name+", "+comment, func(test *testing.T) {
+				test.Parallel()
+				result := runOrganized(test, structureTree, place.source)
+				if isRead := len(result.SourceFile.Pragmas) > 0; isRead != place.isRead {
+					test.Fatalf("the compiler reads the comment: %t, want %t", isRead, place.isRead)
+				}
+				rule_testing.ExpectFindings(test, result, "importsNotOrganized")
+				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+			})
+		}
+		test.Run("at the top, "+comment, func(test *testing.T) {
+			test.Parallel()
+			expectOrganizedFix(test, organizedImportsFixCase{
+				tree:   structureTree,
+				source: comment + importsOutOfOrder,
+				fixed:  comment + importsInOrder,
+			})
+		})
+	}
+}
+
+// A comment that names one of those words where TypeScript reads none holds back nothing.
+func TestConsistencyOrganizeImportsSortsAroundACommentTypeScriptNeverReads(test *testing.T) {
+	test.Parallel()
+	for _, comment := range []string{
+		"/* @ts-nocheck */\n",
+		"// @jsx h\n",
+		"// see @ts-nocheck\n",
+		"/** @jsxish h */\n",
+		"// <reference types=\"node\" />\n",
+	} {
+		expectOrganizedFix(test, organizedImportsFixCase{
+			tree:   structureTree,
+			source: "import zebra from 'zebra';\n" + comment + "import alpha from 'alpha';\n",
+			fixed: "// Dependencies - Third-party\n" + comment +
+				"import alpha from 'alpha';\nimport zebra from 'zebra';\n",
 		})
 	}
 }
