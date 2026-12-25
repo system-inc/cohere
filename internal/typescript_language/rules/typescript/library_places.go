@@ -66,9 +66,10 @@ func (places libraryPlaces) isTakenByLibrary(call *ast.Node, index int) bool {
 		places.takenBy(resolved.Parameters()[at]), declared.Parameters()[at].ValueDeclaration())
 }
 
-// isCallOfLibrary is whether call, or `new`, runs a library's function.
+// isCallOfLibrary is whether call, or `new`, runs a library's function. The type of the `on` in `port?.on(...)` holds
+// `undefined` beside that function, and then nothing is run.
 func (places libraryPlaces) isCallOfLibrary(call *ast.Node) bool {
-	return isLibraryType(places.typeChecker.GetTypeAtLocation(call.Expression()))
+	return isLibraryType(places.typeChecker.GetNonNullableType(places.typeChecker.GetTypeAtLocation(call.Expression())))
 }
 
 // takenBy is the type of what parameter takes, and of each thing one like `...listeners` does.
