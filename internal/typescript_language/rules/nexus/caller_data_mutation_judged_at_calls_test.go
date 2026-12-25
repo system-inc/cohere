@@ -88,6 +88,73 @@ func TestAHelperIsJudgedAtItsCallsWhateverElseItDoes(test *testing.T) {
 	})
 }
 
+// The constructor of a class that only its file makes objects of is judged at each `new`, and one that code elsewhere
+// may run is judged where it writes.
+func TestAConstructorIsJudgedAtEachNew(test *testing.T) {
+	test.Parallel()
+
+	const queue = "class Queue { static made = 0; size: number; " +
+		"constructor(jobs: string[]) { jobs.sort(); this.size = jobs.length; } }"
+	const sizeOf = "export function sizeOf(jobs: string[]): number { return new Queue(jobs).size; }"
+	const sizeOfCopy = "export function sizeOfCopy(jobs: string[]): number { return new Queue([...jobs]).size; }"
+	sorted := []string{"jobs.sort"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"handed the caller's", []string{queue, sizeOf, sizeOfCopy}, []string{"call new Queue(jobs)"}},
+		{"handed a new list", []string{queue, sizeOfCopy}, nil},
+		{"handed the caller's by a helper", []string{
+			queue, "function made(jobs: string[]): Queue { return new Queue(jobs); }",
+			"export function sizeOf(jobs: string[]): number { return made(jobs).size; }",
+		}, []string{"call made(jobs)"}},
+		{"hands it to a helper of its own", []string{
+			"function order(jobs: string[]): number { jobs.sort(); return jobs.length; }",
+			"class Queue { size: number; constructor(jobs: string[]) { this.size = order(jobs); } }", sizeOf,
+		}, []string{"call new Queue(jobs)"}},
+		{"handed the caller's by one of its own methods, as `this`", []string{
+			"class Queue { constructor(jobs: string[]) { jobs.sort(); } static of(jobs: string[]): Queue { return new this(jobs); } }",
+			"export function made(jobs: string[]): unknown { return Queue.of(jobs); }",
+		}, []string{"call new this(jobs)"}},
+		{"in parentheses, with several signatures", []string{
+			"class Queue { constructor(jobs: string[]); constructor(jobs: string[], at: number); " +
+				"constructor(jobs: string[], at = 0) { jobs.sort(); use(at); } }",
+			"export function made(jobs: string[]): unknown { return new (Queue)(jobs); }",
+		}, []string{"call new (Queue)(jobs)"}},
+		{"a private one", []string{
+			"class Queue { private constructor(jobs: string[]) { jobs.sort(); } " +
+				"static of(jobs: string[]): Queue { return new Queue([...jobs]); } }",
+			"export function made(jobs: string[]): unknown { return Queue.of(jobs); }",
+		}, nil},
+		{"that says so by its type", []string{
+			"class Queue { constructor(jobs: MutatedType<string[]>) { jobs.sort(); } }",
+			"export function made(jobs: string[]): unknown { return new Queue(jobs); }",
+		}, nil},
+
+		{"with its class named in a type, before a dot and after `instanceof`", []string{
+			queue, sizeOfCopy, "export type QueueType = Queue | Queue[];",
+			"type MadeType = typeof Queue; type OfType = InstanceType<MadeType>;",
+			"export function isQueue(value: unknown): value is OfType { Queue.made += 1; return value instanceof Queue; }",
+			"export class Other implements Queue { size = 1; }",
+		}, nil},
+
+		{"of an exported class", []string{"export " + queue, sizeOfCopy}, sorted},
+		{"of a class exported further down", []string{queue, sizeOfCopy, "export { Queue };"}, sorted},
+		{"of a class exported as the default", []string{"export default " + queue, sizeOfCopy}, sorted},
+		{"of a class another extends", []string{queue, sizeOfCopy, "export class Late extends Queue {}"}, sorted},
+		{"of a class that is handed on", []string{queue, sizeOfCopy, "use(Queue);"}, sorted},
+		{"of a class with another name", []string{queue, sizeOfCopy, "export const Other = Queue;"}, sorted},
+		{"of a decorated class", []string{
+			"declare function Audited(made: unknown, context: unknown): any;", "@Audited " + queue, sizeOfCopy,
+		}, sorted},
+		{"of a class that is a value", []string{
+			"const Queue = class { size: number; constructor(jobs: string[]) { jobs.sort(); this.size = 1; } };",
+			sizeOfCopy,
+		}, sorted},
+		{"of a class in a record the file keeps", []string{
+			queue, "const kinds = { Queue };",
+			"export function made(jobs: string[]): unknown { return new kinds.Queue([...jobs]); }",
+		}, nil},
+	})
+}
+
 // A function inside another that changes the other's parameter is a write by the other, whose data that is.
 func TestAWriteInAFunctionInsideAnotherIsTheOthers(test *testing.T) {
 	test.Parallel()
