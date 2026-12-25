@@ -2,6 +2,8 @@ package nexus
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -36,6 +38,29 @@ func callerDataMutationRunTurnRows(test *testing.T, rows []callerDataMutationTur
 		})
 	}
 	callerDataMutationRunRows(test, written)
+}
+
+// callerDataMutationLastTurn is a function's last statement where it gives back what `turn` answers for a name.
+var callerDataMutationLastTurn = regexp.MustCompile(`return turn\((\w+)\); }$`)
+
+// callerDataMutationOnBothRoads is rows, and after each that ends by giving back what `turn` answers, the same one with
+// the answer under a name first. The mentions of a name are asked about one by one where a `return` hands it over, and
+// all together anywhere else (callerDataMutationMentions.areHarmless), and the two have to say the same.
+func callerDataMutationOnBothRoads(rows []callerDataMutationTurnRow) []callerDataMutationTurnRow {
+	both := make([]callerDataMutationTurnRow, 0, 2*len(rows))
+	for _, row := range rows {
+		both = append(both, row)
+		last := len(row.lines) - 1
+		if callerDataMutationLastTurn.MatchString(row.lines[last]) {
+			lines := slices.Clone(row.lines)
+			lines[last] = callerDataMutationLastTurn.ReplaceAllString(
+				lines[last],
+				"const answer = turn($1); return answer; }",
+			)
+			both = append(both, callerDataMutationTurnRow{row.name + ", its answer named first", lines, row.isQuiet})
+		}
+	}
+	return both
 }
 
 // Values made in the call itself are nobody else's, so a helper that changes one and gives it back surprises nobody.
@@ -443,7 +468,7 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 	// kept and given are in, after a copy of the list has a name that holds it for good, or for now.
 	kept := func(statements string) []string { return in("const kept = [...entries]; " + statements) }
 	given := func(statements string) []string { return in("let kept = [...entries]; " + statements) }
-	callerDataMutationRunTurnRows(test, []callerDataMutationTurnRow{
+	callerDataMutationRunTurnRows(test, callerDataMutationOnBothRoads([]callerDataMutationTurnRow{
 		{"read by the call alone", kept("return turn(kept);"), true},
 		{"declared first and given later", in(
 			"let kept: EntryInterface[]; kept = [...entries]; return turn(kept);"), true},
@@ -509,7 +534,11 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 			"for(const entry of entries) { use(entry); kept = turn(kept); } return kept;"), false},
 		{"made outside a callback", kept("return entries.map(() => turn(kept));"), false},
 		{"made outside a class's property", kept("return class { all = turn(kept); };"), false},
-	})
+
+		// A helper that fails halfway leaves a list that's neither what it was nor what was asked for.
+		{"given back as it was where the call fails", kept("try { return turn(kept); } catch { return kept; }"), false},
+		{"given back as it was where there is no call", kept("if(isNew) return kept; return (turn(kept));"), true},
+	}))
 }
 
 // Putting something in the value before the call, by a statement that does nothing else, is no reading of it. Whatever
@@ -527,7 +556,7 @@ func TestAHelperHandedAValueThatIsFilledFirst(test *testing.T) {
 				statements + " }",
 		}
 	}
-	callerDataMutationRunTurnRows(test, []callerDataMutationTurnRow{
+	callerDataMutationRunTurnRows(test, callerDataMutationOnBothRoads([]callerDataMutationTurnRow{
 		{"by a push", in("kept.push(entries[0]!); return turn(kept);"), true},
 		{"by a push in a loop", in("for(const entry of entries) { if(isNew) kept.push(entry); } return turn(kept);"),
 			true},
@@ -559,7 +588,7 @@ func TestAHelperHandedAValueThatIsFilledFirst(test *testing.T) {
 		{"with a function that reads it", in(
 			"(kept as unknown[]).push(() => kept.length); return turn(kept);"), false},
 		{"with what an element holds", in("kept.push(...entries); kept[0]!.position = 1; return turn(kept);"), false},
-	})
+	}))
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"by a key", table("totals['a'] = 1; return drop(totals);"), nil},
 		{"by a count", table("for(const name of names) totals[name] = (totals[name] ?? 0) + 1; return drop(totals);"),
@@ -859,12 +888,17 @@ func TestAHelperThatIsOnlyHandedNewValues(test *testing.T) {
 func TestAHelperInAScriptMayBeCalledFromAnotherFile(test *testing.T) {
 	test.Parallel()
 
+	// The findings are counted here and not by an Expect helper, which would offer the case to the rule's page as an
+	// example. It would be taken before any other, as the only one here with no file beside it, and one source that is
+	// reported in a script and quiet in a module explains neither.
 	const written = callerDataMutationTurn + "\nconst turned = turn([1, 2]);\n"
 	const file = correctnessNoCallerDataMutationFile
-	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, CorrectnessNoCallerDataMutation, file, written))
-	correctnessNoCallerDataMutationExpect(
-		test,
-		rule_testing.RunTypedScript(test, CorrectnessNoCallerDataMutation, file, written),
-		"items.reverse",
-	)
+	module := rule_testing.RunTyped(test, CorrectnessNoCallerDataMutation, file, written)
+	if len(module.Diagnostics) != 0 {
+		test.Errorf("want the module quiet, got %v", module.MessageIds())
+	}
+	script := rule_testing.RunTypedScript(test, CorrectnessNoCallerDataMutation, file, written)
+	if ids := script.MessageIds(); !slices.Equal(ids, []string{correctnessNoCallerDataMutationId}) {
+		test.Errorf("want the one write reported in the script, got %v", ids)
+	}
 }
