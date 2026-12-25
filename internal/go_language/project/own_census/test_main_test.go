@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // TestMain seals git's configuration before any test runs: the test binary links cohere-go, whose `git ls-files` at a
@@ -22,7 +23,7 @@ func TestMain(suite *testing.M) {
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
-	code := suite.Run()
+	code := test_log.End(suite.Run(), os.Stderr)
 	fixtureCopiesError := fixture_copy.Remove()
 	if fixtureCopiesError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere

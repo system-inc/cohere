@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -66,17 +67,18 @@ func TestARunOfTheDueReadersAloneSetsItsModeAndTheirLineAndNothingElse(test *tes
 // wholeTreeOnlyShell stands in for bash (integrateJobShellVariable) in a run of the due whole tree readers alone: it
 // keeps the script it was handed and its arguments in `SEEN`, leaves in `TEST_WORK` the work directories go test
 // would, one for the plain reader's run and one for the -race reader's, each holding its test log, and prints the run
-// as the script would, the plain reader passing and the -race reader failing. Each event whose output holds an escape
-// is printed by printf, since a POSIX sh's echo reads `\n` as a newline.
+// as the script would, the plain reader passing, its log reaching its end, and the -race reader failing, its log with
+// no end, as a failed run's has none. Each event whose output holds an escape is printed by printf, since a POSIX sh's
+// echo reads `\n` as a newline.
 const wholeTreeOnlyShell = `#!/bin/sh
 cat > "$SEEN/script"
 printf '%s\n' "$@" > "$SEEN/arguments"
 logged() {
   mkdir -p "$TEST_WORK/$1/b001"
   printf 'packagefile %s.test=x\n' "$2" > "$TEST_WORK/$1/b001/importcfg.link"
-  printf '%s\n' "$3" > "$TEST_WORK/$1/b001/` + wholeTreeTestLogName + `"
+  printf '%s\n' "$3" ${4:+"$4"} > "$TEST_WORK/$1/b001/` + wholeTreeTestLogName + `"
 }
-logged go-build1 example.com/module/internal/reader "getenv PWD"
+logged go-build1 example.com/module/internal/reader "getenv PWD" ` + test_log.EndLine + `
 logged go-build2 example.com/module/internal/racer "open ../.."
 echo "` + boxMarker + `$COMMIT on darwin/arm64"
 echo "` + boxApartMarker + `"
@@ -130,7 +132,8 @@ func TestARunOfTheDueReadersAloneHandsBackWhatTheirProofNeeds(test *testing.T) {
 	}
 	const reader = "example.com/module/internal/reader"
 	const racer = "example.com/module/internal/racer"
-	if log := runs.reads[reader]; !slices.Equal(log, []string{gotest.LogHeaderLine, "getenv PWD"}) {
+	if log := runs.reads[reader]; !slices.Equal(log, []string{gotest.LogHeaderLine, "getenv PWD",
+		test_log.EndLine}) {
 		test.Errorf("the plain reader's log reads %q", log)
 	}
 	if log := runs.raceReads[racer]; !slices.Equal(log, []string{gotest.LogHeaderLine, "open ../.."}) {

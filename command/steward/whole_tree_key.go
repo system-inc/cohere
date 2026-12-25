@@ -16,13 +16,14 @@ import (
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // wholeTreeProofVersion is the version of the rule a run is kept under: what wholeTreeReadsOutside refuses, which lines
 // reach it, and which ends keep a pass (wholeTreeStage.proveDueReader). It goes up with any change that would refuse or
 // not keep a run the rule before it kept.
-const wholeTreeProofVersion = 1
+const wholeTreeProofVersion = 2
 
 // wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree copied at root, and the inputs it reads as,
 // for the integrate job's replay store (#zwaj870), or why it has none. Every part holds what an input is, never where
@@ -370,7 +371,8 @@ func wholeTreeReadsOutside(
 			working = start
 			continue
 		}
-		if line == "" {
+		// The end of a whole log is no read (wholeTreeLogEnded).
+		if line == "" || line == test_log.EndLine {
 			continue
 		}
 		kind, value, _ := strings.Cut(line, " ")

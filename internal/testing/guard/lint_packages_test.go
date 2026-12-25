@@ -14,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/go_types"
 	"github.com/system-inc/cohere/internal/testing/guard_overlay"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // lintTree is a tree of rule packages the guards load and scan: pattern names its packages from the module root, and
@@ -69,7 +70,7 @@ func TestMain(suite *testing.M) {
 		_, _ = fmt.Fprintln(os.Stderr, goCacheError)
 		os.Exit(2)
 	}
-	code := suite.Run()
+	code := test_log.End(suite.Run(), os.Stderr)
 	fixtureCopiesError := fixture_copy.Remove()
 	if fixtureCopiesError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere

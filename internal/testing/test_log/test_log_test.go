@@ -2,6 +2,7 @@ package test_log
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -297,6 +298,109 @@ func TestItReadsBoth(test *testing.T) {
 }
 `
 
+// leavingTest is a test that reads a file by a path of its own and then does as the variable `LEAVING` says: leaves the
+// process with 0 before its tests end, as a syscall.Exit does where os.Exit(0) would panic, fails, or passes.
+const leavingTest = `package leaving
+
+import (
+	"os"
+	"syscall"
+	"testing"
+
+	"example.com/ending/internal/testing/test_log"
+)
+
+func TestMain(tests *testing.M) { os.Exit(test_log.End(tests.Run(), os.Stderr)) }
+
+func TestLeaving(test *testing.T) {
+	if _, readError := os.ReadFile("leaving_test.go"); readError != nil {
+		test.Fatal(readError)
+	}
+	switch os.Getenv("LEAVING") {
+	case "early":
+		syscall.Exit(0)
+	case "failed":
+		test.Fatal("asked to")
+	}
+}
+`
+
+// End closes the log of a run that passed with EndLine, after every read the run logged, and closes no other: not the
+// log of a run that failed, nor go's own, by its name, nor one of a process that left with 0 before its tests ended,
+// whose log is an empty file, what it had read still in go's buffer. The fixture is a module of its own, as
+// TestATrimmedLogKeepsGosKey's is, and each row runs its one binary.
+func TestOnlyAWholeLogHasItsEnd(test *testing.T) {
+	test.Parallel()
+	module := test.TempDir()
+	source, readError := os.ReadFile("test_log.go")
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	for name, contents := range map[string]string{
+		"go.mod":                                "module example.com/ending\n\ngo 1.27\n",
+		"internal/testing/test_log/test_log.go": string(source),
+		"leaving/leaving_test.go":               leavingTest,
+	} {
+		path := filepath.Join(module, name)
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	environment := own_go_cache.Environment(append(os.Environ(), "GOFLAGS=", "GOWORK=off", "GOENV=off"),
+		test.TempDir())
+	binary := filepath.Join(test.TempDir(), "leaving.test")
+	build := exec.Command("go", "test", "-c", "-o", binary, "./leaving")
+	build.Dir = build_inputs.OutsideModule(test, module)
+	build.Env = environment
+	if output, buildError := build.CombinedOutput(); buildError != nil {
+		test.Fatalf("go test -c: %v\n%s", buildError, output)
+	}
+	const read = "open leaving_test.go\n"
+	for _, row := range []struct {
+		name, log, leaving string
+		fails, reads, ends bool
+	}{
+		{name: "passed", log: "whole-tree-testlog.txt", reads: true, ends: true},
+		{name: "passed, go's own log", log: goLogName, reads: true},
+		{name: "failed", log: "whole-tree-testlog.txt", leaving: "failed", fails: true, reads: true},
+		{name: "left early", log: "whole-tree-testlog.txt", leaving: "early"},
+	} {
+		log := filepath.Join(test.TempDir(), row.log)
+		run := exec.Command(binary, "-test.testlogfile="+log)
+		run.Dir = filepath.Join(module, "leaving")
+		run.Env = append(environment, "LEAVING="+row.leaving)
+		if output, runError := run.CombinedOutput(); (runError != nil) != row.fails {
+			test.Fatalf("%s: the binary ended %v:\n%s", row.name, runError, output)
+		}
+		contents, logError := os.ReadFile(log)
+		if logError != nil {
+			test.Fatal(logError)
+		}
+		if strings.Contains(string(contents), read) != row.reads ||
+			strings.HasSuffix(string(contents), "\n"+EndLine+"\n") != row.ends ||
+			strings.Count(string(contents), "\n"+EndLine+"\n") > 1 {
+			test.Errorf("%s: the log is\n%s\nwant its read in it: %t, and its end last: %t", row.name, contents,
+				row.reads, row.ends)
+		}
+	}
+}
+
+// A log End can't write to is said to the writer it was handed, and is not made anew, since a file holding the end
+// alone would read as a whole log.
+func TestALogThatIsNotThereIsNeverMade(test *testing.T) {
+	test.Parallel()
+	log := filepath.Join(test.TempDir(), "whole-tree-testlog.txt")
+	if endError := appendLine(log, EndLine); !errors.Is(endError, os.ErrNotExist) {
+		test.Errorf("the end of a log that isn't there was written with %v, want it refused as missing", endError)
+	}
+	if _, statError := os.Stat(log); !errors.Is(statError, os.ErrNotExist) {
+		test.Errorf("the log that wasn't there is there now (%v)", statError)
+	}
+}
+
 // inputIdentifier is cmd/go's account under `GODEBUG=gocachetest=1` of a result it saves: the package, then the input
 // ID it computed from the test log.
 var inputIdentifier = regexp.MustCompile(`testcache: (\S+): save test ID [0-9a-f]+ => input ID ([0-9a-f]+)`)
@@ -322,7 +426,8 @@ func TestATrimmedLogKeepsGosKey(test *testing.T) {
 			fixtureTest,
 		"trimmed/trimmed_test.go": "package trimmed\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n\t\"testing\"\n\n" +
 			"\t\"example.com/trimming/internal/testing/test_log\"\n)\n\n" +
-			"func TestMain(tests *testing.M) { os.Exit(test_log.Trim(tests.Run(), os.Stderr)) }\n" + fixtureTest,
+			"func TestMain(tests *testing.M) {\n\tos.Exit(test_log.End(test_log.Trim(tests.Run(), os.Stderr), " +
+			"os.Stderr))\n}\n" + fixtureTest,
 	}
 	for name, contents := range files {
 		path := filepath.Join(module, name)

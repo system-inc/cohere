@@ -23,10 +23,14 @@
 // key: a read outside the module is what that proof most needs to see (#btmw4fe). There the first line of each open and
 // each stat go would skip is kept and its repeats dropped, so nothing read is hidden and load's 209 MiB log shrinks to
 // the paths it names.
+//
+// End, called last, ends such a log with a line of its own (EndLine), so that proof can tell a log that is all there
+// from one a process left before its tests ended, or one a copy cut short: go writes no closing line.
 package test_log
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -44,6 +48,10 @@ const goLogName = "testlog.txt"
 
 // logHeader opens every test log; go reads a log without it as no log (testlogMagic in cmd/go).
 const logHeader = "# test log\n"
+
+// EndLine is the last line of a whole test log go didn't name (End). It is no line go writes, each of which is an
+// operation, a space and a name, and it opens with no `#`, since gotest.TestReads drops each line that does.
+const EndLine = "end"
 
 // startingDirectory is the directory the binary started in, read before any test runs: go starts it in the package's
 // directory, with `PWD` beside it, so os.Getwd says it as go does, and a test that changes directory and doesn't come
@@ -82,6 +90,35 @@ func Trim(code int, said io.Writer) int {
 		_, _ = fmt.Fprintf(said, "test_log: kept the whole test log: %v\n", trimError)
 	}
 	return code
+}
+
+// End writes EndLine as the last line of the test log of the run that returned code, and returns code, for TestMain's
+// `code := test_log.End(tests.Run(), os.Stderr)`, around Trim where a package calls both. The run has flushed and
+// closed its log by the time it returns, so a log with the line holds every read the tests made. A run that failed
+// gets none, since nothing is kept of it, nor does go's own log, which go refuses to key a result by when it holds a
+// line go doesn't know. A line End can't write is said to said, the writer TestMain hands in, and leaves a log that
+// proves nothing.
+func End(code int, said io.Writer) int {
+	logFile := flag.Lookup(logFlag)
+	if code != 0 || logFile == nil || logFile.Value.String() == "" ||
+		filepath.Base(logFile.Value.String()) == goLogName {
+		return code
+	}
+	if endError := appendLine(logFile.Value.String(), EndLine); endError != nil {
+		// Ignored: the caller's writer is the last place to say it, and the log without its end is refused as one.
+		_, _ = fmt.Fprintf(said, "test_log: the test log has no end: %v\n", endError)
+	}
+	return code
+}
+
+// appendLine writes line at the end of the file at path, which must be there.
+func appendLine(path string, line string) error {
+	file, openError := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if openError != nil {
+		return openError
+	}
+	_, writeError := file.WriteString(line + "\n")
+	return errors.Join(writeError, file.Close())
 }
 
 // moduleRoot is the directory of the nearest go.mod at or above directory, the root go reads a package's log

@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -83,11 +84,12 @@ func (fixture *wholeTreeJobFixture) build(importPaths []string, raceImportPaths 
 	return built, nil
 }
 
-// walked is the corpus's test log as it walks: from its directory two levels down, the root's listing and a Go file.
+// walked is the corpus's test log as it walks: from its directory two levels down, the root's listing and a Go file,
+// and the end a whole log has (test_log.End).
 func (fixture *wholeTreeJobFixture) walked() map[string][]string {
 	return map[string][]string{
-		fixture.corpus: {gotest.LogHeaderLine, "getenv PWD", "open ../..", "open ../../top.go"},
-		fixture.census: {gotest.LogHeaderLine, "open ../.."},
+		fixture.corpus: {gotest.LogHeaderLine, "getenv PWD", "open ../..", "open ../../top.go", test_log.EndLine},
+		fixture.census: {gotest.LogHeaderLine, "open ../..", test_log.EndLine},
 	}
 }
 

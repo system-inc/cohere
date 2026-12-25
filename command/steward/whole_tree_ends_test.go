@@ -13,6 +13,7 @@ import (
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 	"github.com/system-inc/steward-go/source/gotest"
 	"github.com/system-inc/steward-go/source/report"
 )
@@ -362,6 +363,57 @@ func TestAKeyedRunWithNoPassReadKeepsNoPass(test *testing.T) {
 	}
 }
 
+// A due run whose test passed and whose log doesn't reach its end keeps no pass and refuses the job, naming its reader,
+// its plain run and its -race run alike (#r0g1nrp): the log is its header alone, which is all gotest.TestReads makes of
+// an empty file, or was cut partway, every read left in it one the reader's key vouches for, or is two processes' and
+// the first one's was cut. A log with its end keeps the pass. A run that failed has no end to reach, so its log
+// refuses nothing beside the failing test.
+func TestADueRunWhoseLogHasNoEndKeepsNoPass(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	plain, race := dueCorpus(test, fixture)
+	whole := fixture.walked()[fixture.corpus]
+	cut := whole[:len(whole)-1]
+	for _, row := range []struct {
+		name   string
+		log    []string
+		failed bool
+		kept   bool
+	}{
+		{name: "whole", log: whole, kept: true},
+		{name: "two processes', each whole", log: slices.Concat(whole, whole), kept: true},
+		{name: "its header alone", log: []string{gotest.LogHeaderLine}},
+		{name: "cut partway", log: cut},
+		{name: "two processes', the first cut", log: slices.Concat(cut, whole)},
+		{name: "two processes', the last cut", log: slices.Concat(whole, cut)},
+		{name: "cut partway, its test failed", log: cut, failed: true},
+	} {
+		for _, each := range []dueWholeTreeReader{plain, race} {
+			job := fixture.job(test)
+			due, logs := []dueWholeTreeReader{each}, map[string][]string{fixture.corpus: row.log}
+			runs, prove := wholeTreeRunsRead{reads: logs, ends: passedEnds(due)}, job.readers.provePlain
+			if each.race {
+				runs, prove = wholeTreeRunsRead{raceReads: logs, ends: passedEnds(due)}, job.readers.proveRaces
+			}
+			if row.failed {
+				runs.failed, runs.raceFailed = []string{fixture.corpus}, []string{fixture.corpus}
+			}
+			refusals, proveError := prove(due, runs)
+			if proveError != nil || len(refusals) != 0 || (len(job.readers.passes) == 1) != row.kept {
+				test.Errorf("%s, -race %t: kept %d passes (%v, %q), want one kept: %t", row.name, each.race,
+					len(job.readers.passes), proveError, refusals, row.kept)
+			}
+			named := "internal/corpus" + raceSaid(each.race) + " left a test log with no end"
+			unproven := job.readers.wholeTreeUnprovenError()
+			if wants := !row.kept && !row.failed; wants != (unproven != nil) ||
+				(wants && !strings.Contains(unproven.Error(), named)) {
+				test.Errorf("%s, -race %t: the job was refused with %v, want it to name %q: %t", row.name, each.race,
+					unproven, named, wants)
+			}
+		}
+	}
+}
+
 // The gate's own script, run one job after another in an integrate job, leaves the readers' runs with no end once the
 // module's run is red: it names the plain one stopped before it started and never prints the -race half, and both read
 // as stopped (wholeTreeEnds.stopped). With the module green each ends, and neither does.
@@ -401,7 +453,7 @@ func TestTheGatesScriptLeavesAStoppedReaderNoEnd(test *testing.T) {
 // wholeTreeStoppedShell stands in for bash in a run of the due readers alone whose plain reader fails, having stated a
 // path outside the module, so the script ends before its -race half: the -race reader never ran to an end.
 var wholeTreeStoppedShell = strings.NewReplacer(
-	`"getenv PWD"`, `"stat /nowhere/home/go"`,
+	`"getenv PWD" `+test_log.EndLine, `"stat /nowhere/home/go"`,
 	`echo '{"Action":"pass","Package":"example.com/module/internal/reader"}'`,
 	`printf '%s\n' '{"Action":"output","Package":"example.com/module/internal/reader","Test":"TestOne",'\
 '"Output":"one failed\n"}'

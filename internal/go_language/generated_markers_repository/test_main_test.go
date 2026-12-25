@@ -7,6 +7,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // TestMain seals every go command this package's tests start away from the machine's Go configuration, its cache
@@ -19,7 +20,7 @@ func TestMain(suite *testing.M) {
 		_, _ = fmt.Fprintln(os.Stderr, sealError)
 		os.Exit(2)
 	}
-	code := suite.Run()
+	code := test_log.End(suite.Run(), os.Stderr)
 	fixtureCopiesError := fixture_copy.Remove()
 	if fixtureCopiesError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere

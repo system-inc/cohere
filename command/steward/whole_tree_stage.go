@@ -56,7 +56,8 @@ type wholeTreeStage struct {
 	// why (wholeTreeUnkept), which steward whole-tree says beside the pass.
 	unkept []wholeTreeOutcome
 	// unproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass proves
-	// (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
+	// (unloggedRefusal), or a log that doesn't reach its end (wholeTreeLogEnded), which refuses the job once the tests'
+	// verdict is green (wholeTreeUnprovenError).
 	unproven []string
 	// gating is what the job holds of its gated whole tree readers (#unexpl1).
 	gating wholeTreeGating
