@@ -21,9 +21,8 @@ import (
 // resolved once, and every read is refused or vouched exactly as it is when resolved afresh.
 //
 // A few files of each kind show both as well as hundreds do. Every stat here is a line of this test's own log, which go
-// stats again to replay it, and resolving afresh makes thousands of them for each file: with 200 of each kind and five
-// passes this test was 1.8 of the 2.1 million lines steward's tests log, and go spent 80 CPU seconds replaying them on
-// every landing that touched nothing of steward's (#hym6h87).
+// stats again to replay it, and resolving afresh makes thousands of them for each file. With 200 of each kind and five
+// passes, go took 14.5 s and 16 CPU seconds to replay this test alone, and 0.3 s as it is here (#hym6h87, J-hvvg09p).
 func TestAProofResolvesEachDistinctPathOnce(test *testing.T) {
 	test.Parallel()
 	const names = 3
