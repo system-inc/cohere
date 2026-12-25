@@ -64,6 +64,18 @@ func callerDataMutationUnpatterned(
 	return append(sources, callerDataMutationPartOf(whole, depth+1, ""))
 }
 
+// callerDataMutationIsRestItself says whether what lies depth elements down in a name by way of property is the list or
+// the object that `...rest` makes in a pattern, and nothing of what's in it, which the caller has as well. In a
+// parameter's own pattern, `function deal([first, ...rest]: CardType[])`, it's as new as in any other.
+func callerDataMutationIsRestItself(ruleContext rule.Context, symbol *ast.Symbol, depth int, property string) bool {
+	return depth == 0 && property == "" && slices.ContainsFunc(
+		rule.DeclarationsIn(ruleContext.SourceFile, symbol),
+		func(declaration *ast.Node) bool {
+			return declaration.Kind == ast.KindBindingElement && declaration.AsBindingElement().DotDotDotToken != nil
+		},
+	)
+}
+
 // callerDataMutationLoopedOver is what a `for...of` goes through where a variable stands in its head, nil for any other
 // variable.
 func callerDataMutationLoopedOver(variable *ast.Node) *ast.Node {
