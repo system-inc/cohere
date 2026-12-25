@@ -82,6 +82,11 @@ It says nothing of these, where an `I` in front is likely the prefix:
 - `ITvShow`, `IIpRange`, `IS3Config`: a short word or an initialism `policy/Initialisms.json` doesn't list.
 - `export { Account as IAccount } from './Account'`, which doesn't say it is a type, and an import's local name.
 
+A name that only an inner scope has, a function's type parameter or a type inside a namespace, is still suggested where
+nothing in that scope uses the type: `interface IEntity` beside `function wrap<EntityInterface>()` is told
+`EntityInterface`. The rename changes no meaning there, and `no-shadow` then reports the inner name. Where that scope
+does use the type, the inner name would take its place, so the message says the file already has it.
+
 And one name two rules disagree on: a type named only `I`. `nexus/consistency-require-type-suffix` tells it `IType` or
 `IInterface`, and this rule reads that `I` as the prefix. Give it a name of more than a letter.
 

@@ -4,6 +4,10 @@
         "Go": "cohere-go/consistency-no-uppercase-initialism"
     },
     "phrases": {
+        "spelling": {
+            "capitals": "spells an initialism in capitals",
+            "capitalsAfterPrefix": "spells an initialism in capitals, and starts with an \"I\" that only says interface"
+        },
         "convention": "we write an initialism the way we write any other word in a name, capitalized at its first letter only, as in Url, Id, Json and Http",
         "unspelled": "Spell each of its words with one capital, the rest lowered, as in Url, Id, Json and Http. No spelling is suggested, since where this name's words split is a guess, and a wrong one would be renamed everywhere.",
         "reasoning": "A run of capitals hides where one word ends and the next begins, and a name spelled one way here and another way there is two names for the next reader to search for."
@@ -16,15 +20,15 @@
             "text": "Identifier \"{{name}}\" spells an initialism in capitals. <<unspelled>> <<reasoning>>"
         },
         "uppercaseInitialismTaken": {
-            "text": "Identifier \"{{name}}\" spells an initialism in capitals, and starts with an \"I\" that only says interface. This file already has a \"{{suggestedName}}\", so give it a name that says how the two differ: <<convention>>. <<reasoning>>",
+            "text": "Identifier \"{{name}}\" <<spelling>>. This file already has a \"{{suggestedName}}\", so give it a name that says how the two differ: <<convention>>. <<reasoning>>",
             "languages": ["TypeScript"]
         },
         "uppercaseInitialismGivenUp": {
-            "text": "Identifier \"{{name}}\" spells an initialism in capitals, and starts with an \"I\" that only says interface. This file already has a \"{{suggestedName}}\". Rename that to \"{{newName}}\" first, then name this one \"{{suggestedName}}\": <<convention>>. <<reasoning>>",
+            "text": "Identifier \"{{name}}\" <<spelling>>. This file already has a \"{{suggestedName}}\". Rename that to \"{{newName}}\" first, then name this one \"{{suggestedName}}\": <<convention>>. <<reasoning>>",
             "languages": ["TypeScript"]
         },
         "uppercaseInitialismGlobal": {
-            "text": "Identifier \"{{name}}\" spells an initialism in capitals, and starts with an \"I\" that only says interface. \"{{suggestedName}}\" is already the name of a global, which a type of that name would hide, so give it a name that says how the two differ: <<convention>>. <<reasoning>>",
+            "text": "Identifier \"{{name}}\" <<spelling>>. \"{{suggestedName}}\" is already the name of a global, which this one would hide, so give it a name that says how the two differ: <<convention>>. <<reasoning>>",
             "languages": ["TypeScript"]
         },
         "uppercaseInitialismFileName": {

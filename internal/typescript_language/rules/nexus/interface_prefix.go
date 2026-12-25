@@ -226,22 +226,27 @@ func hasPlainValue(node *ast.Node, name string) bool {
 }
 
 // symbolInFile is what name means where node stands, declared or imported by node's own file, or nil when the file has
-// no such name there. An exported name's local symbol says no more than that it is exported, so its export symbol,
-// which says what it is, is given for it. Locals reads a table without making one, which another worker's checker may
-// be resolving names through.
+// no such name there.
 func symbolInFile(node *ast.Node, name string) *ast.Symbol {
 	scope := node
 	if scope.Kind != ast.KindSourceFile {
 		scope = scope.Parent
 	}
 	for ; scope != nil; scope = scope.Parent {
-		symbol := scope.Locals().Get(name)
-		if symbol != nil && symbol.ExportSymbol() != nil {
-			return symbol.ExportSymbol()
-		}
-		if symbol != nil {
+		if symbol := localSymbol(scope, name); symbol != nil {
 			return symbol
 		}
 	}
 	return nil
+}
+
+// localSymbol is what name means among scope's own locals, or nil. An exported name's local symbol says no more than
+// that it is exported, so its export symbol, which says what it is, is given for it. Locals reads a table without
+// making one, which another worker's checker may be resolving names through.
+func localSymbol(scope *ast.Node, name string) *ast.Symbol {
+	symbol := scope.Locals().Get(name)
+	if symbol != nil && symbol.ExportSymbol() != nil {
+		return symbol.ExportSymbol()
+	}
+	return symbol
 }
