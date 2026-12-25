@@ -239,6 +239,9 @@ func TestAPartTakenByAPatternIsQuietAsItsDottedFormIs(test *testing.T) {
 			"const stops = { stops: ['b'] }.stops; stops.push('a');", ""},
 		{"a part of an `any`", "const { loose } = route; const { list } = loose; list.push('a');",
 			"const list = route.loose.list; list.push('a');", ""},
+		{"a part of an `any`, under a name with a type",
+			"const { loose } = route; const { list } = loose; const names: string[] = list; names.push('a');",
+			"const list = route.loose.list; const names: string[] = list; names.push('a');", ""},
 		{"a part of what a call gives back", "const { tail } = structuredClone(route); tail.note = '';",
 			"const tail = structuredClone(route).tail; tail.note = '';", ""},
 	})
