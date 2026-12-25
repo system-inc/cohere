@@ -4,6 +4,7 @@ package driver
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,5 +217,54 @@ func TestABareDisableARuntimeUsesIsNotReportedForCodeBesideIt(test *testing.T) {
 	}
 	if found := ruleFindingsIn(test, root, output, networkRuleName); len(found) != 1 {
 		test.Errorf("want the fetch reported, or this row shows nothing, got %+v\n%s", found, output)
+	}
+}
+
+// TestPartedCodeUnderTwoRuntimesIsReportedOnce: two runtimes lint one file and `config` is `any` in one of them alone,
+// so they differ on what the comment silences and on what the rule finds. What they both report is one finding still,
+// and it says what to do wherever either of them found the code parted.
+func TestPartedCodeUnderTwoRuntimesIsReportedOnce(test *testing.T) {
+	test.Parallel()
+	const ruleName = "@typescript-eslint/no-unsafe-assignment"
+	const anyConfiguration = "declare const config: any;\n"
+	for name, isAnyInNode := range map[string]bool{"any in WebBrowser": false, "any in Node": true} {
+		lint := func(test *testing.T, source string) ([]printedTypeError, []printedTypeError, string) {
+			test.Helper()
+			root := writeSuppressionProject(test, `,`+twoRuntimes, !isAnyInNode, "")
+			files := map[string]string{"source/shared/Value.ts": source}
+			if isAnyInNode {
+				files["node_modules/@types/node-config/index.d.ts"] = anyConfiguration
+			}
+			writeTree(test, root, files)
+			output, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", "--no-cache")
+			return ruleFindingsIn(test, root, output, ruleName), unusedDisablesIn(test, root, output), output
+		}
+		test.Run("the rule finds the code in one, "+name, func(test *testing.T) {
+			test.Parallel()
+			code, comments, output := lint(test, suppressionDirective+"export function read(): string {\n"+
+				"    const value: string = config.name;\n    return value;\n}\nexport const name = read();\n")
+			if len(code) != 1 || len(code[0].Runtimes) != 1 ||
+				!strings.Contains(code[0].Message, "may be meant for this code") {
+				test.Errorf("want the code reported once, by one runtime, with what to do, got %+v\n%s", code, output)
+			}
+			if len(comments) != 1 || !slices.Equal(comments[0].Runtimes, []string{"Node", "WebBrowser"}) ||
+				!strings.Contains(comments[0].Message, "It covers only line 2, and line 3 has a finding") {
+				test.Errorf("want the comment reported once, by both, with what to do, got %+v\n%s", comments, output)
+			}
+		})
+		test.Run("the comment silences another finding in one, "+name, func(test *testing.T) {
+			test.Parallel()
+			code, comments, output := lint(test, "export function read(): void {\n    "+suppressionDirective+
+				"    for(const first: string = config.name; first === ''; ) {\n"+
+				"        const second: string = JSON.parse('1');\n        second.trim();\n    }\n}\n"+
+				"export const name = 'name';\n")
+			if len(code) != 1 || !slices.Equal(code[0].Runtimes, []string{"Node", "WebBrowser"}) ||
+				!strings.Contains(code[0].Message, "may be meant for this code") {
+				test.Errorf("want the code reported once, by both, with what to do, got %+v\n%s", code, output)
+			}
+			if len(comments) != 0 {
+				test.Errorf("a comment one runtime uses is reported unused: %+v\n%s", comments, output)
+			}
+		})
 	}
 }
