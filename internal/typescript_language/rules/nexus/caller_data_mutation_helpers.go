@@ -10,7 +10,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// A helper is a function that only its own file calls: by its name, by a dot, or by a `new`. What it does to
+// A helper is a function that only its own file calls: by its name, by a dot, by a `new`, or by a method of the
+// language's that runs it, `entries.forEach(strip)`. What it does to
 // what it's handed is judged by nexus/correctness-no-caller-data-mutation at its calls and nowhere else, whatever else
 // it does and whether it gives something back. There one thing is asked: did what it changes come in from outside the
 // function that makes the call? A parameter of that function did, and so did what a copy of one still shares, and
@@ -116,8 +117,8 @@ func callerDataMutationJudgeWrite(
 //   - it's kept in a list or a record of the file's own, `const steps = [addTax, addShipping]`, whose calls can't be
 //     followed.
 //
-// A function that is handed on is called where nothing here shows whose data it gets, `members.forEach(strip)`, and so
-// is a method written in an object, which goes wherever the object does. A decorator can put any other function in a
+// A function that is handed on is called where nothing here shows whose data it gets, `listen(strip)`, and so is a
+// method written in an object, which goes wherever the object does. A decorator can put any other function in a
 // method's place. None of those is a helper.
 func (helpers *callerDataMutationHelpers) isLeftToCalls(
 	ruleContext rule.Context,
@@ -153,8 +154,14 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 		return
 	}
 	helpers.walked[change] = true
-	for _, call := range helpers.graph.callers[change.helper] {
-		for _, handed := range callerDataMutationHandedOver(call, change) {
+	for _, call := range slices.Concat(helpers.graph.callers[change.helper], helpers.graph.runs[change.helper]) {
+		handedOver := callerDataMutationHandedOver(call, change)
+		if helpers.graph.callee[call] != change.helper {
+			// `entries.forEach(strip)`, whose method calls the helper it's handed.
+			parameter := change.helper.Parameters()[change.position]
+			handedOver = callerDataMutationHandedByMethod(call, parameter, change.depth, change.property)
+		}
+		for _, handed := range handedOver {
 			var reached *callerDataMutationReached
 			if helpers.mayHoldState {
 				toState := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
@@ -584,42 +591,104 @@ var callerDataMutationElementCallbacks = map[string][]int{
 	"sort": {0, 1}, "toSorted": {0, 1},
 }
 
-// callerDataMutationTakenFrom is what a callback's parameter takes an element of: the collection its method goes
-// through, or for the function a state's setter is handed, the pair `useState` gives back, whose first is the state.
-// Nil for any other parameter.
-func callerDataMutationTakenFrom(ruleContext rule.Context, program rule.Program, parameter *ast.Node) *ast.Node {
-	collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, parameter)
-	if collection != nil {
-		return collection
+// callerDataMutationTakenFrom is what a callback's parameter is handed: by the language's method that runs it, or by
+// the setter of a state, which hands over the first of the pair `useState` gives back. Empty for any other parameter.
+func callerDataMutationTakenFrom(
+	ruleContext rule.Context,
+	program rule.Program,
+	parameter *ast.Node,
+	depth int,
+	property string,
+) []callerDataMutationHanded {
+	call := ast.WalkUpParenthesizedExpressions(parameter.Parent.Parent)
+	if callerDataMutationIsRunByMethod(program, ruleContext.TypeChecker, call, parameter.Parent) {
+		return callerDataMutationHandedByMethod(call, parameter, depth, property)
 	}
-	return callerDataMutationStateUpdated(ruleContext, parameter)
+	if hook := callerDataMutationStateUpdated(ruleContext, parameter); hook != nil {
+		return []callerDataMutationHanded{callerDataMutationPartOf(hook, depth+1, "")}
+	}
+	return nil
 }
 
-// callerDataMutationElementsHandedTo is the collection whose elements a callback's parameter takes, nil for any other
-// parameter. A `reduce` with nothing to start from starts from the first element, so its running value is one too.
-func callerDataMutationElementsHandedTo(
+// callerDataMutationIsRunByMethod says whether a call is of one of the language's methods that hand a callback the
+// elements they go through, and callback is what it's handed first: a function written there, or a name for one.
+func callerDataMutationIsRunByMethod(
 	program rule.Program,
 	typeChecker *checker.Checker,
-	parameter *ast.Node,
-) *ast.Node {
-	function := parameter.Parent
-	call := ast.WalkUpParenthesizedExpressions(function.Parent)
+	call *ast.Node,
+	callback *ast.Node,
+) bool {
 	if call == nil || call.Kind != ast.KindCallExpression || len(call.Arguments()) == 0 ||
-		ast.SkipParentheses(call.Arguments()[0]) != function {
-		return nil
+		ast.SkipParentheses(call.Arguments()[0]) != callback {
+		return false
 	}
 	callee := ast.SkipParentheses(call.Expression())
-	if callee.Kind != ast.KindPropertyAccessExpression {
-		return nil
+	return callee.Kind == ast.KindPropertyAccessExpression &&
+		len(callerDataMutationElementCallbacks[callee.Name().Text()]) != 0 &&
+		rule.IsLanguageLibraryComputation(program, typeChecker.GetSymbolAtLocation(callee.Name()))
+}
+
+// callerDataMutationHandedByMethod is what such a call hands a parameter of its callback, for a change that lies depth
+// elements down in it by way of property: an element, or the whole that is gone through, which every method but a sort
+// hands over last. A reducer's running value is what the `reduce` starts from, the first element where that is nothing,
+// and then whatever the reducer gave back before.
+func callerDataMutationHandedByMethod(
+	call *ast.Node,
+	parameter *ast.Node,
+	depth int,
+	property string,
+) []callerDataMutationHanded {
+	callee := ast.SkipParentheses(call.Expression())
+	elements := callerDataMutationElementCallbacks[callee.Name().Text()]
+	last := elements[0] + 2
+	place, isRest := callerDataMutationPlaceOf(parameter)
+	depthThere := depth
+	if isRest {
+		depthThere--
 	}
-	access := callee.AsPropertyAccessExpression()
-	method, place := access.Name().Text(), slices.Index(function.Parameters(), parameter)
-	isStart := (method == "reduce" || method == "reduceRight") && place == 0 && len(call.Arguments()) == 1
-	if !isStart && !slices.Contains(callerDataMutationElementCallbacks[method], place) ||
-		!rule.IsLanguageLibraryComputation(program, typeChecker.GetSymbolAtLocation(access.Name())) {
-		return nil
+	var handed []callerDataMutationHanded
+	for at := place; depthThere >= 0 && (at == place || isRest && at <= last); at++ {
+		isRunning := at == 0 && elements[0] == 1
+		switch {
+		case isRunning && len(call.Arguments()) > 1:
+			handed = append(handed, callerDataMutationOneOf(depthThere, property, call.Arguments()[1])...)
+		case isRunning || slices.Contains(elements, at):
+			handed = append(handed, callerDataMutationPartOf(callee.Expression(), depthThere+1, ""))
+		case at == last && len(elements) == 1:
+			handed = append(handed, callerDataMutationOneOf(depthThere, property, callee.Expression())...)
+		}
+		if isRunning {
+			answers := callerDataMutationAnswersOf(parameter.Parent)
+			handed = append(handed, callerDataMutationOneOf(depthThere, property, answers...)...)
+		}
 	}
-	return access.Expression
+	return handed
+}
+
+// callerDataMutationAnswersOf are the expressions a function gives back.
+func callerDataMutationAnswersOf(function *ast.Node) []*ast.Node {
+	if function.Body().Kind != ast.KindBlock {
+		return []*ast.Node{function.Body()}
+	}
+	var answers []*ast.Node
+	ast.ForEachReturnStatement(function.Body(), func(statement *ast.Node) bool {
+		if statement.Expression() != nil {
+			answers = append(answers, statement.Expression())
+		}
+		return false
+	})
+	return answers
+}
+
+// callerDataMutationPlaceOf is the place in a call whose argument a parameter takes, and whether it takes all from
+// there on. `this: Cart` is declared as a parameter and handed over by nobody.
+func callerDataMutationPlaceOf(parameter *ast.Node) (place int, isRest bool) {
+	parameters := parameter.Parent.Parameters()
+	place = slices.Index(parameters, parameter)
+	if place > 0 && parameters[0].Name().Kind == ast.KindIdentifier && parameters[0].Name().Text() == "this" {
+		place--
+	}
+	return place, parameter.AsParameterDeclaration().DotDotDotToken != nil
 }
 
 // callerDataMutationHandedOver are the arguments a call gives a changed parameter: the one at its place, or for a rest
@@ -628,14 +697,9 @@ func callerDataMutationElementsHandedTo(
 // leaves the argument out hands over the parameter's default, which may be another thing it was handed, `into = rows`,
 // and nothing where there is none.
 func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChange) []callerDataMutationHanded {
-	parameters := change.helper.Parameters()
-	place := change.position
-	if place > 0 && parameters[0].Name().Kind == ast.KindIdentifier && parameters[0].Name().Text() == "this" {
-		// `this: Cart` is declared as a parameter and handed over by nobody.
-		place--
-	}
+	parameter := change.helper.Parameters()[change.position]
+	place, isRest := callerDataMutationPlaceOf(parameter)
 	depth := change.depth
-	isRest := parameters[change.position].AsParameterDeclaration().DotDotDotToken != nil
 	if isRest {
 		depth--
 	}
@@ -652,7 +716,7 @@ func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChang
 			handed = append(handed, callerDataMutationOneOf(depth, change.property, argument)...)
 		}
 	}
-	if usual := parameters[change.position].Initializer(); usual != nil && len(handed) == 0 {
+	if usual := parameter.Initializer(); usual != nil && len(handed) == 0 {
 		return callerDataMutationOneOf(depth, change.property, usual)
 	}
 	return handed

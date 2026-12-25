@@ -409,7 +409,7 @@ func TestAHelperHandedOnReportsAndAnExportedOneDoesNot(test *testing.T) {
 		{"handed to a method that runs it", []string{
 			strip,
 			"export function toPublic(entries: EntryInterface[]): EntryInterface[] { entries.forEach(strip); return entries; }",
-		}, []string{"entry.status"}},
+		}, []string{"call entries.forEach(strip)"}},
 		{"run through a method of its own", []string{
 			strip,
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip.call(null, entry); return entry; }",

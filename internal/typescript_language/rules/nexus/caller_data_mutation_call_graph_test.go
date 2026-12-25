@@ -11,13 +11,14 @@ import (
 )
 
 // callerDataMutationGraphProbe reports what a call graph holds of the subject file, a finding for each call, `outer
-// calls inner`, where `the module` is the top level, and one for each function handed on or exported.
+// calls inner`, where `the module` is the top level, and one for each function handed on, run by a method or exported.
 func callerDataMutationGraphProbe(
 	graphOf func(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph,
 ) rule.Rule[rule.NoOptions] {
 	return rule.Rule[rule.NoOptions]{
 		Name:             "test/caller-data-mutation-graph",
 		NeedsTypeChecker: true,
+		ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			return rule.Listeners{
 				ast.KindSourceFile: func(node *ast.Node) {
@@ -34,6 +35,11 @@ func callerDataMutationGraphProbe(
 					for function := range graph.escapes {
 						ruleContext.ReportNode(function, rule.Message{
 							Id: "handed on " + callerDataMutationNameOf(function).Text(),
+						})
+					}
+					for function := range graph.runs {
+						ruleContext.ReportNode(function, rule.Message{
+							Id: "run by a method " + callerDataMutationNameOf(function).Text(),
 						})
 					}
 					for function := range graph.exported {
@@ -80,7 +86,7 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 		{"an arrow that calls itself", []string{
 			"const walk = (entry: EntryInterface): void => { if(entry.child) walk(entry.child); };",
 		}, nil, []string{"walk calls walk"}},
-		{"a function handed on, by its name, in an object, through a method of its own", []string{
+		{"a function handed on, by its name to a method, in an object, through a method of its own", []string{
 			"const first = (entry: EntryInterface): void => { use(entry); };",
 			"const second = (entry: EntryInterface): void => { use(entry); };",
 			"function third(entry: EntryInterface): void { use(entry); }",
@@ -89,7 +95,7 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 			"    use({ second });",
 			"    third.call(null, entries[0]!);",
 			"}",
-		}, []string{"handed on third"}, []string{"handed on first", "handed on second", "handed on third"}},
+		}, []string{"handed on third"}, []string{"handed on second", "handed on third", "run by a method first"}},
 		{"a function exported by a statement of its own, which hands it to nobody here", []string{
 			"const first = (entry: EntryInterface): void => { use(entry); };",
 			"function second(entry: EntryInterface): void { use(entry); }",

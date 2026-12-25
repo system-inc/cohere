@@ -14,23 +14,30 @@ import (
 const callerDataMutationRandomPrograms = 300
 
 // callerDataMutationRandomFunction is one function of a random file, which takes two lists: whether another file can
-// call it, whether it gives something back or prints, the parameters it changes itself, and its calls.
+// call it, whether it gives something back, its second list among them, or prints, the parameters it changes itself,
+// and its calls.
 type callerDataMutationRandomFunction struct {
-	isExported bool
-	answers    bool
-	prints     bool
-	changes    [2]bool
-	calls      []callerDataMutationRandomCall
+	isExported  bool
+	answers     bool
+	givesSecond bool
+	prints      bool
+	changes     [2]bool
+	calls       []callerDataMutationRandomCall
 }
 
-// callerDataMutationRandomCall is a call of another function, and what it hands over: the calling function's own first
-// or second parameter, by its place, or one of callerDataMutationRandomValues.
+// callerDataMutationRandomCall is a call of another function, by itself or by a method that runs it, and what it hands
+// over: the calling function's own first or second parameter, by its place, or one of callerDataMutationRandomValues.
 type callerDataMutationRandomCall struct {
 	callee int
+	form   int
 	handed [2]int
 }
 
 const (
+	// callerDataMutationRandomForEach runs the function on a list that holds the first alone, which leaves the second
+	// a number, and callerDataMutationRandomReduce starts from the first and goes through a list of the second.
+	callerDataMutationRandomForEach = 1
+	callerDataMutationRandomReduce  = 2
 	// callerDataMutationRandomCopy is a copy of the calling function's first parameter, and
 	// callerDataMutationRandomHeld a list the module holds.
 	callerDataMutationRandomCopy = 2
@@ -69,7 +76,8 @@ func (file callerDataMutationRandomFile) isLeftToCalls(function int) bool {
 	return !file[function].isExported || !file[function].answers && !file.reaches(function, func(reached int) bool {
 		return file[reached].prints ||
 			slices.ContainsFunc(file[reached].calls, func(call callerDataMutationRandomCall) bool {
-				return slices.Contains(call.handed[:], callerDataMutationRandomHeld) && changesAnything(call.callee)
+				return call.form == 0 && slices.Contains(call.handed[:], callerDataMutationRandomHeld) &&
+					changesAnything(call.callee)
 			})
 	})
 }
@@ -89,9 +97,18 @@ func (file callerDataMutationRandomFile) wanted() []string {
 		seen[[2]int{function, place}] = true
 		for caller := range file {
 			for index, call := range file[caller].calls {
-				if handed := call.handed[place]; call.callee != function || handed > 1 {
+				if call.callee != function {
 					continue
-				} else if file.isLeftToCalls(caller) {
+				}
+				if call.form == callerDataMutationRandomReduce && place == 0 && file[function].givesSecond {
+					// What it gave back is the first list of the next turn.
+					judgeCalls(function, 1)
+				}
+				handed := call.handed[place]
+				if handed > 1 || call.form == callerDataMutationRandomForEach && place == 1 {
+					continue
+				}
+				if file.isLeftToCalls(caller) {
 					judgeCalls(caller, handed)
 				} else if first, isFound := found[[2]int{caller, handed}]; !isFound || index < first {
 					found[[2]int{caller, handed}] = index
@@ -135,7 +152,7 @@ func (file callerDataMutationRandomFile) written(order []int) (string, map[int]s
 		}
 		answer := "void"
 		if declared.answers {
-			answer = "number"
+			answer = "unknown"
 		}
 		fmt.Fprintf(&text, "const step%d = (first: number[], second: number[]): %s => { ", function, answer)
 		if declared.prints {
@@ -150,10 +167,21 @@ func (file callerDataMutationRandomFile) written(order []int) (string, map[int]s
 		for index, call := range declared.calls {
 			text.WriteString("if(first.length > 9) ")
 			places[text.Len()] = fmt.Sprintf("%d call %d", function, index)
-			fmt.Fprintf(&text, "step%d(%s, %s); ", call.callee,
-				callerDataMutationRandomValues[call.handed[0]], callerDataMutationRandomValues[call.handed[1]])
+			first := callerDataMutationRandomValues[call.handed[0]]
+			second := callerDataMutationRandomValues[call.handed[1]]
+			switch call.form {
+			case callerDataMutationRandomForEach:
+				fmt.Fprintf(&text, "[%s].forEach(step%d); ", first, call.callee)
+			case callerDataMutationRandomReduce:
+				fmt.Fprintf(&text, "[%s].reduce(step%d, %s); ", second, call.callee, first)
+			default:
+				fmt.Fprintf(&text, "step%d(%s, %s); ", call.callee, first, second)
+			}
 		}
-		if declared.answers {
+		switch {
+		case declared.answers && declared.givesSecond:
+			text.WriteString("return second; ")
+		case declared.answers:
 			text.WriteString("return 1; ")
 		}
 		text.WriteString("};\n")
@@ -175,9 +203,10 @@ func TestRandomHelpersAreJudgedAsThePlainModelHasThem(test *testing.T) {
 				isExported: random.Intn(2) == 0, answers: random.Intn(3) == 0, prints: random.Intn(8) == 0,
 				changes: [2]bool{random.Intn(4) == 0, random.Intn(5) == 0},
 			}
+			made.givesSecond = made.answers && random.Intn(2) == 0
 			for range random.Intn(4) {
 				made.calls = append(made.calls, callerDataMutationRandomCall{
-					callee: random.Intn(len(file)),
+					callee: random.Intn(len(file)), form: random.Intn(3),
 					handed: [2]int{
 						random.Intn(len(callerDataMutationRandomValues)),
 						random.Intn(len(callerDataMutationRandomValues)),
