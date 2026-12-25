@@ -12,5 +12,8 @@ file keeps `withJoker` to itself, every call hands it something new, and it lets
 read again, `const deck = withJoker(kept); compare(kept, deck);`, or the helper keeps it or hands it to a function that
 can't be read, the change is reported as before.
 
+A trap of a `Proxy` is quiet too, `set(target, key, value) { return Reflect.set(target, key, value); }`, since carrying
+out the write is its job. `target[key] = value` in one was reported before.
+
 A comment that silences a write which is quiet now does nothing, and `unused-disable` names it. Where a helper means to
 use up what it's handed and gives an answer as well, `takeLine(words)`, `MutatedType` on that parameter says so.

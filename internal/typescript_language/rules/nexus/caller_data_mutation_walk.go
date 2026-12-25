@@ -188,7 +188,7 @@ func callerDataMutationDeclaredWith(
 	property string,
 ) (parameter *callerDataMutationReached, values []callerDataMutationHanded, isKnown bool) {
 	declared := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol)
-	if declared != nil && !correctnessNoCallerDataMutationIsCallback(declared.Parent) {
+	if declared != nil && !correctnessNoCallerDataMutationIsCallback(ruleContext, declared.Parent) {
 		return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}, nil, true
 	}
 	declaration := rule.DeclarationsIn(ruleContext.SourceFile, symbol)[0]

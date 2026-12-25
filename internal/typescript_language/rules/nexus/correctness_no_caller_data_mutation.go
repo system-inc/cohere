@@ -74,7 +74,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //	invalid: function patched(order: OrderInterface, patch: PatchInterface) { return Object.assign(order, patch); }
 //	invalid: function headed(lines: string[], title: string) { [lines[0], lines[1]] = [title, '']; return lines; }
 //	valid:   function swapped(lines: string[]) { [lines[0], lines[1]] = [lines[1], lines[0]]; return lines; }
-//	valid:  function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
+//	valid:   function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
 //	valid:   function listen(port: MessagePort) { port.onmessage = handle; }
 //	valid:   rows.forEach(function(row) { row.seen = true; });
 //	valid:   function addItem(cart: CartInterface, item: ItemInterface): void { cart.items.push(item); }
@@ -573,7 +573,7 @@ func correctnessNoCallerDataMutationOrigin(
 		symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
 			function := parameter.Parent
-			if function != nil && !walk.isStateAsked && !correctnessNoCallerDataMutationIsCallback(function) &&
+			if function != nil && !walk.isStateAsked && !correctnessNoCallerDataMutationIsCallback(ruleContext, function) &&
 				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
@@ -894,8 +894,11 @@ func correctnessNoCallerDataMutationParameterOf(ruleContext rule.Context, symbol
 
 // correctnessNoCallerDataMutationIsCallback says whether a function is a function expression or arrow
 // handed straight to a call or `new`. An immediately invoked one counts too: its argument is written
-// at the same place, as visible as a callback's.
-func correctnessNoCallerDataMutationIsCallback(function *ast.Node) bool {
+// at the same place, as visible as a callback's. So does a trap of a `Proxy`, which the language calls.
+func correctnessNoCallerDataMutationIsCallback(ruleContext rule.Context, function *ast.Node) bool {
+	if callerDataMutationIsTrap(ruleContext, function) {
+		return true
+	}
 	if function.Kind != ast.KindFunctionExpression && function.Kind != ast.KindArrowFunction {
 		return false
 	}

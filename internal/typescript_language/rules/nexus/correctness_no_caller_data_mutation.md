@@ -429,6 +429,9 @@ Each is a missed finding, never a false one.
   invoked on the spot. A reduce accumulator is the reduce's own value, and an element `forEach` hands
   over belongs to the code iterating it, on the same page. The cost: `Object.entries(byGroup).map(function([group, items]) { return items.sort(...); })`
   reorders the caller's arrays and is not reported.
+- **A trap of a `Proxy`**, `new Proxy(order, { set(target, key, value) { return Reflect.set(target, key, value); } })`:
+  carrying out the write is what a trap is for, however it's written. It's known by the language's own
+  `ProxyHandler`, in an object that is typed as one or a class that implements it.
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
 - **A parameter the function reassigns** anywhere, its defaults included: a write may land in the copy.
