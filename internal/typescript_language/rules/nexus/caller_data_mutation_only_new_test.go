@@ -105,10 +105,44 @@ func TestAHelperHandedAValueMadeInTheCallIsQuiet(test *testing.T) {
 			"class Names extends Array<string> { constructor() { super(); all.push(this); } }",
 			callerDataMutationDealing("return turn(new Names());"),
 		}, false},
+		{"a class of the project's called Array", []string{
+			"const all: string[] = [];",
+			"class Array { constructor() { return all; } }",
+			callerDataMutationDealing("return turn(new Array() as unknown as string[]);"),
+		}, false},
+		{"the caller's own list behind a Proxy", of("new Proxy(entries, {})"), false},
+		{"the caller's own list, which `new Object` gives back", of("new Object(entries) as EntryInterface[]"), false},
 		{"what is assigned somewhere on the way", []string{
 			"let held: EntryInterface[] = [];", callerDataMutationDealing("return turn(held = [...entries]);"),
 		}, false},
 		{"a list in a spread of arguments", of("...[[...entries]]"), false},
+	})
+}
+
+// Each of the language's collections is new where a `new` makes it, and a Proxy or a `new Object` around the caller's
+// own is still the caller's.
+func TestAHelperHandedACollectionANewMakes(test *testing.T) {
+	test.Parallel()
+
+	// put is a helper that changes a collection, handed value and an entry to use as a key.
+	put := func(kind string, change string, value string) []string {
+		return []string{
+			"type AllType = " + kind + ";",
+			"function put(all: AllType, entry: EntryInterface): AllType { " + change + " return all; }",
+			"export function made(all: AllType, entry: EntryInterface): unknown { return put(" + value + ", entry); }",
+		}
+	}
+	const weakMap = "WeakMap<EntryInterface, number>"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a Map", put("Map<string, number>", "all.set('a', 1);", "new Map(all)"), nil},
+		{"a Set", put("Set<EntryInterface>", "all.add(entry);", "new Set(all)"), nil},
+		{"a WeakMap", put(weakMap, "all.set(entry, 1);", "new WeakMap([[entry, 0]])"), nil},
+		{"a WeakSet", put("WeakSet<EntryInterface>", "all.add(entry);", "new WeakSet([entry])"), nil},
+
+		{"the caller's own Set behind a Proxy", put(
+			"Set<EntryInterface>", "all.add(entry);", "new Proxy(all, {})"), []string{"all.add"}},
+		{"the caller's own Map, which `new Object` gives back", put(
+			"Map<string, number>", "all.set('a', 1);", "new Object(all) as AllType"), []string{"all.set"}},
 	})
 }
 
