@@ -396,7 +396,7 @@ func (judgment *schemaSerializationJudgment) answerTokens(node *ast.Node, uses [
 		between := ruleContext.SourceFile.Text()[min(from, childRange.Pos()):childRange.Pos()]
 		tokens = append(tokens, text.WhitespaceFields(between)...)
 		tokens = append(tokens, judgment.answerTokens(child, uses)...)
-		from = min(max(from, childRange.End()), nodeRange.End())
+		from = childRange.End()
 	}
 	return append(tokens, text.WhitespaceFields(ruleContext.SourceFile.Text()[from:nodeRange.End()])...)
 }
