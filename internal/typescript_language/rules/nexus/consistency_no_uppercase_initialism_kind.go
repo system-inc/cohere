@@ -43,21 +43,25 @@ func judgeUppercaseInitialismApiKeys(ruleContext rule.Context, program rule.Prog
 	if ruleContext.TypeChecker == nil || program == nil {
 		return
 	}
-	for _, key := range apiKeysOf(ruleContext.TypeChecker, program, call) {
+	object := keysObjectOf(call)
+	if object == nil {
+		return
+	}
+	// The keys come first and whose call it is after, since that is the checker's to answer and nearly no object has a
+	// key to report.
+	keys := spelledKeysOf(object, func(text string) bool {
+		return word_casing.WordCased(text) != text && file_name_words.IsPascalCase(text)
+	})
+	if len(keys) == 0 || !isApiMaker(ruleContext.TypeChecker, program, call.Expression()) {
+		return
+	}
+	for _, key := range keys {
 		suggestion, isCertain := word_casing.SuggestedName(key.text)
-		switch {
-		case suggestion == key.text || !file_name_words.IsPascalCase(key.text):
-		case isCertain && apiKeyPattern.MatchString(suggestion):
-			ruleContext.ReportNode(
-				key.name,
-				uppercaseInitialismMessage(uppercaseInitialismApiKeyText, key.text, suggestion),
-			)
-		default:
-			ruleContext.ReportNode(
-				key.name,
-				uppercaseInitialismMessage(uppercaseInitialismApiKeyUnspelledText, key.text, ""),
-			)
+		message := uppercaseInitialismMessage(uppercaseInitialismApiKeyUnspelledText, key.text, "")
+		if isCertain && apiKeyPattern.MatchString(suggestion) {
+			message = uppercaseInitialismMessage(uppercaseInitialismApiKeyText, key.text, suggestion)
 		}
+		ruleContext.ReportNode(key.name, message)
 	}
 }
 

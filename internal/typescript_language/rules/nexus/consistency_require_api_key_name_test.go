@@ -323,6 +323,8 @@ func TestConsistencyNoUppercaseInitialismJudgesAnApisKeys(test *testing.T) {
 		{"a spelling Nexus would refuse", orderApi("XPostURL: Api.read(1)"), "uppercaseInitialismApiKeyUnspelled",
 			`"XPostURL"`},
 		{"an object with no Api about it", "export const functions = { ReadURL: Api.read(1) };\n", "", ""},
+		{"the object another call takes",
+			"export const Described = Api.described('Orders', { ReadURL: Api.read(1) });\n", "", ""},
 		{"a key spelled as words", orderApi("ReadUrl: Api.read(1)"), "", ""},
 	} {
 		test.Run(row.name, func(test *testing.T) {

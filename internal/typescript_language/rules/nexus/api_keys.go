@@ -64,23 +64,37 @@ type apiKey struct {
 	member *ast.Node
 }
 
-// apiKeysOf is the keys of the Api a call makes, in order, and none when it makes none. A key the source doesn't spell,
-// computed from a value or brought in by a spread, isn't among them.
+// apiKeysOf is the keys of the Api a call makes, in order, and none when it makes none.
 func apiKeysOf(typeChecker *checker.Checker, program rule.Program, call *ast.Node) []apiKey {
+	object := keysObjectOf(call)
+	if object == nil || !isApiMaker(typeChecker, program, call.Expression()) {
+		return nil
+	}
+	return spelledKeysOf(object, func(string) bool { return true })
+}
+
+// keysObjectOf is the object literal a call hands over where an Api's keys go, or nil. It is syntax alone, so nearly
+// every call is answered before the checker is asked whose the callee is.
+func keysObjectOf(call *ast.Node) *ast.Node {
 	arguments := call.Arguments()
 	if len(arguments) < 2 {
 		return nil
 	}
-	object := ast.SkipParentheses(arguments[1])
-	if object.Kind != ast.KindObjectLiteralExpression || !isApiMaker(typeChecker, program, call.Expression()) {
-		return nil
+	if object := ast.SkipParentheses(arguments[1]); object.Kind == ast.KindObjectLiteralExpression {
+		return object
 	}
-	keys := make([]apiKey, 0, len(object.Properties()))
+	return nil
+}
+
+// spelledKeysOf is an object literal's keys whose text isWanted accepts, in order. A key the source doesn't spell,
+// computed from a value or brought in by a spread, isn't among them.
+func spelledKeysOf(object *ast.Node, isWanted func(text string) bool) []apiKey {
+	var keys []apiKey
 	for _, member := range object.Properties() {
 		if member.Name() == nil {
 			continue
 		}
-		if text, isSpelled := ast.TryGetTextOfPropertyName(member.Name()); isSpelled {
+		if text, isSpelled := ast.TryGetTextOfPropertyName(member.Name()); isSpelled && isWanted(text) {
 			keys = append(keys, apiKey{name: member.Name(), text: text, member: member})
 		}
 	}
