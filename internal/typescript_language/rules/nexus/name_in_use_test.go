@@ -297,8 +297,9 @@ func TestTheInitialismRuleSuggestsNoInheritedName(test *testing.T) {
 			shelf + "export class Book extends Shelf { #fetchURL = 2; }\n", free, `Use "fetchUrl"`},
 		{"a parameter property", shelf + "export class Book extends Shelf { constructor(private rowID: number) " +
 			"{ super(); } }\n", taken, `a "rowId"`},
-		{"a parameter that is no property", shelf + "export class Book extends Shelf { constructor(rowID: number) " +
-			"{ super(); } }\n", free, `Use "rowId"`},
+		{"a parameter that is no property, whose new name another function has, so no fix renames it",
+			shelf + "export function read(rowId: number) { return rowId; }\n" +
+				"export class Book extends Shelf { constructor(rowID: number) { super(); } }\n", free, `Use "rowId"`},
 		{"a type parameter beside a member of the base", shelf + "export class Book<KeyID> extends Shelf " +
 			"{ key?: KeyID }\n", free, `Use "KeyId"`},
 		{"an implemented interface", shelf + "export class Book implements Lending { dueURL = ''; }\n", taken,
