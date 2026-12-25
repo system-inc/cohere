@@ -25,11 +25,13 @@ func TestATerminatedMixedRunLeavesNoChildBehind(test *testing.T) {
 	childPid := filepath.Join(marks, "child.pid")
 	compilerPid := filepath.Join(marks, "compiler.pid")
 	// A child that starts a long compile of its own and waits on it, as the child's types phase waits on
-	// swift build.
+	// swift build. The compile ends after five minutes, or once the test's folder is gone. So one that outlives the
+	// run ends by itself, and the test never has to end a process it knows only by a number in a file.
 	swiftBinary := fakeSwiftBinary(
 		test,
 		"echo $$ > '"+childPid+".partial' && mv '"+childPid+".partial' '"+childPid+"'\n"+
-			"sleep 300 &\necho $! > '"+compilerPid+".partial' && mv '"+compilerPid+".partial' '"+compilerPid+"'\nwait",
+			"(count=0; while [ -d '"+marks+"' ] && [ $count -lt 300 ]; do sleep 1; count=$((count + 1)); done) &\n"+
+			"echo $! > '"+compilerPid+".partial' && mv '"+compilerPid+".partial' '"+compilerPid+"'\nwait",
 	)
 	root := newRepository(test, nil)
 	writeTree(
@@ -51,7 +53,8 @@ func TestATerminatedMixedRunLeavesNoChildBehind(test *testing.T) {
 		deadline := time.Now().Add(2 * time.Minute)
 		for time.Now().Before(deadline) {
 			if contents, readError := os.ReadFile(path); readError == nil {
-				if pid, parseError := strconv.Atoi(strings.TrimSpace(string(contents))); parseError == nil {
+				// Above 1, since 0 and less stand for a group's processes or an account's.
+				if pid, parseError := strconv.Atoi(strings.TrimSpace(string(contents))); parseError == nil && pid > 1 {
 					return pid
 				}
 			}
@@ -85,16 +88,14 @@ func TestATerminatedMixedRunLeavesNoChildBehind(test *testing.T) {
 	}
 
 	// The child and its compiler are gone, or going: each was signaled before the run ended, and answers a
-	// signal until it is reaped, a moment later or seconds on a loaded machine. A minute is well inside the
-	// compile's 300s, so one that outlived the run can't end by itself first.
+	// signal until it is reaped, a moment later or seconds on a loaded machine. Signal 0 asks and ends nothing. A
+	// minute is well inside the compile's 300s, so one that outlived the run can't end by itself first.
 	for name, pid := range map[string]int{"child": childProcess, "compiler": compilerProcess} {
 		deadline := time.Now().Add(time.Minute)
 		for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
 			time.Sleep(20 * time.Millisecond)
 		}
 		if syscall.Kill(pid, 0) == nil {
-			// Ignored: a process gone by now is what the kill asks for, and the test fails below either way.
-			_ = syscall.Kill(pid, syscall.SIGKILL)
 			test.Errorf("the %s (pid %d) outlived the terminated run", name, pid)
 		}
 	}
