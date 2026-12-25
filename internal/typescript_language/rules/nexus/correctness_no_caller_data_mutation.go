@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -119,12 +120,12 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     than in a declaration file (`lib.*.d.ts`, `lib.dom.d.ts`, `@types/*`, a package's own types). A
 //     write with no declared property (an element of an array or tuple, or an index-signature key)
 //     counts when the receiver is the caller's data by this same test and its type is an array or
-//     tuple, one of the default library's data-shaped mapped types (`Record`, `Partial`, `Required`,
-//     `Pick`, `Omit`), or a type a source file declares. Only a property name or a literal key is
-//     resolved as a property: `buffer[offset]` resolves `offset` to the variable, which a source file
-//     declares. For a collection call, the collection is either the parameter itself or a property
-//     reached from it that passes the same test. `param.canvas.width = 10` is silent: `width` is the
-//     DOM's, and so is `element.dataset['x']`, a Record the DOM declares. An `Object.assign` writes each
+//     tuple, a type a source file declares, or one that `Record`, `Partial`, `Pick` or their kin make of
+//     the project's data, by any name (correctnessNoCallerDataMutationIsReshapedData). Only a property
+//     name or a literal key is resolved as a property: `buffer[offset]` resolves `offset` to the variable,
+//     which a source file declares. For a collection call, the collection is either the parameter itself
+//     or a property reached from it that passes the same test. `param.canvas.width = 10` is silent:
+//     `width` is the DOM's, and so is `element.dataset['x']`, a Record the DOM declares. An `Object.assign` writes each
 //     property its other arguments have, by their types, and counts when any one of those would. One that
 //     the first argument's type doesn't declare is a write as an undeclared key is, except in a function
 //     or a class, `Object.assign(run, { label })`, which is how one is given a property.
@@ -313,13 +314,6 @@ var correctnessNoCallerDataMutationWriters = map[string]map[string]bool{
 	"Set":     {"add": true, "delete": true, "clear": true},
 	"WeakMap": {"set": true, "delete": true},
 	"WeakSet": {"add": true, "delete": true},
-}
-
-// correctnessNoCallerDataMutationDataShapes are the default library's mapped types that only reshape
-// data: an object typed through one of them is a record of keys and values, never a host object.
-// `Readonly` is not here, since nothing can be written through it.
-var correctnessNoCallerDataMutationDataShapes = map[string]bool{
-	"Record": true, "Partial": true, "Required": true, "Pick": true, "Omit": true,
 }
 
 // correctnessNoCallerDataMutationWriterNames is every writer's name, the cheap gate a call passes
@@ -635,7 +629,6 @@ func correctnessNoCallerDataMutationOrigin(
 	case ast.KindBindingElement:
 		for _, source := range callerDataMutationUnpatterned(
 			ruleContext,
-			walk.program,
 			unwrapped,
 			depth,
 			property,
@@ -1099,21 +1092,49 @@ func correctnessNoCallerDataMutationHoldsData(ruleContext rule.Context, receiver
 }
 
 // correctnessNoCallerDataMutationIsDataHolder says whether a member that a type declares no property for is data by the
-// type alone: one of an array or a tuple, of a `Record` or its kin, or of a type a source file declares.
+// type alone: one of an array or a tuple, of a type a source file declares, or of one the language's helpers make from
+// the project's (correctnessNoCallerDataMutationIsReshapedData). A type parameter is what it extends. Each part of a
+// union or an intersection has to be such a type, since the member may be any part's: `HTMLElement & { label: string }`
+// is a host's.
 func correctnessNoCallerDataMutationIsDataHolder(ruleContext rule.Context, given *checker.Type) bool {
 	if given == nil {
 		return false
 	}
 	holder := checker.CheckerGetApparentType(ruleContext.TypeChecker, given)
-	if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, holder) {
-		return true
+	if type_checking.IsUnionType(holder) || type_checking.IsIntersectionType(holder) {
+		return !slices.ContainsFunc(holder.Types(), func(part *checker.Type) bool {
+			return !correctnessNoCallerDataMutationIsDataHolder(ruleContext, part)
+		})
 	}
-	if alias := checker.AliasOfType(holder); alias != nil && alias.Symbol() != nil &&
-		correctnessNoCallerDataMutationDataShapes[alias.Symbol().Name()] &&
-		rule.IsSymbolFromDefaultLibrary(ruleContext.Program, alias.Symbol()) {
-		return true
+	return checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, holder) ||
+		rule.IsDeclaredInASourceFile(checker.SymbolOfType(holder)) ||
+		correctnessNoCallerDataMutationIsReshapedData(ruleContext, holder)
+}
+
+// correctnessNoCallerDataMutationIsReshapedData says whether a type that one of the language's helpers makes, `Record`,
+// `Partial`, `Pick`, `Readonly` or their kin, is of the project's data, whatever name the project gives it. One that
+// keeps another type's properties is whose they are: `Partial<OrderType>` is the project's, and
+// `Partial<CSSStyleDeclaration>` a host's. One of both is the project's, which put them together. A table whose members
+// nothing declares, `Record<string, number>`, is the project's too, unless a package gives it its name.
+func correctnessNoCallerDataMutationIsReshapedData(ruleContext rule.Context, holder *checker.Type) bool {
+	isLibrarys := func(symbol *ast.Symbol) bool {
+		return rule.IsSymbolFromDefaultLibrary(ruleContext.Program, symbol)
 	}
-	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(holder))
+	if holder.ObjectFlags()&checker.ObjectFlagsMapped == 0 || !isLibrarys(checker.SymbolOfType(holder)) {
+		return false
+	}
+	if alias := checker.AliasOfType(holder); alias != nil && !isLibrarys(alias.Symbol()) &&
+		!rule.IsDeclaredInASourceFile(alias.Symbol()) {
+		return false
+	}
+	isDeclared := false
+	for _, property := range ruleContext.TypeChecker.GetPropertiesOfType(holder) {
+		if rule.IsDeclaredInASourceFile(property) {
+			return true
+		}
+		isDeclared = isDeclared || len(property.Declarations()) > 0
+	}
+	return !isDeclared
 }
 
 // correctnessNoCallerDataMutationIsWriter says whether a method name resolves to one of writers, the default library's
