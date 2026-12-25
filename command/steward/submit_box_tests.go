@@ -31,6 +31,8 @@ type submitBoxTests struct {
 	// environment is go test's, and common what every run of it is given.
 	environment []string
 	common      []string
+	// sharded are the packages that run in shards, each a run of its own after the one of every other package.
+	sharded []gotest.ShardRow
 	// inTurn is whether each run waits for the one before it, where the disk is too small for all of them at once.
 	inTurn bool
 }
@@ -57,14 +59,14 @@ func startSubmitBoxTests(
 	return testing
 }
 
-// start starts go test of the packages patterns name, and of each row's tests.
+// start starts go test of the packages patterns name, of each sharded package, and of each row's tests.
 func (testing *submitBoxTests) start(patterns []string) {
-	start := func(run *submitBoxTestRun, arguments ...string) {
+	start := func(run *submitBoxTestRun, name string, arguments ...string) {
 		testing.runs = append(testing.runs, run)
 		if run.startError != nil {
 			return
 		}
-		run.command = exec.Command("go", slices.Concat([]string{"test", "-json"}, testing.common, arguments)...)
+		run.command = exec.Command(name, arguments...)
 		run.command.Dir, run.command.Env = testing.tree, testing.environment
 		run.command.Stdout, run.command.Stderr = &run.output, &run.output
 		run.startError = run.command.Start()
@@ -72,14 +74,23 @@ func (testing *submitBoxTests) start(patterns []string) {
 			run.isEnded, run.endError = true, run.command.Wait()
 		}
 	}
-	start(&submitBoxTestRun{}, patterns...)
+	goTest := func(run *submitBoxTestRun, arguments ...string) {
+		start(run, "go", slices.Concat([]string{"test", "-json"}, testing.common, arguments)...)
+	}
+	// go test of no pattern tests the folder it runs in, so where every package runs in shards there is no such run.
+	if len(patterns) > 0 || len(testing.sharded) == 0 {
+		goTest(&submitBoxTestRun{}, patterns...)
+	}
+	for _, row := range testing.sharded {
+		start(&submitBoxTestRun{isSharded: true}, "bash", "-c", submitMacShards(row, macBoxCores()))
+	}
 	for _, row := range testing.rows {
 		run := &submitBoxTestRun{tagged: &row}
 		selection, selectionError := tagged_tests.Run(testing.tree, row, false)
 		names, namesError := tagged_tests.Names(filepath.Join(testing.tree, filepath.FromSlash(row.Directory)),
 			row.Tag, false)
 		run.selected, run.startError = names, errors.Join(selectionError, namesError)
-		start(run, "-tags", row.Tag, "-run", selection, "./"+row.Directory)
+		goTest(run, "-tags", row.Tag, "-run", selection, "./"+row.Directory)
 	}
 }
 

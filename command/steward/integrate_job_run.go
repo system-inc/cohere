@@ -1303,8 +1303,10 @@ func (job *integrateJobRun) measure() (string, int) {
 	// on main's own landing, and nothing is built or timed (#0g9pbgt). This reads git alone, so it needs no baseline:
 	// the baseline's own same-binary skip below needs one handed, taken on this very box and while it was quiet, which
 	// a box rarely is (J-ttynkm3 timed 115 s for a test-only change).
-	if differs := buildInputsDiffer(job.repository, job.merge+"^1", job.merge, measuredSource, measuredAlso,
-		"the measured cohere", true); differs == "" {
+	// Trees that can't be read show nothing the same, so the merge is measured.
+	froms, tos, treesError := readTreeListings(job.repository, job.merge+"^1", job.merge)
+	if treesError == nil && buildInputsDiffer(job.repository, froms, tos, measuredSource, measuredAlso,
+		"the measured cohere", true) == "" {
 		record := performanceFile{
 			Schema:     performanceSchema,
 			Commit:     job.merge,

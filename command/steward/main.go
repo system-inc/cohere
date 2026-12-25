@@ -29,8 +29,6 @@
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
 //	go run ./command/steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]
 //	                                               the whole tree readers' stage alone on a checkout of the merge
-//	go run ./command/steward global-update install|uninstall
-//	                                               the agent keeping the npm global cohere new (global_update.go)
 //
 // Every one of them but describe, explain, release, status, quiet, worktree, swift-toolchain and whole-tree
 // takes a token from the machine's pool, in arrival order, and runs with Go held to the token's share of the cores
@@ -105,8 +103,6 @@ func runCommandLine() int {
 		return binariesChangedVerb(os.Args[2:])
 	case "go-bump":
 		return goBumpVerb(os.Args[2:])
-	case "global-update":
-		return globalUpdateVerb(os.Args[2:])
 	case "verify":
 		// verify --fast is the fast tier, run as a test run is (fast.go).
 		if len(os.Args) > 2 && os.Args[2] == fastFlag {
@@ -153,8 +149,6 @@ func usage() int {
 		"       steward measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
 		"       steward binaries-changed   whether the released binaries changed since the last v0.2.N tag\n"+
 		"       steward go-bump   cohere's pins moved onto go.dev's newest stable Go, or that it builds with it\n"+
-		"       steward global-update install|uninstall   the launchd agent that keeps the npm global cohere on the "+
-		"newest release\n"+
 		"       steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]\n"+
 		"         the whole tree readers' stage alone, run at the top of a checkout of the merge\n"+
 		"       steward verify [--message <what it integrates>]   what the runner's STEWARD_RUN_REASON "+

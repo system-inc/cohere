@@ -42,7 +42,7 @@ const runRecordBound = 10 << 20
 type runRecord struct {
 	// Started is when the run arrived for its token, before any wait.
 	Started time.Time `json:"started"`
-	// Verb is the steward verb the run is: exec, test, build, vet, verify, submit or global-update.
+	// Verb is the steward verb the run is: exec, test, build, vet, verify or submit.
 	Verb string `json:"verb"`
 	// What is the work as its ticket and its holder line describe it.
 	What string `json:"what"`

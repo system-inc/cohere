@@ -371,7 +371,7 @@ const wholeTreeGoFound = `  wholeTreeGo=$(command -v go) || refuse "no go on the
 // wholeTreeGoBlock says, in a build of the whole tree readers, the go the readers' tests start and the environment they
 // read, as this build has them, which their run will (wholeTreeGo): the root wholeTreeGoFound found, and when that is
 // the pinned toolchain's root the digest the script checked it against before anything ran
-// (sharedBoxToolchainCheck), which a key holds in place of its path (goRootDigest); that go's caches and settings,
+// (sharedBoxToolchainCheck), which a key holds in place of its path (folderDigest); that go's caches and settings,
 // the `CGO_ENABLED` it answers under this whole `PATH`, which a reader's go child is held at, and each `GO` and `CGO_`
 // variable and each name the build was asked of (wholeTreeVariables), each value in base64.
 const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $wholeTreeRoot"

@@ -21,19 +21,19 @@ import (
 // moments before and says (wholeTreeGoBlock), so the job reads it then and hashes nothing, and any other go is digested
 // here by the same rule, so one toolchain names one digest whichever way it was read.
 
-// goRootDigest is the digest of the go root at root as sharedBoxToolchainCheck takes it: every regular file beneath it,
-// each as sha256sum prints it, its sha256 and its path from the root after `./`, in the byte order of those paths, and
-// that listing's sha256, the files hashed across every core (acrossCores). A link anywhere beneath it is refused, as
-// the check refuses one, since the digest can't vouch for what it points at. It returns the digest and how many files
-// it read, or why it couldn't.
-func goRootDigest(root string) (string, int, error) {
+// folderDigest is the digest of the folder at root as sharedBoxToolchainCheck takes a go root's: every regular file
+// beneath it, each as sha256sum prints it, its sha256 and its path from the root after `./`, in the byte order of those
+// paths, and that listing's sha256, the files hashed across every core (acrossCores). A link anywhere beneath it is
+// refused, as the check refuses one, since the digest can't vouch for what it points at. It returns the digest and how
+// many files it read, or why it couldn't. A key holds a go root by it, and the Swift tests' key their xcodegen.
+func folderDigest(root string) (string, int, error) {
 	paths := []string{}
 	walkError := filepath.WalkDir(root, func(walked string, entry fs.DirEntry, walkError error) error {
 		if walkError != nil {
 			return walkError
 		}
 		if entry.Type()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("%s is a link, which the toolchain's digest can't vouch for", walked)
+			return fmt.Errorf("%s is a link, which a digest of its folder can't vouch for", walked)
 		}
 		if entry.Type().IsRegular() {
 			relative, relativeError := filepath.Rel(root, walked)
@@ -45,7 +45,7 @@ func goRootDigest(root string) (string, int, error) {
 		return nil
 	})
 	if walkError != nil {
-		return "", 0, fmt.Errorf("walking the go root %s: %w", root, walkError)
+		return "", 0, fmt.Errorf("walking %s to digest it: %w", root, walkError)
 	}
 	// The check sorts the paths as bytes (LC_ALL=C sort -z), which a walk's own order isn't for a name holding a byte
 	// below the slash.
@@ -59,7 +59,7 @@ func goRootDigest(root string) (string, int, error) {
 	listing := sha256.New()
 	for index, path := range paths {
 		if failures[index] != nil {
-			return "", 0, fmt.Errorf("reading the go root's %s: %w", path, failures[index])
+			return "", 0, fmt.Errorf("reading %s in %s to digest it: %w", path, root, failures[index])
 		}
 		fmt.Fprintf(listing, "%s  %s\n", digests[index], path)
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -236,21 +237,34 @@ func lastRelease(repository string, tags []listedTag) (listedTag, []string, erro
 }
 
 // binariesChanged names, of releasedBinaries in their order, each whose inputs differ between released, the last
-// release's commit, and head, both read in repository, with the first input that differs for each.
+// release's commit, and head, both read in repository, with the first input that differs for each. Each revision's
+// tree and each pin is read once for all of them, since most are built from the same files and every read starts a git.
+// A tree that can't be read counts as changed for each, since only a binary shown the same is not.
 func binariesChanged(repository string, released string, head string) ([]string, []string) {
 	changed, because := []string{}, []string{}
+	froms, tos, treesError := readTreeListings(repository, released, head)
+	pinned := map[string]string{}
 	for _, binary := range releasedBinaries {
-		differs := pinsDiffer(repository, released, head, binary.pins)
+		differs := ""
+		for _, pin := range binary.pins {
+			if _, read := pinned[pin.what]; !read {
+				pinned[pin.what] = pinDiffers(repository, released, head, pin)
+			}
+			differs = cmp.Or(differs, pinned[pin.what])
+		}
+		if differs == "" && treesError != nil {
+			differs = "the tree " + binary.name + " is built from, which could not be read"
+		}
 		for _, start := range binary.starts {
 			if differs == "" {
-				differs = buildInputsDiffer(repository, released, head, start, binary.also, binary.name, true)
+				differs = buildInputsDiffer(repository, froms, tos, start, binary.also, binary.name, true)
 			}
 		}
 		if differs == "" {
-			differs = pathsDiffer(repository, released, head, binary.also, binary.name)
+			differs = pathsDiffer(froms, tos, binary.also)
 		}
 		if differs == "" && binary.shipped != "" {
-			differs = shippedDiffer(repository, released, head, binary.shipped, binary.shippedIgnore, binary.name)
+			differs = shippedDiffer(repository, froms, tos, binary.shipped, binary.shippedIgnore)
 		}
 		if differs != "" {
 			changed = append(changed, binary.name)
@@ -267,20 +281,17 @@ func pinRead(repository string, revision string, pin releasePin) string {
 	return pin.read(contents)
 }
 
-// pinsDiffer says the first of pins that differs between two revisions, from and to, in repository, as `<what>
-// (<file>)`, with the Go named from and to, or is empty when each is the same. A pin the release didn't name differs.
-func pinsDiffer(repository string, from string, to string, pins []releasePin) string {
-	for _, pin := range pins {
-		released, now := pinRead(repository, from, pin), pinRead(repository, to, pin)
-		if released != "" && released == now {
-			continue
-		}
-		if pin.file == releaseGoPin.file {
-			return fmt.Sprintf("%s, %s to %s (%s)", pin.what, noneOr(released), noneOr(now), pin.file)
-		}
-		return fmt.Sprintf("%s (%s)", pin.what, pin.file)
+// pinDiffers says that pin differs between two revisions, from and to, in repository, as `<what> (<file>)`, with the
+// Go named from and to, or is empty when it is the same. A pin the release didn't name differs.
+func pinDiffers(repository string, from string, to string, pin releasePin) string {
+	released, now := pinRead(repository, from, pin), pinRead(repository, to, pin)
+	if released != "" && released == now {
+		return ""
 	}
-	return ""
+	if pin.file == releaseGoPin.file {
+		return fmt.Sprintf("%s, %s to %s (%s)", pin.what, noneOr(released), noneOr(now), pin.file)
+	}
+	return fmt.Sprintf("%s (%s)", pin.what, pin.file)
 }
 
 // noneOr is named, or `none` when it is empty.
@@ -291,15 +302,9 @@ func noneOr(named string) string {
 	return named
 }
 
-// pathsDiffer names the first of paths whose object differs between two revisions, from and to, in repository, or is
-// empty when each is the same; what names the binary in a reason the trees couldn't be read for, which counts as
-// differing.
-func pathsDiffer(repository string, from string, to string, paths []string, what string) string {
-	froms, fromError := readTreeListing(repository, from)
-	tos, toError := readTreeListing(repository, to)
-	if fromError != nil || toError != nil {
-		return "the tree " + what + " is built from, which could not be read"
-	}
+// pathsDiffer names the first of paths whose object differs between two revisions' trees, froms and tos, or is empty
+// when each is the same.
+func pathsDiffer(froms *treeListing, tos *treeListing, paths []string) string {
 	for _, entryPath := range paths {
 		if froms.object(entryPath) != tos.object(entryPath) {
 			return entryPath
@@ -308,19 +313,15 @@ func pathsDiffer(repository string, from string, to string, paths []string, what
 	return ""
 }
 
-// shippedDiffer names the first file of directory that ships whose object differs between two revisions, from and
-// to, in repository, or a file that ships at one and not the other, or is empty when every one is the same. What
-// ships is each file of directory but those its ignore file, read at that revision, leaves out (ignoredWhenShipped).
-// what names the part in a reason the trees couldn't be read for, which counts as differing.
-func shippedDiffer(repository string, from string, to string, directory string, ignore string, what string) string {
+// shippedDiffer names the first file of directory that ships whose object differs between two revisions' trees, froms
+// and tos, read in repository, or a file that ships at one and not the other, or is empty when every one is the same.
+// What ships is each file of directory but those its ignore file, read at that revision, leaves out
+// (ignoredWhenShipped).
+func shippedDiffer(repository string, froms *treeListing, tos *treeListing, directory string, ignore string) string {
 	shipped := [2]map[string]string{}
-	for index, revision := range []string{from, to} {
-		listing, listError := readTreeListing(repository, revision)
-		if listError != nil {
-			return "the tree " + what + " is built from, which could not be read"
-		}
+	for index, listing := range []*treeListing{froms, tos} {
 		// Ignored: a revision with no ignore file ships every file, which is what its absence means.
-		rules, _ := gitOutput(repository, "show", revision+":"+directory+"/"+ignore)
+		rules, _ := gitOutput(repository, "show", listing.commit+":"+directory+"/"+ignore)
 		shipped[index] = map[string]string{}
 		for entryPath, object := range listing.objects {
 			name, inside := strings.CutPrefix(entryPath, directory+"/")

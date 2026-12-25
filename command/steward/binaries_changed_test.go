@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/git_tree"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -90,6 +91,33 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 	return fixture.git(fixture.repository, "rev-parse", "HEAD")
 }
 
+// commitBinariesChange commits one change on top of released, commitBinariesFixture's commit, and returns the new
+// commit: the entry at file is mode's object of contents, or the commit contents names for a gitlink. It is made from
+// git's objects through an index in a folder of test's own, so it moves no branch and touches no checkout, and tests
+// running at once can each make theirs in one repository: git writes an object whole under its name, whoever else is
+// writing it. Like `git commit`, it refuses a change that changes nothing, which would read as one no binary is built
+// from, and update-index without `--add` refuses a file the release doesn't hold.
+func commitBinariesChange(test *testing.T, fixture *repositoryFixture, released string, file string,
+	mode git_tree.Mode, contents string) string {
+	test.Helper()
+	// A slice of its own: tests running at once would write an append's last element over one another's.
+	environment := slices.Concat(fixture.environment,
+		[]string{"GIT_INDEX_FILE=" + filepath.Join(test.TempDir(), "index")})
+	object := contents
+	if mode != git_tree.ModeGitlink {
+		object = fixtureGit(test, environment, fixture.repository, contents, "hash-object", "-w", "--stdin")
+	}
+	fixtureGit(test, environment, fixture.repository, "", "read-tree", released)
+	fixtureGit(test, environment, fixture.repository, "", "update-index", "--cacheinfo",
+		mode.String()+","+object+","+file)
+	tree := fixtureGit(test, environment, fixture.repository, "", "write-tree")
+	if tree == fixtureGit(test, environment, fixture.repository, "", "rev-parse", released+"^{tree}") {
+		test.Fatalf("the change to %s leaves the release's tree as it was", file)
+	}
+	return fixtureGit(test, environment, fixture.repository, "", "commit-tree", tree, "-p", released, "-m",
+		fixtureSubject("change "+file))
+}
+
 // Each class of what a released binary is built from, changed since the release, names the binary it ships in, and a
 // change to a test or to what nothing shipped is built from names none (#5dzpmgm): a package cohere reaches, the
 // policy it embeds, its profile, TypeScript's gitlink, `.gitmodules`, the changelog's Go and the script that reads it;
@@ -101,6 +129,10 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 	test.Parallel()
 	both := []string{"cohere", "cohere-swift"}
 	every := []string{"cohere", "cohere-swift", "schemas", "notices", "vscode-extension"}
+	// One repository, committed once, for every case: each adds a commit of its own that no other reads and compares
+	// it with the release by name, and none moves a branch or changes the checkout, so they are safe to run at once.
+	fixture := newRepositoryFixture(test)
+	released := commitBinariesFixture(fixture)
 	for _, change := range []struct {
 		name, file, from, to string
 		want                 []string
@@ -147,21 +179,14 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 	} {
 		test.Run(change.name, func(test *testing.T) {
 			test.Parallel()
-			fixture := newRepositoryFixture(test)
-			released := commitBinariesFixture(fixture)
+			mode, contents := git_tree.ModeRegular, binariesFixtureFiles[change.file]+"// changed\n"
 			if change.file == typescript_submodule.Path {
-				fixture.git(fixture.repository, "update-index", "--cacheinfo",
-					"160000,"+binariesFixtureMovedPin+","+typescript_submodule.Path)
-			} else {
-				contents := binariesFixtureFiles[change.file] + "// changed\n"
-				if change.from != "" {
-					contents = strings.Replace(binariesFixtureFiles[change.file], change.from, change.to, 1)
-				}
-				writeFixtureFile(test, filepath.Join(fixture.repository, change.file), contents)
-				fixture.git(fixture.repository, "add", change.file)
+				mode, contents = git_tree.ModeGitlink, binariesFixtureMovedPin
+			} else if change.from != "" {
+				contents = strings.Replace(binariesFixtureFiles[change.file], change.from, change.to, 1)
 			}
-			fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("change "+change.file))
-			changed, because := binariesChanged(fixture.repository, released, "HEAD")
+			head := commitBinariesChange(test, fixture, released, change.file, mode, contents)
+			changed, because := binariesChanged(fixture.repository, released, head)
 			if !slices.Equal(changed, change.want) {
 				test.Errorf("the binaries changed are %q (%q), want %q", changed, because, change.want)
 			}
@@ -170,6 +195,37 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 				test.Errorf("the line is %q, want %q", binariesLine(changed), want)
 			}
 		})
+	}
+}
+
+// A revision whose tree can't be read is never taken for one that changed nothing: every part is named, each with its
+// reason. The release's tree handed in place of its commit holds every pin as the release has it, and is no commit to
+// list, so the tree is the reason; a revision that names nothing holds no pin, so the first pin of each is.
+func TestATreeThatCannotBeReadChangesEveryBinary(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	released := commitBinariesFixture(fixture)
+	jobs := " by release.yml's build jobs (changed, build-mac, sign-mac, build-other, steward-darwin-x64, assemble) " +
+		"(.github/workflows/release.yml)"
+	unread := " is built from, which could not be read"
+	for _, unreadable := range []struct {
+		name, head string
+		want       []string
+	}{
+		{name: "a tree in place of a commit", head: fixture.git(fixture.repository, "rev-parse", released+"^{tree}"),
+			want: []string{"cohere by the tree cohere" + unread, "cohere-swift by the tree cohere-swift" + unread,
+				"schemas by the tree schemas" + unread, "notices by the tree notices" + unread,
+				"vscode-extension by the tree vscode-extension" + unread}},
+		{name: "a revision that names nothing", head: strings.Repeat("3", 40),
+			want: []string{"cohere by the Go it's built with, go1.27.4 to none (CHANGELOG.md)", "cohere-swift" + jobs,
+				"schemas" + jobs, "notices" + jobs, "vscode-extension" + jobs}},
+	} {
+		changed, because := binariesChanged(fixture.repository, released, unreadable.head)
+		if every := []string{"cohere", "cohere-swift", "schemas", "notices", "vscode-extension"}; !slices.Equal(changed,
+			every) || !slices.Equal(because, unreadable.want) {
+			test.Errorf("%s: the binaries changed are %q (%q), want %q (%q)", unreadable.name, changed, because, every,
+				unreadable.want)
+		}
 	}
 }
 
@@ -219,8 +275,8 @@ func TestThePinsAreReadFromTheirOwnPlaces(test *testing.T) {
 	// A pin neither revision names is no pin shown the same.
 	fixture := newRepositoryFixture(test)
 	commitBinariesFixture(fixture)
-	if differs := pinsDiffer(fixture.repository, "HEAD", "HEAD", []releasePin{{file: "missing.txt", what: "a pin",
-		read: func(string) string { return "" }}}); differs == "" {
+	if differs := pinDiffers(fixture.repository, "HEAD", "HEAD", releasePin{file: "missing.txt", what: "a pin",
+		read: func(string) string { return "" }}); differs == "" {
 		test.Error("a pin no revision names reads as the same")
 	}
 }
