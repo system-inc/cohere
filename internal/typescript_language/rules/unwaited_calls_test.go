@@ -18,7 +18,14 @@ const unwaitedCallsAmbient = `declare module 'node:test' {
 	}
 	namespace test {
 		function suite(name?: string, fn?: SuiteFn): Promise<void>;
+		namespace suite {
+			function skip(name?: string, fn?: SuiteFn): Promise<void>;
+			function todo(name?: string, fn?: SuiteFn): Promise<void>;
+			function only(name?: string, fn?: SuiteFn): Promise<void>;
+		}
 		function skip(name?: string, fn?: TestFn): Promise<void>;
+		function todo(name?: string, fn?: TestFn): Promise<void>;
+		function only(name?: string, fn?: TestFn): Promise<void>;
 		function beforeEach(fn?: () => void | Promise<void>): void;
 		interface TestContext { test: typeof test }
 		type TestFn = (context: TestContext) => void | Promise<void>;
@@ -28,6 +35,8 @@ const unwaitedCallsAmbient = `declare module 'node:test' {
 }
 declare module 'vitest' {
 	export function test(name: string, run: () => void | Promise<void>): Promise<void>;
+	export namespace test { function skip(name: string, run: () => void | Promise<void>): Promise<void> }
+	export function skip(name: string, run: () => void | Promise<void>): Promise<void>;
 }
 `
 
@@ -74,7 +83,31 @@ func TestATestNodeWaitsForIsLeftAlone(test *testing.T) {
 		"in one inside another": `import { describe, it } from 'node:test';
 describe('a', () => { describe('b', () => { if (ready) { it('c', () => {}); } }); });`,
 		"in one that waits first": `import { describe, it } from 'node:test'; describe('a', async () => { await load(); it('b', () => {}); });`,
+		"in a describe that's skipped": `import { describe, it } from 'node:test';
+describe.skip('a', () => { it('b', async () => { await load(); }); });`,
+		"skip by itself":              `import { skip } from 'node:test'; skip('a', async () => { await load(); });`,
+		"only by itself":              `import { only } from 'node:test'; only('a', async () => { await load(); });`,
+		"todo by itself":              `import { todo } from 'node:test'; todo('a');`,
+		"skip out of the whole":       `import * as runner from 'node:test'; runner.skip('a', () => {});`,
+		"skip of one out of it":       `import * as runner from 'node:test'; runner.describe.skip('a', () => {});`,
+		"skip of the module's own":    `import check from 'node:test'; check.skip('a', () => {});`,
+		"skip of one by another name": `import { it as check } from 'node:test'; check.skip('a', () => {});`,
 	})
+}
+
+// TestEachFormOfATestIsLeftAlone: Node's runner waits for `skip`, `only` and `todo` of each of the four where it waits
+// for the plain ones. Each row has one at the top of the file and one in a `describe`.
+func TestEachFormOfATestIsLeftAlone(test *testing.T) {
+	test.Parallel()
+	rows := map[string]string{}
+	for _, form := range []string{
+		"test.skip", "test.only", "test.todo", "it.skip", "it.only", "it.todo",
+		"describe.skip", "describe.only", "describe.todo", "suite.skip", "suite.only", "suite.todo",
+	} {
+		rows[form] = "import { describe, it, suite, test } from 'node:test';\nexport { it, suite, test };\n" +
+			form + "('a', () => {});\ndescribe('b', () => { " + form + "('c', () => {}); });\n"
+	}
+	runUnwaitedCallsRows(test, 0, rows)
 }
 
 // TestATestNodeMayNotWaitForIsStillReported: Node 22 cancels a test inside another as that one ends, and nothing says
@@ -90,8 +123,16 @@ func TestATestNodeMayNotWaitForIsStillReported(test *testing.T) {
 		"in what runs before each": `import { beforeEach, it } from 'node:test'; beforeEach(() => { it('a', () => {}); });`,
 		"in a describe of ours": `import { it } from 'node:test'; declare function describe(name: string, run: () => void): void;
 describe('a', () => { it('b', () => {}); });`,
-		"another package's":  `import { test } from 'vitest'; test('a', () => {});`,
-		"a test of our own":  `declare function test(name: string, run: () => void): Promise<void>; test('a', () => {});`,
-		"one that's skipped": `import { test } from 'node:test'; test.skip('a', () => {});`,
+		"another package's": `import { test } from 'vitest'; test('a', () => {});`,
+		"a test of our own": `declare function test(name: string, run: () => void): Promise<void>; test('a', () => {});`,
+		"skipped by the test around it": `import { test } from 'node:test';
+test('a', (context) => { context.test.skip('b', () => {}); });`,
+		"skipped, in a test":           `import { it, test } from 'node:test'; test('a', () => { it.skip('b', () => {}); });`,
+		"in a test that's an only":     `import { it, test } from 'node:test'; test.only('a', () => { it('b', () => {}); });`,
+		"skip by itself around one":    `import { it, skip } from 'node:test'; skip('a', () => { it('b', () => {}); });`,
+		"another package's skip":       `import { test } from 'vitest'; test.skip('a', () => {});`,
+		"another's skip by itself":     `import { skip } from 'vitest'; skip('a', () => {});`,
+		"a method of ours called skip": `declare const songs: { skip(name: string): Promise<void> }; songs.skip('a');`,
+		"what isn't a form of one":     `import { test } from 'node:test'; test.call(undefined, 'a');`,
 	})
 }
