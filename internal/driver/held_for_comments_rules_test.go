@@ -20,10 +20,15 @@ const (
 	commentedDebugger = "export function stop(): void {\n    debugger /* why */;\n}\n"
 	// commentedCoercion is one the formatter leaves as it is.
 	commentedCoercion = "export function isSet(count: number): boolean {\n    return !!(/* why */ count);\n}\n"
-	// commentedTernary has a finding whose fix keeps the comment and writes commentedCoercion, so only a pass over text
-	// a fix already changed meets the one whose fix deletes it.
+	// commentedTernary has a finding whose fix keeps the comment and writes commentedCoercion, whose rule needs types. So
+	// the round after meets the fix that deletes the comment, in its walk.
 	commentedTernary = "export function isSet(count: number): boolean {\n" +
 		"    return !(/* why */ count) ? false : true;\n}\n"
+
+	// commentedFragment has a finding whose fix takes the empty fragment out, and only over what that leaves one whose
+	// fix deletes the comment. Neither rule needs types, so the pass after meets it, over text no walk has read.
+	commentedFragment      = "export const empty = <p><></></p /* why */>;\n"
+	commentedFragmentFixed = "export const empty = <p></p /* why */>;\n"
 
 	heldForItsComment = "not fixed: the fix would delete the comment `/* why */`"
 )
@@ -33,27 +38,36 @@ func commentsProject(test *testing.T, text string) string {
 	test.Helper()
 	return roundsProject(test, map[string]string{
 		"Source.ts": text,
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
+			`"moduleResolution":"bundler","jsx":"preserve","lib":["ES2022"],"types":[]},` +
+			`"include":["*.ts","*.tsx"],"exclude":["Cohere.ts"]}`,
 		"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{` +
 			`"no-debugger":"error","no-unneeded-ternary":"error","no-implicit-coercion":"error",` +
+			`"react/jsx-no-useless-fragment":"error","react/self-closing-comp":"error",` +
 			`"@typescript-eslint/no-array-constructor":"error"}}`),
 	})
 }
 
 func TestARunWithFixesKeepsACommentAndSaysWhy(test *testing.T) {
 	test.Parallel()
-	for name, text := range map[string]string{
-		"a fix of the walk":                      commentedCoercion,
-		"a fix met after another fix has landed": commentedTernary,
+	unformatted := [][]string{{"--no-format"}, {"--no-format", "--no-cache"}, {"--no-format", "--verbose"}}
+	everyWay := append([][]string{{"--fix"}}, unformatted...)
+	for name, row := range map[string]struct {
+		file, text, fixed string
+		runs              [][]string
+	}{
+		"a fix of the walk":           {"Source.ts", commentedCoercion, commentedCoercion, everyWay},
+		"a fix of the walk after":     {"Source.ts", commentedTernary, commentedCoercion, everyWay},
+		"a fix met in the pass after": {"Source.tsx", commentedFragment, commentedFragmentFixed, unformatted},
 	} {
-		for _, arguments := range [][]string{
-			{"--no-format"}, {"--no-format", "--no-cache"}, {"--no-format", "--verbose"}, {"--fix"},
-		} {
+		for _, arguments := range row.runs {
 			test.Run(name+" "+strings.Join(append([]string{"cohere"}, arguments...), " "), func(test *testing.T) {
 				test.Parallel()
-				root := commentsProject(test, text)
+				root := commentsProject(test, settledText)
+				writeTree(test, root, map[string]string{row.file: row.text})
 				output, exitCode := runCohereInProcess(test, root, arguments...)
-				if got := readForTest(test, filepath.Join(root, "Source.ts")); got != commentedCoercion {
-					test.Errorf("the run left\n%s\nwant\n%s", got, commentedCoercion)
+				if got := readForTest(test, filepath.Join(root, row.file)); got != row.fixed {
+					test.Errorf("the run left\n%s\nwant\n%s", got, row.fixed)
 				}
 				if said := strings.Count(output, heldForItsComment); said != 1 {
 					test.Errorf("the run says why the fix is held %d times, want once", said)
