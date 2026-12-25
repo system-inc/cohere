@@ -97,6 +97,10 @@ var allowedRuleImports = map[string]bool{
 	// standard library, policy and internal/text_rules/shouting, both on this list, so it is a leaf by its imports, and
 	// it changes only when the shared judgment does.
 	"github.com/system-inc/cohere/internal/text_rules/word_casing": true,
+	// What a name's first word is, where that shows it is no verb, which nexus/consistency-require-api-key-name asks of
+	// a write's key (#2j6jhf3). It imports only the standard library and policy, on this list, so it is a leaf by its
+	// imports, and it changes only when the judgment does.
+	"github.com/system-inc/cohere/internal/text_rules/verb_words": true,
 	// The replaced-words reading nexus/consistency-no-replaced-word asks of a declared name and of a file's name: which
 	// word of it holds a word we have replaced (#rdj544w). It imports only the standard library, policy,
 	// internal/text_rules/abbreviation and internal/text_rules/file_name_words, all on this list, so it is a leaf by

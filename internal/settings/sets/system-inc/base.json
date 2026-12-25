@@ -83,6 +83,7 @@
         ],
         "nexus/consistency-require-adapter-name": "error",
         "nexus/consistency-require-api-function-export-name": "error",
+        "nexus/consistency-require-api-key-name": "error",
         "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-no-date": "error",
         "nexus/correctness-require-clock": "error",

@@ -1,0 +1,39 @@
+{
+    "rule": "nexus/consistency-require-api-key-name",
+    "firing": {
+        "file": "source/orders/OrderApi.ts",
+        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nconst Refund = { table: 'refund' };\nexport const OrderApi = Api.fromEntity(Order, { ReadMe: Api.read(1) });\n\nexport const used = [Order, Refund];\n",
+        "findings": [
+            {
+                "line": 4,
+                "column": 49,
+                "endLine": 4,
+                "endColumn": 55,
+                "messageId": "requireNameOfWhatIsReadUnnamed",
+                "message": "`ReadMe` holds a read, so it is named for the thing you get, as in `Newest`. `Read` and `List` are whole names, for the thing itself and for many of it. A function's name and address are worked out from this key, so every caller reads it."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/OrderApi.ts",
+        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nconst Refund = { table: 'refund' };\nexport const OrderApi = Api.fromEntity(Order, { Read: Api.read(1), List: Api.read(2), Cancel: Api.write(true), Refund: Api.fromEntity(Refund, { Create: Api.write(true) }) });\n\nexport const used = [Order, Refund];\n"
+    },
+    "assertedMessageIds": [
+        "noTwoFunctions",
+        "requireNameOfWhatIsRead",
+        "requireNameOfWhatIsReadTaken",
+        "requireNameOfWhatIsReadUnnamed",
+        "requirePlainVerb",
+        "requirePlainVerbUnnamed",
+        "requireSpelledVerb",
+        "requireSpelledVerbEither",
+        "requireSpelledVerbUnnamed",
+        "requireUpperCamelCase",
+        "requireUpperCamelCaseRenamed",
+        "requireUpperCamelCaseUnspelled",
+        "requireVerb",
+        "requireVerbApart",
+        "requireVerbFirst",
+        "requireVerbFirstAlone"
+    ]
+}
