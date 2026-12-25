@@ -1031,6 +1031,9 @@ func (graph *Graph) walkOnce(
 			}
 			dispatcher := newFileDispatcher(graph, localTimings, catalog)
 			dispatcher.reads = reading.worker(worker, localTimings)
+			// Where the findings of the file being walked begin among the worker's.
+			fileFindings := 0
+			dispatcher.found = func() []rule.Diagnostic { return localDiagnostics[fileFindings:] }
 
 			// walkFile walks one file on the checker that owns checkerFile.
 			walkFile := func(index int, checkerFile *ast.SourceFile) {
@@ -1039,6 +1042,7 @@ func (graph *Graph) walkOnce(
 					localForeign++
 				}
 				sourceFile := files[index]
+				fileFindings = len(localDiagnostics)
 
 				// Configuration is consulted before a checker is acquired, because an ignored file
 				// should cost nothing at all rather than cost a checker and then be discarded.
@@ -1359,6 +1363,11 @@ func (graph *Graph) walkOnce(
 						reuse.keep(entry, keys.ground)
 					}
 				}
+
+				// Held only now, so the cache keeps each finding as its rule judged it: whether a comment that names
+				// no rule holds one depends on what every other rule finds, and the next run may replay some of them
+				// and walk others.
+				silenced.parted.Hold(dispatcher.found())
 			}
 
 			// The type check before any rule of this worker's runs, so no rule's question can reach what the check

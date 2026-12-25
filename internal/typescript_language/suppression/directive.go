@@ -71,6 +71,14 @@ func (directive *Directive) Names(ruleName string) bool {
 	return false
 }
 
+// Withheld is whether this directive silenced a finding of ruleName, or any finding at all for one that names no rule.
+func (directive *Directive) Withheld(ruleName string) bool {
+	if len(directive.Rules) == 0 {
+		return directive.applied > 0
+	}
+	return directive.appliedRules[ruleName]
+}
+
 // Spells reports whether a name, read with this directive's spelling, names ruleName.
 func (directive *Directive) Spells(named string, ruleName string) bool {
 	return NamesRule(directive.spelling, named, ruleName)
