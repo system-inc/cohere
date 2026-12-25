@@ -260,14 +260,14 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 	helpers.walked[change] = true
 	for _, call := range helpers.graph.callers[change.helper] {
 		for _, handed := range callerDataMutationHandedOver(call, change) {
-			reached := correctnessNoCallerDataMutationOrigin(
+			reached := handed.through(correctnessNoCallerDataMutationOrigin(
 				ruleContext,
 				handed.expression,
 				handed.depth,
 				handed.property,
 				true,
 				map[*ast.Node]bool{},
-			)
+			))
 			if reached == nil {
 				continue
 			}
@@ -285,23 +285,70 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 			}
 			if !helpers.reported[call] {
 				helpers.reported[call] = true
-				ruleContext.ReportNode(call, rule.Message{
-					Id: correctnessNoCallerDataMutationHandedOn.Id,
-					Description: correctnessNoCallerDataMutationHandedOn.Render(
-						map[string]string{"helper": callerDataMutationHelperName(change.helper)},
-					),
-				})
+				ruleContext.ReportNode(call, callerDataMutationHandedMessage(change.helper, reached))
 			}
 		}
 	}
 }
 
+// callerDataMutationHandedMessage is what's said at a call that hands a helper its own caller's data. One that hands
+// over a copy has done half of what the plain words ask for, so it's told what the copy still shares.
+func callerDataMutationHandedMessage(helper *ast.Node, reached *callerDataMutationReached) rule.Message {
+	values := map[string]string{"helper": callerDataMutationHelperName(helper)}
+	if !reached.isCopy {
+		return rule.Message{
+			Id:          correctnessNoCallerDataMutationHandedOn.Id,
+			Description: correctnessNoCallerDataMutationHandedOn.Render(values),
+		}
+	}
+	shared := correctnessNoCallerDataMutationSharedElements
+	if reached.shared != "" {
+		shared = correctnessNoCallerDataMutationSharedProperty
+		values["property"] = reached.shared
+	}
+	return rule.Message{
+		Id:          correctnessNoCallerDataMutationSharedInsideCopy.Id,
+		Description: correctnessNoCallerDataMutationSharedInsideCopy.Render(values, shared),
+	}
+}
+
 // callerDataMutationHanded is an expression a changed value comes from, and where in it the change lies, as
-// callerDataMutationReached has it.
+// callerDataMutationReached has it. step is how the value comes from it.
 type callerDataMutationHanded struct {
 	expression *ast.Node
 	depth      int
 	property   string
+	step       callerDataMutationStep
+}
+
+// callerDataMutationStep is how a value comes from the expression it's followed to.
+type callerDataMutationStep int
+
+const (
+	// callerDataMutationSame is the value itself, under another name or put in something new.
+	callerDataMutationSame callerDataMutationStep = iota
+	// callerDataMutationTaken is a part taken out of what the expression holds: a property, an element.
+	callerDataMutationTaken
+	// callerDataMutationCopied is a copy one level deep, which shares what lies in the place the change does.
+	callerDataMutationCopied
+)
+
+// through is what a value is reached from, told apart by this last step to it: a copy is handed on as one until a part
+// is taken out of it, which is the caller's own again. Of a copy of a copy, the first one made says what is shared.
+func (from callerDataMutationHanded) through(reached *callerDataMutationReached) *callerDataMutationReached {
+	if reached == nil {
+		return nil
+	}
+	arrived := *reached
+	switch from.step {
+	case callerDataMutationTaken:
+		arrived.isCopy, arrived.shared = false, ""
+	case callerDataMutationCopied:
+		if !arrived.isCopy {
+			arrived.isCopy, arrived.shared = true, from.property
+		}
+	}
+	return &arrived
 }
 
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
@@ -318,17 +365,14 @@ func callerDataMutationHandedSource(
 ) []callerDataMutationHanded {
 	switch expression.Kind {
 	case ast.KindAsExpression, ast.KindSatisfiesExpression, ast.KindTypeAssertionExpression:
-		return []callerDataMutationHanded{{expression.Expression(), depth, property}}
+		return callerDataMutationOneOf(depth, property, expression.Expression())
 	case ast.KindConditionalExpression:
 		conditional := expression.AsConditionalExpression()
-		return []callerDataMutationHanded{
-			{conditional.WhenTrue, depth, property},
-			{conditional.WhenFalse, depth, property},
-		}
+		return callerDataMutationOneOf(depth, property, conditional.WhenTrue, conditional.WhenFalse)
 	case ast.KindBinaryExpression:
 		binary := expression.AsBinaryExpression()
 		if ast.IsLogicalOrCoalescingBinaryOperator(binary.OperatorToken.Kind) {
-			return []callerDataMutationHanded{{binary.Left, depth, property}, {binary.Right, depth, property}}
+			return callerDataMutationOneOf(depth, property, binary.Left, binary.Right)
 		}
 	case ast.KindCallExpression:
 		return callerDataMutationHeldBy(program, ruleContext.TypeChecker, expression, depth, property)
@@ -338,6 +382,20 @@ func callerDataMutationHandedSource(
 		return callerDataMutationTakenFrom(ruleContext, program, expression, depth, property)
 	}
 	return nil
+}
+
+// callerDataMutationOneOf is a value that is one of those written, with the change where it was.
+func callerDataMutationOneOf(depth int, property string, written ...*ast.Node) []callerDataMutationHanded {
+	var held []callerDataMutationHanded
+	for _, value := range written {
+		held = append(held, callerDataMutationHanded{expression: value, depth: depth, property: property})
+	}
+	return held
+}
+
+// callerDataMutationCopyOf is a value that is a copy one level deep of the one written.
+func callerDataMutationCopyOf(written *ast.Node, depth int, property string) callerDataMutationHanded {
+	return callerDataMutationHanded{written, depth, property, callerDataMutationCopied}
 }
 
 // callerDataMutationPutUnder is what an object literal may hold under property: what it's written with there, or what
@@ -358,7 +416,7 @@ func callerDataMutationPutUnder(
 		if member.Kind == ast.KindSpreadAssignment {
 			mayBring, alwaysBrings := callerDataMutationBrings(typeChecker, member.Expression(), property)
 			if mayBring {
-				held = append(held, callerDataMutationHanded{member.Expression(), depth, property})
+				held = append(held, callerDataMutationCopyOf(member.Expression(), depth, property))
 			}
 			if alwaysBrings {
 				return held
@@ -409,27 +467,27 @@ func callerDataMutationAssignedOnto(
 			break
 		}
 		if copied.Kind == ast.KindSpreadElement {
-			held = append(held, callerDataMutationHanded{expression: copied.Expression(), depth: depth + 1})
+			held = append(held, callerDataMutationHanded{copied.Expression(), depth + 1, "", callerDataMutationTaken})
 			continue
 		}
 		mayBring, alwaysBrings := callerDataMutationBrings(typeChecker, copied, property)
 		if mayBring {
-			held = append(held, callerDataMutationHanded{copied, depth, property})
+			held = append(held, callerDataMutationCopyOf(copied, depth, property))
 		}
 		if alwaysBrings {
 			return held
 		}
 	}
-	return append(held, callerDataMutationHanded{arguments[0], depth, property})
+	return append(held, callerDataMutationOneOf(depth, property, arguments[0])...)
 }
 
 // callerDataMutationListHolding is where a new list of a list's elements and of the values put in it takes what lies
 // depth elements down in it from, one or more.
 func callerDataMutationListHolding(list *ast.Node, putIn []*ast.Node, depth int) []callerDataMutationHanded {
-	held := []callerDataMutationHanded{{expression: list, depth: depth}}
+	held := []callerDataMutationHanded{callerDataMutationCopyOf(list, depth, "")}
 	for _, value := range putIn {
 		if value.Kind == ast.KindSpreadElement {
-			held = append(held, callerDataMutationHanded{expression: value.Expression(), depth: depth})
+			held = append(held, callerDataMutationCopyOf(value.Expression(), depth, ""))
 		} else {
 			held = append(held, callerDataMutationHanded{expression: value, depth: depth - 1})
 		}
@@ -464,9 +522,9 @@ func callerDataMutationHeldBy(
 		return callerDataMutationAssignedOnto(typeChecker, arguments, depth, property)
 	case name == "from" && receiver.Kind == ast.KindIdentifier && receiver.Text() == "Array" && len(arguments) == 1 &&
 		depth > 0:
-		return []callerDataMutationHanded{{arguments[0], depth, property}}
+		return []callerDataMutationHanded{callerDataMutationCopyOf(arguments[0], depth, property)}
 	case (name == "toSorted" || name == "toReversed") && depth > 0:
-		return []callerDataMutationHanded{{receiver, depth, property}}
+		return []callerDataMutationHanded{callerDataMutationCopyOf(receiver, depth, property)}
 	case name == "with" && depth > 0:
 		// `with(place, element)`.
 		return callerDataMutationListHolding(receiver, arguments[min(1, len(arguments)):], depth)
@@ -474,7 +532,7 @@ func callerDataMutationHeldBy(
 		// `toSpliced(start, count, ...elements)`.
 		return callerDataMutationListHolding(receiver, arguments[min(2, len(arguments)):], depth)
 	case name == "get" && !isObject:
-		return []callerDataMutationHanded{{expression: receiver, depth: depth + 1}}
+		return []callerDataMutationHanded{{receiver, depth + 1, "", callerDataMutationTaken}}
 	case (name == "values" || name == "entries") && isObject && len(call.Arguments()) == 1:
 		return []callerDataMutationHanded{{expression: call.Arguments()[0], depth: max(depth, 1)}}
 	case (name == "values" || name == "entries") && !isObject:
@@ -516,7 +574,7 @@ func callerDataMutationTakenFrom(
 		if holder.Kind == ast.KindParameter {
 			collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder)
 			if collection != nil {
-				return []callerDataMutationHanded{{expression: collection, depth: taken + 1}}
+				return []callerDataMutationHanded{{collection, taken + 1, "", callerDataMutationTaken}}
 			}
 			continue
 		}
@@ -524,10 +582,16 @@ func callerDataMutationTakenFrom(
 			continue
 		}
 		if holder.Initializer() != nil {
-			return []callerDataMutationHanded{{holder.Initializer(), taken, by}}
+			step := callerDataMutationTaken
+			if declaration.AsBindingElement().DotDotDotToken != nil && declaration.Parent.Parent == holder {
+				step = callerDataMutationCopied
+			}
+			return []callerDataMutationHanded{{holder.Initializer(), taken, by, step}}
 		}
 		if loop := holder.Parent.Parent; loop != nil && loop.Kind == ast.KindForOfStatement {
-			return []callerDataMutationHanded{{expression: loop.AsForInOrOfStatement().Expression, depth: taken + 1}}
+			return []callerDataMutationHanded{
+				{loop.AsForInOrOfStatement().Expression, taken + 1, "", callerDataMutationTaken},
+			}
 		}
 	}
 	return nil
@@ -584,12 +648,9 @@ func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChang
 	for index, argument := range call.Arguments() {
 		if argument.Kind == ast.KindSpreadElement && (index <= place || isRest || isPlaceHidden) {
 			isPlaceHidden = true
-			handed = append(handed, callerDataMutationHanded{
-				expression: argument.AsSpreadElement().Expression,
-				depth:      depth + 1,
-			})
+			handed = append(handed, callerDataMutationHanded{argument.Expression(), depth + 1, "", callerDataMutationTaken})
 		} else if index == place || isRest && index > place || isPlaceHidden {
-			handed = append(handed, callerDataMutationHanded{argument, depth, change.property})
+			handed = append(handed, callerDataMutationOneOf(depth, change.property, argument)...)
 		}
 	}
 	return handed
