@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/tagged_tests"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // steward submit's Mac (submit_mac.go, #b5kq158): asked beside the box for the packages a change touches, refusing on
@@ -290,7 +292,7 @@ func commitTree(test *testing.T, tree string) {
 
 // A Mac's run says each test that skipped itself with its reason, those a build tag holds and those no gate runs among
 // them, and names what failed. It runs under -short, so a test that builds for minutes skips, and it runs nothing of a
-// package or a row it wasn't asked about.
+// package or a row it wasn't asked about. It says the same of a package it runs in shards.
 func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 	test.Parallel()
 	const skips = "package probe\n\nimport \"testing\"\n\n" +
@@ -302,14 +304,18 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 		"func TestApart(test *testing.T) { test.Fatal(\"it wasn't asked for\") }\n"
 	const tagged = "//go:build mytag\n\npackage probe\n\nimport \"testing\"\n\n" +
 		"func TestTagged(test *testing.T) { %s }\n"
+	probe := []gotest.ShardRow{{Package: "example.com/fixture/probe", Shards: 2}}
 	for name, row := range map[string]struct {
-		body string
-		code int
-		note string
-		said string
+		body   string
+		shards []gotest.ShardRow
+		code   int
+		note   string
+		said   string
 	}{
-		"a green": {`test.Log("first"); test.Skip("no terminal here")`, 0, "2 test binaries on ", ""},
-		"a red":   {`test.Fatal("planted")`, 1, "example.com/fixture/probe TestTagged", "planted"},
+		"a green":           {`test.Log("first"); test.Skip("no terminal here")`, nil, 0, "2 test binaries on ", ""},
+		"a green in shards": {`test.Log("first"); test.Skip("no terminal here")`, probe, 0, "2 test binaries on ", ""},
+		"a red":             {`test.Fatal("planted")`, nil, 1, "example.com/fixture/probe TestTagged", "planted"},
+		"a red in shards":   {`test.Fatal("planted")`, probe, 1, "example.com/fixture/probe TestTagged", "planted"},
 	} {
 		tree := test.TempDir()
 		for file, contents := range map[string]string{
@@ -327,7 +333,7 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 			}
 		}
 		testing := startSubmitMacTests(tree, []string{"probe"}, os.Environ(),
-			[]tagged_tests.Row{{Directory: "probe", Tag: "mytag"}, {Directory: "apart", Tag: "mytag"}})
+			[]tagged_tests.Row{{Directory: "probe", Tag: "mytag"}, {Directory: "apart", Tag: "mytag"}}, row.shards)
 		for _, run := range testing.runs {
 			if !run.isEnded {
 				test.Errorf("%s: a run was left going beside the next, and both write to one disk", name)
@@ -353,6 +359,122 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 		if !slices.Equal(skipped, want) {
 			test.Errorf("%s: the skips are\n%s\nwant\n%s", name, strings.Join(skipped, "\n"), strings.Join(want, "\n"))
 		}
+	}
+}
+
+// macShardRun is the tests a shard's go test was asked to run, as shardGo recorded its call.
+var macShardRun = regexp.MustCompile(` -run \^\((.*)\)\$ (\S+) GOMAXPROCS=(\S+)$`)
+
+// A Mac runs a package that has a row in the shard table in its shards, side by side and sharing the cores, and each of
+// its tests in one of them; every other package in one go test, as it always has, and one run after another. What a
+// person reads is what one go test would have said: a test that failed in a shard is a red naming it, and one that met
+// go's limit is no verdict and is named, unless anything failed another way, in its own shard or another. A listed test
+// that no shard ran, a shard that failed with no word and a package that doesn't build are none of them a pass.
+func TestAMacRunsATabledPackageInShards(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the shards run by a bash script")
+	const checker = "example.com/module/checker"
+	const beta = "example.com/module/beta"
+	shards, shardsError := shardRows(checker + " 4 TestTwo+TestSix darwin:TestNine linux:TestElsewhere\n" + beta +
+		" 2\nexample.com/module/unasked 2")
+	if shardsError != nil {
+		test.Fatal(shardsError)
+	}
+	const limit = "go's limit of 12m stopped " + checker + " while TestSix (11m58s) ran, so"
+	for name, row := range map[string]struct {
+		planted []string
+		code    int
+		note    string
+		said    string
+	}{
+		"every test passes": {nil, 0, "3 test binaries on ", ""},
+		"a test fails": {[]string{"SHARD_FAILS=TestSix"}, 1, checker + " TestSix",
+			"FAIL " + checker + " TestSix\n"},
+		"a test hangs":         {[]string{"SHARD_HANGS=TestSix"}, submitBoxNoVerdict, limit, "TestSix (11m58s)"},
+		"one hangs, one fails": {[]string{"SHARD_HANGS=TestSix", "SHARD_FAILS=TestNine"}, 1, checker + " TestNine", ""},
+		"one hangs, a shard dies": {[]string{"SHARD_HANGS=TestSix", "SHARD_DIES=TestNine"}, 1, "with no test named",
+			"FAIL " + checker + "\n"},
+		"no shard runs a test": {[]string{"SHARD_MISSES=TestSix"}, 1, "with no test named",
+			"FAIL TestSix (" + checker + ") ended 0 times across its shards"},
+		"a shard runs no test": {[]string{"SHARD_MISSES=TestNine"}, 1, "with no test named",
+			"FAIL TestNine (" + checker + ") ended 0 times across its shards"},
+		"a shard's go fails alone": {[]string{"SHARD_EXITS=1"}, 1, "with no test named", ""},
+		"it doesn't build":         {[]string{"SHARD_LIST_FAILS=1", "SHARD_EXITS=1"}, 1, "with no test named", ""},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			stand, tree := test.TempDir(), test.TempDir()
+			if writeError := executable_testing.WriteFile(filepath.Join(stand, "go"), []byte(shardGo),
+				0o755); writeError != nil {
+				test.Fatal(writeError)
+			}
+			writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+			// The one go test of the other packages is this test's own go's, since a command is found on the path of
+			// the process that starts it, and the shards' is the stand-in, found on the path they are handed.
+			writeFixtureFile(test, filepath.Join(tree, "plain", "plain_test.go"),
+				"package plain\n\nimport \"testing\"\n\nfunc TestPlain(test *testing.T) {}\n")
+			calls := filepath.Join(test.TempDir(), "calls")
+			testing := startSubmitMacTests(tree, []string{"beta", "checker", "plain"}, slices.Concat(os.Environ(),
+				[]string{"PATH=" + stand + ":/usr/bin:/bin", "TMPDIR=" + test.TempDir(), "SHARD_CALLS=" + calls,
+					"SHARD_STARTED=" + test.TempDir(), "SHARD_EXPECTED=2", boxCoreBudgetVariable + "="},
+				row.planted), nil, shards)
+			if ran := testing.runs[0]; len(testing.runs) != 3 || !ran.isEnded || ran.endError != nil ||
+				!slices.Equal(ran.command.Args, []string{"go", "test", "-json", "-short", "-timeout",
+					submitMacTestsMost, "./plain"}) {
+				test.Fatalf("%d runs, and the package with no row ran first as %q (%v):\n%s", len(testing.runs),
+					ran.command.Args, ran.endError, ran.output.String())
+			}
+			var said strings.Builder
+			code, note, _ := submitMacEnd(testing, &said)
+			if code != row.code || !strings.HasPrefix(note, row.note) || !strings.Contains(said.String(), row.said) {
+				test.Errorf("exit %d noting %q, want %d noting %q and saying %q:\n%s", code, note, row.code, row.note,
+					row.said, said.String())
+			}
+			if strings.Contains(said.String(), boxShardListingMarker) {
+				test.Errorf("a person reads the name of every test:\n%s", said.String())
+			}
+			if row.planted != nil {
+				return
+			}
+			// ran is each package's shards, a shard's tests in order, and turns the packages as their runs came.
+			ran, turns := map[string][]string{}, []string{}
+			for call := range strings.SplitSeq(strings.TrimSpace(string(readMaybeMissing(test, calls))), "\n") {
+				found := macShardRun.FindStringSubmatch(call)
+				switch {
+				case strings.Contains(call, "waited alone"):
+					test.Errorf("the shards ran one after another: %s", call)
+				case !strings.Contains(call, " -short "):
+					test.Errorf("a run isn't under -short: %s", call)
+				case strings.Contains(call, " -list "):
+					turns = append(turns, strings.Fields(call)[4])
+				case !strings.Contains(call, " -timeout "+submitMacTestsMost+" "):
+					test.Errorf("a run isn't bounded as a Mac's is: %s", call)
+				case found == nil:
+					test.Errorf("a package with a row ran whole: %s", call)
+				default:
+					ran[found[2]] = append(ran[found[2]], found[1])
+					want := map[string]int{checker: max(macBoxCores()/4, 2), beta: max(macBoxCores()/2, 2)}[found[2]]
+					if found[3] != fmt.Sprint(want) || turns[len(turns)-1] != found[2] {
+						test.Errorf("a shard ran on %s threads after %q, want %d in its package's own turn: %s",
+							found[3], turns, want, call)
+					}
+				}
+			}
+			if want := []string{beta, checker}; !slices.Equal(turns, want) {
+				test.Errorf("the packages in shards came as %q, want %q", turns, want)
+			}
+			for importPath, want := range map[string][]string{
+				// Both pins that hold on the stand-in's darwin, then the rest dealt in the listing's order.
+				checker: {"TestTwo|TestSix", "TestNine", "TestOne|ExampleFive|TestEight|TestEleven",
+					"TestFour|FuzzSeven|TestTen|TestTwelve"},
+				beta: {"TestBetaOne|TestBetaThree", "TestBetaTwo|TestBetaFour"},
+			} {
+				// They start side by side, so their calls are in no order.
+				if !slices.Equal(slices.Sorted(slices.Values(ran[importPath])), slices.Sorted(slices.Values(want))) {
+					test.Errorf("the shards of %s ran %q, want %q", importPath, ran[importPath], want)
+				}
+			}
+		})
 	}
 }
 

@@ -25,8 +25,11 @@ import (
 // answers a `-list` with a fixed listing, a benchmark among it, shardBetaListed for a package ending in beta, or with
 // a build failure when `$SHARD_LIST_FAILS` is set, and a `-run` with a pass for exactly the top-level tests its regexp
 // names, each with a subtest, then its package's pass, whose Elapsed is how many tests it ran; the test `$SHARD_FAILS`
-// names fails, and its package with it. A shard waits until `$SHARD_EXPECTED` shards have started, so shards run one
-// after another are caught waiting alone. A go test with neither runs the package whole and passes it.
+// names fails, and its package with it. The test `$SHARD_HANGS` names meets go's limit, which ends its shard there, the
+// one `$SHARD_DIES` names ends its shard with no test failing, the one `$SHARD_MISSES` names never runs, and with
+// `$SHARD_EXITS` set a go test whose every test passed exits 1. A shard waits until `$SHARD_EXPECTED` shards have
+// started, so shards run one after another are caught waiting alone. A go test with neither runs the package whole and
+// passes it.
 const shardGo = `#!/bin/sh
 case "$1" in
 env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
@@ -55,7 +58,11 @@ if [ -n "$list" ]; then
   printf 'ok  \t%s\t0.1s\n' "$package"
   exit 0
 fi
-if [ -z "$run" ]; then echo '{"Action":"pass","Package":"'"$package"'","Elapsed":1}'; exit 0; fi
+if [ -z "$run" ]; then
+  echo '{"Action":"pass","Package":"'"$package"'","Elapsed":1}'
+  [ -z "${SHARD_EXITS:-}" ] || exit 1
+  exit 0
+fi
 names=$(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' ')
 touch "$SHARD_STARTED/$$"
 waited=0
@@ -65,8 +72,17 @@ done
 [ "$waited" -lt 400 ] || echo "a shard waited alone: $names" >> "$SHARD_CALLS"
 count=0; failed=0
 for name in $names; do
+  [ "$name" != "${SHARD_MISSES:-}" ] || continue
   echo '{"Action":"run","Package":"'"$package"'","Test":"'"$name"'"}'
   echo '{"Action":"pass","Package":"'"$package"'","Test":"'"$name"'/a subtest"}'
+  if [ "$name" = "${SHARD_HANGS:-}" ]; then
+    for said in 'panic: test timed out after 12m0s' '\trunning tests:' '\t\t'"$name"' (11m58s)'; do
+      printf '%s\n' '{"Action":"output","Package":"'"$package"'","Test":"'"$name"'","Output":"'"$said"'\n"}'
+    done
+  fi
+  if [ "$name" = "${SHARD_HANGS:-}" ] || [ "$name" = "${SHARD_DIES:-}" ]; then
+    echo '{"Action":"fail","Package":"'"$package"'","Elapsed":'"$count"'}'; exit 1
+  fi
   if [ "$name" = "${SHARD_FAILS:-}" ]; then
     echo '{"Action":"fail","Package":"'"$package"'","Test":"'"$name"'","Elapsed":0.1}'; failed=1
   else
@@ -76,6 +92,7 @@ for name in $names; do
 done
 if [ "$failed" = 1 ]; then echo '{"Action":"fail","Package":"'"$package"'","Elapsed":'"$count"'}'; exit 1; fi
 echo '{"Action":"pass","Package":"'"$package"'","Elapsed":'"$count"'}'
+[ -z "${SHARD_EXITS:-}" ] || exit 1
 `
 
 // shardListed is what shardGo lists of its package's tests that go test runs, in the listing's order: its benchmark
