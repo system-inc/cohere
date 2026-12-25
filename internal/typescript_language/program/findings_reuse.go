@@ -456,13 +456,13 @@ func ShapeClasses(typeAware []rule.Entry) (shaped []rule.Entry, typed []rule.Ent
 //
 // An entry whose withheld findings do not fit the file's directives as they read now, a directive index out of
 // range, one that cannot silence the rule it is said to have silenced, or a rule the entry did not run, is not
-// replayed: it is a miss, never repaired. text is the file's bytes, which a pure hit has already proven are the
-// entry's. Where the entry this run made is of other bytes, or was made on other ground than the file has now
+// replayed: it is a miss, never repaired. sourceFile's bytes are the entry's, which a pure hit has already proven.
+// Where the entry this run made is of other bytes, or was made on other ground than the file has now
 // (typesGround), the one an earlier run saved is looked up instead.
 func (reuse *FindingsReuse) lookup(
 	path string,
 	keys cacheKeys,
-	text string,
+	sourceFile *ast.SourceFile,
 	spelling suppression.Spelling,
 ) (entry LintCacheEntry, hits classHits) {
 	ground := reuse.previousGrounds[path]
@@ -473,7 +473,7 @@ func (reuse *FindingsReuse) lookup(
 	}
 	// The settings that govern the file are its own repository's (LintCacheEntry.Settings), checked here as the
 	// bytes are, so an edit to another repository's settings replays this file and one to its own does not.
-	if pureHit && (entry.Settings != keys.settings || !withheldFits(entry, text, spelling)) {
+	if pureHit && (entry.Settings != keys.settings || !withheldFits(entry, sourceFile, spelling)) {
 		pureHit = false
 	}
 	switch {
@@ -509,8 +509,8 @@ func (reuse *FindingsReuse) lookup(
 }
 
 // withheldFits reports whether every finding an entry says a directive withheld names a rule the entry ran and a
-// directive in text that could silence it, read with the file's spelling (RuleSpelling) as the walk reads it.
-func withheldFits(entry LintCacheEntry, text string, spelling suppression.Spelling) bool {
+// directive in the file that could silence it, read with the file's spelling (RuleSpelling) as the walk reads it.
+func withheldFits(entry LintCacheEntry, sourceFile *ast.SourceFile, spelling suppression.Spelling) bool {
 	if len(entry.Withheld) == 0 {
 		return true
 	}
@@ -527,7 +527,7 @@ func withheldFits(entry LintCacheEntry, text string, spelling suppression.Spelli
 			ran[name] = true
 		}
 	}
-	index := suppression.Build(text)
+	index := suppression.Build(sourceFile)
 	index.SetSpelling(spelling)
 	directives := index.Directives()
 	for _, withheld := range entry.Withheld {

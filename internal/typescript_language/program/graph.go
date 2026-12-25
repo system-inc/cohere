@@ -1130,7 +1130,7 @@ func (graph *Graph) walkOnce(
 					if entry, found := reuse.lookup(
 						sourceFile.FileName().AsString(),
 						keys,
-						sourceFile.Text(),
+						sourceFile,
 						RuleSpelling(graph.RuleAliases, resolution),
 					); found.pure {
 						replayed = &entry

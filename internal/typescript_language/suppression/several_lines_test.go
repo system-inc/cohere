@@ -38,27 +38,31 @@ func TestANextLineDirectiveCountsFromTheLineItEndsOn(test *testing.T) {
 			"{(() => { debugger; })()}\n</p>;\n", []int{5}, nil},
 		{"it names no rule", "/* eslint-disable-next-line --\n * why */\ndebugger;\ndebugger;\n", []int{4}, nil},
 	} {
-		test.Run(row.name, func(test *testing.T) {
-			test.Parallel()
-			index := Build(row.source)
-			var reported []int
-			for line, words := range strings.Split(row.source, "\n") {
-				if !strings.Contains(words, "debugger;") {
-					continue
+		// A file parsed as JSX has its comments found from its tree and any other from its text, and both count alike.
+		for _, fileName := range []string{"/repository/Source.ts", "/repository/View.tsx"} {
+			test.Run(row.name+" in "+fileName, func(test *testing.T) {
+				test.Parallel()
+				index := Build(parseNamed(fileName, row.source))
+				var reported []int
+				for line, words := range strings.Split(row.source, "\n") {
+					if !strings.Contains(words, "debugger;") {
+						continue
+					}
+					if !index.Suppresses("no-debugger", offsetOfLine(row.source, line)) {
+						reported = append(reported, line+1)
+					}
 				}
-				if !index.Suppresses("no-debugger", offsetOfLine(row.source, line)) {
-					reported = append(reported, line+1)
+				if !slices.Equal(reported, row.reported) {
+					test.Errorf("reported on lines %v, want %v", reported, row.reported)
 				}
-			}
-			if !slices.Equal(reported, row.reported) {
-				test.Errorf("reported on lines %v, want %v", reported, row.reported)
-			}
-			if row.eslintReports != nil && slices.Equal(reported, row.eslintReports) {
-				test.Errorf("reported on lines %v as ESLint does, where the row says the two differ", reported)
-			}
-			if first := index.LineOf(strings.Index(row.source, "/*")); index.Directives()[0].Line != first {
-				test.Errorf("the directive is on line %d, want %d, where it starts", index.Directives()[0].Line, first)
-			}
-		})
+				if row.eslintReports != nil && slices.Equal(reported, row.eslintReports) {
+					test.Errorf("reported on lines %v as ESLint does, where the row says the two differ", reported)
+				}
+				first := index.LineOf(strings.Index(row.source, "/*"))
+				if line := index.Directives()[0].Line; line != first {
+					test.Errorf("the directive is on line %d, want %d, where it starts", line, first)
+				}
+			})
+		}
 	}
 }

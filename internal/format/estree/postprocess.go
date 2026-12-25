@@ -2,6 +2,8 @@ package estree
 
 import (
 	"strings"
+
+	ecmascripttext "github.com/system-inc/cohere/internal/text"
 )
 
 /*
@@ -94,7 +96,7 @@ func TrimEndJavaScript(text string) string {
 func TrimStartJavaScript(text string) string {
 	start := 0
 	for start < len(text) {
-		size := whitespaceSize(text, start)
+		size := ecmascripttext.WhitespaceSize(text, start)
 		if size == 0 {
 			break
 		}
@@ -115,7 +117,7 @@ func lastWhitespaceSize(text string) int {
 		if size > 1 && text[start]&0xC0 == 0x80 {
 			continue
 		}
-		if whitespaceSize(text, start) == size {
+		if ecmascripttext.WhitespaceSize(text, start) == size {
 			return size
 		}
 		return 0

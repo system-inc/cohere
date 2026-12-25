@@ -1,6 +1,11 @@
 package suppression
 
-import "github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
+)
 
 // commentSpan is one comment's byte range in a file.
 type commentSpan struct {
@@ -8,7 +13,30 @@ type commentSpan struct {
 	end      int
 }
 
-// scanComments finds every comment in a file, skipping the ones that are not comments.
+// commentsOf finds the comments of a file that may hold a directive.
+//
+// In a file parsed as JSX they come from its tree, because only a parse can tell the text of an element from code: an
+// apostrophe there opens no string, `//` no comment, and the slash of `</p>` no regular expression. Text that holds no
+// directive's word anywhere has none in a comment, so its tree isn't walked.
+//
+// Everywhere else scanComments reads the text, and so it does in a JSX file that didn't parse, whose tree can end an
+// element's text far from where its writer did.
+func commentsOf(sourceFile *ast.SourceFile) []commentSpan {
+	if sourceFile.LanguageVariant != core.LanguageVariantJSX || len(sourceFile.Diagnostics()) > 0 {
+		return scanComments(sourceFile.Text())
+	}
+	if !directives.MayHold(sourceFile.Text()) {
+		return nil
+	}
+	ranges := comment_ranges.Of(sourceFile)
+	comments := make([]commentSpan, len(ranges))
+	for index, comment := range ranges {
+		comments[index] = commentSpan{position: comment.Start, end: comment.End}
+	}
+	return comments
+}
+
+// scanComments finds every comment in a text with no JSX, skipping the ones that are not comments.
 //
 // The naive version of this (search the text for the directive) is wrong in a way that is
 // invisible when it fires. This codebase contains, in two build scripts, the literal string
@@ -121,15 +149,11 @@ type enableSpan struct {
 	rules []string
 }
 
-// scanEnables finds the comments that close a block suppression.
-//
-// It re-scans rather than sharing Build's pass because only a file that actually contains a
-// file-scope directive needs enables resolved at all, and that is 4 files in the corpus. Paying a
-// second scan on those four is cheaper than threading enable state through the common path.
-func scanEnables(text string, lineOf func(offset int) int) []enableSpan {
+// enablesAmong finds the comments that close a block suppression.
+func enablesAmong(comments []commentSpan, text string, lineOf func(offset int) int) []enableSpan {
 	found := []enableSpan{}
 
-	for _, comment := range scanComments(text) {
+	for _, comment := range comments {
 		names, isEnable := directives.ParseEnable(text[comment.position:comment.end])
 		if !isEnable {
 			continue

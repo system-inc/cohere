@@ -271,7 +271,7 @@ func typeScriptKeepings(files []*ast.SourceFile) map[string][]*typeScriptKeeping
 		if !strings.Contains(sourceFile.Text(), bareName) {
 			continue
 		}
-		for _, directive := range suppression.Build(sourceFile.Text()).Directives() {
+		for _, directive := range suppression.Build(sourceFile).Directives() {
 			if len(directive.Rules) > 0 && directive.Names(duplicate_functions.TypeScriptRuleName) {
 				name := sourceFile.FileName().AsString()
 				keepings[name] = append(keepings[name], &typeScriptKeeping{directive: directive})

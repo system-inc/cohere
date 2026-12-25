@@ -27,7 +27,7 @@ func TestRuleReferencesNameEveryRuleEveryDirectiveWrote(test *testing.T) {
 	source := strings.Join(lines, "\n")
 
 	got := []string{}
-	for _, reference := range Build(source).RuleReferences() {
+	for _, reference := range buildText(source).RuleReferences() {
 		got = append(got, reference.Name+"="+source[reference.Position:reference.End])
 	}
 	want := []string{

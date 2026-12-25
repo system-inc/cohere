@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	ecmascripttext "github.com/system-inc/cohere/internal/text"
 )
 
 type jsonReader struct {
@@ -38,7 +40,7 @@ func (reader *jsonReader) skipTrivia() {
 		switch {
 		case strings.HasPrefix(text[start:], "//"):
 			end := start + 2
-			for end < len(text) && lineTerminatorSize(text, end) == 0 {
+			for end < len(text) && ecmascripttext.LineTerminatorSize(text, end) == 0 {
 				end++
 			}
 			reader.comments = append(reader.comments, New("Line", start, end, []Property{
@@ -58,7 +60,7 @@ func (reader *jsonReader) skipTrivia() {
 			}))
 			reader.position = end
 		default:
-			size := whitespaceSize(text, start)
+			size := ecmascripttext.WhitespaceSize(text, start)
 			if size == 0 {
 				return
 			}

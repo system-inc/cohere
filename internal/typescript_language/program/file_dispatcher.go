@@ -292,7 +292,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	// Directives are read once per file, before any rule runs, because every rule's findings filter
 	// through the same index. Scanning is proportional to the file rather than to the rule count, so
 	// a file with no directives costs one pass and then answers every query with an empty slice.
-	directives := suppression.Build(sourceFile.Text())
+	directives := suppression.Build(sourceFile)
 	spelling := RuleSpelling(dispatcher.graph.RuleAliases, resolution)
 	directives.SetSpelling(spelling)
 	// A file's unknown rule names and line-comment ranges don't depend on which rules ran, so the walk that holds

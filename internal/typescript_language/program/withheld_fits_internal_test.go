@@ -1,6 +1,21 @@
 package program
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/parser"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+)
+
+// parsedFixture is a text parsed as the file a name says it is.
+func parsedFixture(fileName string, text string) *ast.SourceFile {
+	return parser.ParseSourceFile(ast.SourceFileParseOptions{
+		FileName: tspath.RootedFilePath(fileName),
+		PathKey:  tspath.PathKey(fileName),
+	}, text, core.EnsureScriptKindFromFileName(tspath.RootedFilePath(fileName)))
+}
 
 // An entry whose withheld findings do not fit the file's directives is a miss, never repaired (#kdee854). The bytes
 // are the entry's, so a mismatch means the entry is wrong, and replaying it would mark a directive the walk would
@@ -20,7 +35,7 @@ func TestAnEntryWhoseWithheldFindingsDoNotFitIsAMiss(test *testing.T) {
 	lookup := func(subject LintCacheEntry) bool {
 		test.Helper()
 		reuse, keys := adamicFixtureReuse(test, subject)
-		_, hits := reuse.lookup(subject.Path, keys, text, nil)
+		_, hits := reuse.lookup(subject.Path, keys, parsedFixture(subject.Path, text), nil)
 		return hits.pure
 	}
 	if !lookup(
@@ -40,5 +55,20 @@ func TestAnEntryWhoseWithheldFindingsDoNotFitIsAMiss(test *testing.T) {
 		if lookup(entry(doubt.withheld)) {
 			test.Errorf("an entry with %s replayed", doubt.name)
 		}
+	}
+}
+
+// The directives a replay checks an entry against are the ones the walk recorded it with, so in a JSX file they are
+// those of its tree: here the second, which reading the text alone would miss.
+func TestAnEntryOfAJsxFileFitsTheDirectivesOfItsTree(test *testing.T) {
+	test.Parallel()
+	text := "const a = <p>/* cohere-disable no-debugger */</p>;\n" +
+		"const b = <p>Don't {/* cohere-disable-line no-var */}</p>;\n"
+	entry := LintCacheEntry{
+		Rules:    []string{"no-var"},
+		Withheld: []LintCacheWithheld{{RuleName: "no-var", Directive: 0}},
+	}
+	if !withheldFits(entry, parsedFixture("/project/a.tsx", text), nil) {
+		test.Error("the entry doesn't fit the file it was recorded from")
 	}
 }

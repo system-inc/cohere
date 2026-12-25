@@ -10,6 +10,7 @@
 package directives
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -59,6 +60,26 @@ var disableDirectives = []string{DirectiveCohere, DirectiveVerify, DirectiveEsli
 
 // enableDirectives closes a block, one per disable spelling.
 var enableDirectives = []string{"cohere-enable", "verify-enable", "eslint-enable", "oxlint-enable"}
+
+// spellingTails is what follows the tool's name in each spelling, once each: `-disable` and `-enable`.
+var spellingTails = tailsOf(slices.Concat(disableDirectives, enableDirectives))
+
+func tailsOf(spellings []string) []string {
+	tails := []string{}
+	for _, spelling := range spellings {
+		tail := spelling[max(strings.LastIndexByte(spelling, '-'), 0):]
+		if !slices.Contains(tails, tail) {
+			tails = append(tails, tail)
+		}
+	}
+	return tails
+}
+
+// MayHold reports whether a file's text holds an honored spelling's tail anywhere, in a comment or not. False means the
+// file holds no directive and no range written as a line comment, so its comments need not be found.
+func MayHold(sourceText string) bool {
+	return slices.ContainsFunc(spellingTails, func(tail string) bool { return strings.Contains(sourceText, tail) })
+}
 
 // Scope is the span a disable directive covers.
 type Scope int
