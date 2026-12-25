@@ -2,6 +2,7 @@ package core
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -97,26 +98,18 @@ var messageUseAnArrayLiteral = rule.Message{
 //
 // `Array()` becomes `[]`, which looks like the safest rewrite in the catalog and is not, because a
 // call expression at the start of a line is a statement while a bracket at the start of a line
-// continues the previous one. Upstream carries this input in its own corpus:
+// goes on with the one above. Upstream carries this input in its own corpus:
 //
 //	(function () {
 //	    Fn
 //	    Array() // ";" required
 //	}) as Fn
 //
-// Rewritten, `Fn` and `[]` stop being two statements and become the single element access `Fn[]`.
-// Measured directly on our parser: before the rewrite the block holds an identifier statement and a
-// call statement, after it holds one `ElementAccessExpression`. Upstream comments the pair out of
-// its fix table with "These currently produce invalid syntax, need to fix the fixer" but still
-// declares the rule `fix`, so its fix pass applies the rewrite unattended on exactly the input it
-// knows it gets wrong.
-//
-// This is the failure the brief singles out as the one a fix pass structurally cannot refuse: the
-// output parses, so no syntax guard fires, and the meaning changed anyway. So the rewrite is offered
-// as a suggestion a human accepts rather than a fix applied unattended. That is not caution about
-// the common case, where `[]` is plainly right; it is that the rule cannot tell the common case from
-// the semicolon-insertion case without asking what precedes the statement, and a rewrite that is right except when
-// it silently is not belongs on the human side of that line.
+// Rewritten with nothing in front, `Fn` and `[]` stop being two statements and become the single
+// element access `Fn[]`, and with an argument in the brackets it even parses. Upstream comments the
+// pair out of its fix table with "These currently produce invalid syntax, need to fix the fixer".
+// Here the literal gets a semicolon in front where the statement above is open
+// (semicolon_insertion).
 //
 // The replaced span runs from the first argument to one character before the call's end, which
 // drops the closing paren and copies everything between as source text, so the arguments and any
@@ -206,10 +199,14 @@ var NoArrayConstructor = rule.Rule[rule.NoOptions]{
 				return
 			}
 
+			replacement := arrayLiteralReplacing(ruleContext, node, arguments)
+			if semicolon_insertion.NeededBefore(node, '[') {
+				replacement = ";" + replacement
+			}
 			ruleContext.ReportNodeWithSuggestions(node, messageNoArrayConstructor, rule.Suggestion{
 				Message: messageUseAnArrayLiteral,
 				Fixes: []rule.Fix{
-					ruleContext.ReplaceNode(node, arrayLiteralReplacing(ruleContext, node, arguments)),
+					ruleContext.ReplaceNode(node, replacement),
 				},
 			})
 		}

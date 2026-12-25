@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -234,7 +235,7 @@ func preferObjectSpreadFix(ruleContext rule.Context, node *ast.Node,
 
 	if preferObjectSpreadNeedsParens(ruleContext, node) {
 		prefix := "({"
-		if preferObjectSpreadNeedsPrecedingSemicolon(ruleContext, node, nodeSpan) {
+		if semicolon_insertion.NeededBefore(node, '(') {
 			prefix = ";({"
 		}
 		fixes = append(fixes,
@@ -415,55 +416,6 @@ func preferObjectSpreadIsParenthesised(node *ast.Node) bool {
 	return node.Parent != nil && node.Parent.Kind == ast.KindParenthesizedExpression
 }
 
-// preferObjectSpreadNeedsPrecedingSemicolon reproduces upstream's `needsPrecedingSemicolon`,
-// narrowed to what this rule can produce.
-//
-// The rewrite puts a `(` at the start of a statement, which continues the previous line rather than
-// starting a new one when that line had no semicolon. Upstream inserts `;` in front for exactly
-// that case, and its own corpus writes `const x = 1\nObject.assign({}, foo)` to pin it.
-//
-// Asked only when the call is the whole expression statement, since that is the only position where
-// a leading `(` can be misread.
-func preferObjectSpreadNeedsPrecedingSemicolon(ruleContext rule.Context, node *ast.Node,
-	nodeSpan core.TextRange) bool {
-	_ = nodeSpan
-
-	// Upstream asks `isStartOfExpressionStatement`, which is whether the node begins an expression
-	// statement rather than whether it is the whole of one. The difference is real and the corpus
-	// pins it: `foo\nObject.assign({}, bar).doSomething()` and `foo\nObject.assign({}, bar), 2`
-	// both need the semicolon, and in neither is the call the statement's own expression.
-	//
-	// Walk up while this node is the leftmost part of its parent, which is what "starts" means.
-	statement := node
-	for statement.Parent != nil && statement.Parent.Kind != ast.KindExpressionStatement {
-		if !preferObjectSpreadStartsParent(ruleContext, statement) {
-			return false
-		}
-		statement = statement.Parent
-	}
-	parent := statement.Parent
-	if parent == nil || parent.Kind != ast.KindExpressionStatement {
-		return false
-	}
-	source := ruleContext.SourceFile.Text()
-
-	// Walk back over whitespace to the previous non-space character. A semicolon or an opening
-	// brace already terminates the statement; anything else, and the automatic semicolon would not
-	// have been inserted, so one is written.
-	index := rule.TokenRange(ruleContext.SourceFile, parent).Pos() - 1
-	for index >= 0 && preferObjectSpreadIsSpace(source[index]) {
-		index--
-	}
-	if index < 0 {
-		return false
-	}
-	switch source[index] {
-	case ';', '{', '}':
-		return false
-	}
-	return true
-}
-
 // preferObjectSpreadEndWithSpaces returns the offset past any whitespace starting at `start`.
 func preferObjectSpreadEndWithSpaces(source string, start int) int {
 	end := start
@@ -610,19 +562,6 @@ func preferObjectSpreadCommaAfter(source string, from int, rightParen int) int {
 		}
 	}
 	return -1
-}
-
-// preferObjectSpreadStartsParent says whether a node begins its parent's source span.
-//
-// Compared on trimmed token ranges rather than raw positions, since a node's own Pos includes
-// leading trivia and two nodes sharing a start would then disagree over a comment.
-func preferObjectSpreadStartsParent(ruleContext rule.Context, node *ast.Node) bool {
-	parent := node.Parent
-	if parent == nil {
-		return false
-	}
-	return rule.TokenRange(ruleContext.SourceFile, parent).Pos() ==
-		rule.TokenRange(ruleContext.SourceFile, node).Pos()
 }
 
 // preferObjectSpreadUnwrap removes the parenthesis nodes our parser keeps and upstream's folds away.

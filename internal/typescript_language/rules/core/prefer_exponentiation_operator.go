@@ -5,8 +5,8 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -258,7 +258,7 @@ func preferExponentiationOperatorFix(ruleContext rule.Context, node *ast.Node) (
 	// whole expression is wrapped. Only when the base was not already parenthesized, since that
 	// would have moved the opening character.
 	if !needsOuter && !preferExponentiationOperatorBaseNeedsParentheses(base) &&
-		preferExponentiationOperatorStartsExpressionStatement(ruleContext, node) &&
+		semicolon_insertion.StatementStartedBy(node) != nil &&
 		preferExponentiationOperatorOpensAStatementAmbiguously(baseText) {
 		needsOuter = true
 	}
@@ -271,7 +271,7 @@ func preferExponentiationOperatorFix(ruleContext rule.Context, node *ast.Node) (
 	// needs a semicolon.
 	if preferExponentiationOperatorNeedsLeadingSpace(ruleContext, node, replacement) {
 		replacement = " " + replacement
-	} else if preferExponentiationOperatorNeedsLeadingSemicolon(ruleContext, node, replacement) {
+	} else if semicolon_insertion.NeededBefore(node, replacement[0]) {
 		replacement = ";" + replacement
 	}
 	if preferExponentiationOperatorNeedsTrailingSpace(ruleContext, node, replacement) {
@@ -510,63 +510,6 @@ func preferExponentiationOperatorNeedsTrailingSpace(ruleContext rule.Context, no
 		return false
 	}
 	return preferExponentiationOperatorTokensWouldMerge(replacement[len(replacement)-1], text[end])
-}
-
-// preferExponentiationOperatorNeedsLeadingSemicolon reproduces upstream's semicolon insertion.
-//
-// A replacement opening a statement with an opening parenthesis, bracket, slash or backtick
-// can continue the previous line under
-// automatic semicolon insertion, turning two statements into one. Upstream only does this when the
-// call starts an expression statement and no space was already added.
-func preferExponentiationOperatorNeedsLeadingSemicolon(
-	ruleContext rule.Context,
-	node *ast.Node,
-	replacement string,
-) bool {
-	if replacement == "" {
-		return false
-	}
-	switch replacement[0] {
-	case '(', '[', '/', '`':
-	default:
-		return false
-	}
-	if !preferExponentiationOperatorStartsExpressionStatement(ruleContext, node) {
-		return false
-	}
-	// Only when the previous statement could actually continue. Upstream asks
-	// `needsPrecedingSemicolon`, and measured, a preceding `;` or `}` already terminates it: after
-	// `foo;` or `if (foo) {}` no semicolon is added, while after `foo`, `foo()` or `var x = 1` one
-	// is. A statement at the top of a file has nothing to join at all.
-	start := rule.TokenRange(ruleContext.SourceFile, node).Pos()
-	preceding := text.TrimWhitespace(ruleContext.SourceFile.Text()[:start])
-	if preceding == "" {
-		return false
-	}
-	switch preceding[len(preceding)-1] {
-	case ';', '}', '{':
-		return false
-	}
-	return true
-}
-
-// preferExponentiationOperatorStartsExpressionStatement answers whether this call is the first
-// thing in an expression statement.
-func preferExponentiationOperatorStartsExpressionStatement(ruleContext rule.Context, node *ast.Node) bool {
-	current := node
-	for current.Parent != nil {
-		parent := current.Parent
-		if parent.Kind == ast.KindExpressionStatement {
-			return rule.TokenRange(ruleContext.SourceFile, parent).Pos() ==
-				rule.TokenRange(ruleContext.SourceFile, node).Pos()
-		}
-		if !preferExponentiationOperatorIsExpression(parent) &&
-			parent.Kind != ast.KindParenthesizedExpression {
-			return false
-		}
-		current = parent
-	}
-	return false
 }
 
 // preferExponentiationOperatorContinuesIdentifier answers whether a byte can sit inside an
