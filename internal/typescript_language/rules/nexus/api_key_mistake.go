@@ -1,12 +1,16 @@
 package nexus
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text_rules/abbreviation"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
+	"github.com/system-inc/cohere/internal/text_rules/replaced_words"
 	"github.com/system-inc/cohere/internal/text_rules/verb_words"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -16,19 +20,25 @@ import (
 // apiKeyConjunctions are the words that say a write's key is two functions.
 var apiKeyConjunctions = []string{"Or", "And"}
 
+// apiKeyPattern is what Nexus holds a key to when its file loads: words of a capital and then at least one small letter
+// or digit. It refuses `XPost`, whose first word is one capital alone, which UpperCamelCase allows.
+var apiKeyPattern = regexp.MustCompile(`^(?:[A-Z][a-z0-9]+)+$`)
+
 // apiKeyReadVerbs are the verbs a read is named by, each alone: one thing, or many.
 var apiKeyReadVerbs = []string{"Read", "List"}
 
 // apiKeyMistake is the first thing wrong with a key of an Api whose keys are siblings, and whether anything is. What
 // the key holds is asked only once its casing passes, since the answer is the checker's work.
 func apiKeyMistake(text string, siblings []apiKey, holds func() apiFunctionKind) (rule.Message, bool) {
-	if !isUpperCamelCaseName(text) {
+	if !file_name_words.IsPascalCase(text) {
 		if suggestion, isSpelled := casedApiKey(text); isSpelled {
 			return renderedApiKeyMessage(apiKeyCasingText, text, suggestion), true
 		}
 		return renderedApiKeyMessage(apiKeyCasingUnspelledText, text), true
 	}
-	if word_casing.WordCased(text) != text || file_name_words.OpensOnListedBrand(text) {
+	if !apiKeyPattern.MatchString(text) {
+		// Two capitals side by side are the initialism rule's to report, or, where no word casing changes them, Nexus's
+		// to refuse. So every name suggested below is one Nexus takes.
 		return rule.Message{}, false
 	}
 	words := file_name_words.WordsOf(text)
@@ -41,8 +51,21 @@ func apiKeyMistake(text string, siblings []apiKey, holds func() apiFunctionKind)
 	return rule.Message{}, false
 }
 
+// isApiKeyToldItsWords reports whether a key holds an abbreviation or a word we have replaced, which
+// nexus/consistency-no-abbreviated-identifier and nexus/consistency-no-replaced-word report. `Msg` is told it is an
+// abbreviation, and to be told that it is no verb as well would be two findings for one word. It leaves out what those
+// rules leave out: a prefix behind a capital, `PropOrder`, and a replaced word in a key no identifier could spell.
+func isApiKeyToldItsWords(text string) bool {
+	if finding, isAbbreviated := findAbbreviation(text, false); isAbbreviated && !isCapitalizedPrefix(finding, text) {
+		return true
+	}
+	_, isReplaced := replaced_words.Policy.Find(text)
+	return isReplaced && scanner.IsIdentifierText(text, core.LanguageVariantStandard)
+}
+
 // casedApiKey is a key in UpperCamelCase, FormCancel for `Form_Cancel`, `form-cancel` and `formCancel`, its initialisms
-// spelled as words, and whether that is certain.
+// spelled as words, and whether that is certain and a key Nexus takes: `x_post` gets no name, since Nexus refuses
+// XPost.
 func casedApiKey(text string) (string, bool) {
 	separated := strings.Map(func(character rune) rune {
 		if unicode.IsLetter(character) || unicode.IsDigit(character) {
@@ -50,13 +73,13 @@ func casedApiKey(text string) (string, bool) {
 		}
 		return '_'
 	}, text)
-	suggestion, isCertain := word_casing.SuggestedName(upperCamelCaseSuggestion(separated))
-	return suggestion, isCertain && isUpperCamelCaseName(suggestion)
+	suggestion, isCertain := word_casing.SuggestedName(constantNameToPascalCase(separated))
+	return suggestion, isCertain && apiKeyPattern.MatchString(suggestion)
 }
 
 // writeKeyMistake is what is wrong with a write's key: two functions in one, or a first word that is no verb.
 func writeKeyMistake(text string, words []string) (rule.Message, bool) {
-	for _, word := range words[min(1, len(words)):] {
+	for _, word := range words[1:] {
 		if slices.Contains(apiKeyConjunctions, word) {
 			return rule.Message{
 				Id:          apiKeyTwoFunctionsText.Id,
@@ -64,14 +87,7 @@ func writeKeyMistake(text string, words []string) (rule.Message, bool) {
 			}, true
 		}
 	}
-	if len(words) == 0 {
-		return rule.Message{}, false
-	}
-	rest, opensWithWord := strings.CutPrefix(text, words[0])
-	if !opensWithWord {
-		// The key opens on a letter English has no word with, so there is no word to judge.
-		return rule.Message{}, false
-	}
+	rest := strings.TrimPrefix(text, words[0])
 	reading := verb_words.Read(strings.ToLower(words[0]), booleanCommandVerbs)
 	suggestions := make([]string, 0, len(reading.Words))
 	for _, word := range reading.Words {
@@ -98,12 +114,9 @@ func writeKeyMistake(text string, words []string) (rule.Message, bool) {
 
 // readKeyMistake is what is wrong with a read's key: it goes on after `Read` or `List`, and what follows is its name.
 func readKeyMistake(text string, words []string, siblings []apiKey) (rule.Message, bool) {
-	if len(words) == 0 || !slices.Contains(apiKeyReadVerbs, words[0]) {
-		return rule.Message{}, false
-	}
-	name, opensWithVerb := strings.CutPrefix(text, words[0])
-	if !opensWithVerb || !file_name_words.IsPascalCase(name) {
-		// Nothing follows the verb, or a number does, or the key opens on a letter English has no word with.
+	name := strings.TrimPrefix(text, words[0])
+	if !slices.Contains(apiKeyReadVerbs, words[0]) || !apiKeyPattern.MatchString(name) {
+		// It opens with another word, or nothing follows the verb but a number.
 		return rule.Message{}, false
 	}
 	isTaken := slices.ContainsFunc(siblings, func(sibling apiKey) bool { return sibling.text == name })

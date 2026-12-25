@@ -52,8 +52,7 @@ func apiKeyMessage(id string) policy.MessageHandle {
 // The key's first word is judged and no other, `CheckOut` by Check. It is refused only when something shows it is no
 // verb (verb_words.Read): a thing, `Thing`; a slip, `Publsh`; a verb in another form, `Cancelled`; or a verb and a
 // small word run together, `Checkout`. A word nobody knows passes, so a project never has to teach the rule a word, and
-// so does a thing that is a verb too, `Order`. A key opening on a brand in its owner's spelling, `iMessageSend`, has no
-// first word to read and passes.
+// so does a thing that is a verb too, `Order`.
 //
 // `Or` and `And` as a word of a write's key say it is two functions. A read's key may hold one, since a thing's own
 // name can: `TermsAndConditions`.
@@ -62,6 +61,12 @@ func apiKeyMessage(id string) policy.MessageHandle {
 //
 // The first mistake speaks: the casing, then an initialism in capitals, which nexus/consistency-no-uppercase-initialism
 // reports and this rule leaves to it, then two functions in one, then the verb or what follows `Read`.
+//
+// A key that holds an abbreviation or a word we have replaced, `Msg` or `fetchOrder`, is left to the rule that reports
+// it, nexus/consistency-no-abbreviated-identifier or nexus/consistency-no-replaced-word.
+//
+// A key Nexus refuses by itself when the file loads, `XPost`, whose first word is one capital alone, is told nothing
+// more, and no such key is ever suggested.
 //
 // # No fix
 //
@@ -89,7 +94,7 @@ var ConsistencyRequireApiKeyName = rule.Rule[rule.NoOptions]{
 					message, isMistaken := apiKeyMistake(key.text, keys, func() apiFunctionKind {
 						return apiFunctionKindOf(ruleContext.TypeChecker, ruleContext.Program, key)
 					})
-					if isMistaken {
+					if isMistaken && !isApiKeyToldItsWords(key.text) {
 						ruleContext.ReportNode(key.name, message)
 					}
 				}

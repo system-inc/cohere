@@ -15,22 +15,31 @@ const apiKeySubject = "source/orders/OrderApi.ts"
 // Where the fixture's `paths` map Nexus's modules, and where a look-alike of the shop's own sits.
 const (
 	apiKeyApiFile       = "libraries/nexus/source/api/Api.ts"
+	apiKeyTreeFile      = "libraries/nexus/source/api/ApiTree.ts"
 	apiKeyFunctionFile  = "libraries/nexus/source/api/ApiFunction.ts"
 	apiKeyLookAlikeFile = "source/framework/Api.ts"
 )
 
-// apiKeyApi stands in for Nexus's Api module: what makes an Api and what makes each kind of function.
-const apiKeyApi = `
+// apiKeyTree stands in for the module Nexus's Api takes its makers from, where each has a name of its own.
+const apiKeyTree = `
 import { ApiFunction } from '@nexus/source/api/ApiFunction';
+export interface EntityInterface { readonly table: string }
+export interface ApiInterface { readonly [key: string]: ApiFunction | ApiInterface }
+export function entityTree<const Keys extends ApiInterface>(entity: EntityInterface, keys: Keys): Keys { return keys; }
+export function groupTree<const Keys extends ApiInterface>(name: string, keys: Keys): Keys { return keys; }
+`
+
+// apiKeyApi stands in for Nexus's Api module: what makes an Api, each a const over a function of another module, and
+// what makes each kind of function.
+const apiKeyApi = `
+import { entityTree, groupTree } from '@nexus/source/api/ApiTree';
 import { ApiReadFunction } from '@nexus/source/api/ApiReadFunction';
 import { ApiReadStreamFunction } from '@nexus/source/api/ApiReadStreamFunction';
 import { ApiWriteFunction } from '@nexus/source/api/ApiWriteFunction';
 import { ApiWriteStreamFunction } from '@nexus/source/api/ApiWriteStreamFunction';
-export interface EntityInterface { readonly table: string }
-export interface ApiInterface { readonly [key: string]: ApiFunction | ApiInterface }
-export function fromEntity<const Keys extends ApiInterface>(entity: EntityInterface, keys: Keys): Keys { return keys; }
-export function group<const Keys extends ApiInterface>(name: string, keys: Keys): Keys { return keys; }
-export function described<const Keys extends ApiInterface>(name: string, keys: Keys): Keys { return keys; }
+export const fromEntity = entityTree;
+export const group = groupTree;
+export const described = groupTree;
 export function read<const Output>(output: Output) { return new ApiReadFunction(output); }
 export function readStream<const Output>(output: Output) { return new ApiReadStreamFunction(output); }
 export function write<const Output>(output: Output) { return new ApiWriteFunction(output); }
@@ -46,6 +55,7 @@ func apiKeyFiles(source string) map[string]string {
 	files := map[string]string{
 		"tsconfig.json": apiFunctionExportNameTsconfig,
 		apiKeyApiFile:   apiKeyApi,
+		apiKeyTreeFile:  apiKeyTree,
 		apiKeyFunctionFile: "export abstract class ApiFunction {\n    abstract readonly output: unknown;\n}\n" +
 			"export class ApiPlainFunction extends ApiFunction { readonly output = 1; }\n",
 		apiKeyLookAlikeFile: apiKeyApi,
@@ -66,6 +76,9 @@ func apiKeyFiles(source string) map[string]string {
 	return files
 }
 
+// apiKeyShownClean is in the one clean file the rule's documentation shows, an ordinary Api.
+const apiKeyShownClean = "Read: Api.read(1), List: Api.read(2), Cancel: Api.write(true)"
+
 // orderApi is an Api of an entity with one key in it.
 func orderApi(member string) string {
 	return "export const OrderApi = Api.fromEntity(Order, { " + member + " });\n"
@@ -85,6 +98,14 @@ func expectApiKeyFindings(test *testing.T, files map[string]string, want []apiKe
 	expectFixedProgramTypeChecks(test, files, apiKeySubject, files[apiKeySubject])
 	result := rule_testing.RunTypedFiles(test, ConsistencyRequireApiKeyName, files, apiKeySubject)
 	if len(want) == 0 {
+		if !strings.Contains(files[apiKeySubject], apiKeyShownClean) {
+			// Asserted by hand rather than recorded, since the documentation shows the shortest clean file recorded,
+			// and that is one with no Api, or with a key the rule only declines to judge.
+			if len(result.Diagnostics) != 0 {
+				test.Fatalf("the rule reported %v", result.MessageIds())
+			}
+			return
+		}
 		rule_testing.ExpectClean(test, result)
 		return
 	}
@@ -143,8 +164,12 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 			one("requireUpperCamelCase", "readURL", "`ReadUrl`")},
 		{"a key of capitals and an underscore", orderApi("CANCEL_ALL: Api.write(true)"),
 			one("requireUpperCamelCase", "CANCEL_ALL", "`CancelAll`")},
-		{"a key that can't be spelled as a name", orderApi("'2': Api.write(true)"),
-			one("requireUpperCamelCaseUnspelled", "'2'", "`CheckOut`")},
+		{"a key that opens on a number", orderApi("'2ndAttempt': Api.write(true)"),
+			one("requireUpperCamelCaseUnspelled", "'2ndAttempt'", "`CheckOut`")},
+		{"a key whose spelling Nexus would refuse", orderApi("x_postDraft: Api.write(true)"),
+			one("requireUpperCamelCaseUnspelled", "x_postDraft", "`CheckOut`")},
+		{"a key as a brand's owner spells it", orderApi("iMessage: Api.group('iMessage', { Read: Api.read(1) })"),
+			one("requireUpperCamelCaseUnspelled", "iMessage", "`CheckOut`")},
 
 		{"two functions joined by Or", orderApi("AssignOrUnassign: Api.write(true)"),
 			one("noTwoFunctions", "AssignOrUnassign", "`Or`")},
@@ -185,7 +210,7 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 	test.Parallel()
 	quiet := func(name string, source string) apiKeyCase { return apiKeyCase{name: name, source: source} }
 	runApiKeyCases(test, []apiKeyCase{
-		quiet("the plain keys of an Api", orderApi("Read: Api.read(1), List: Api.read(2), Cancel: Api.write(true), "+
+		quiet("the plain keys of an Api", orderApi(apiKeyShownClean+", "+
 			"Refund: Api.fromEntity(Refund, { Create: Api.write(true) })")),
 		quiet("a verb of two words", orderApi("CheckOut: Api.write(true), SignIn: Api.writeStream(true)")),
 		quiet("reads named for what you get", orderApi("ReadyToShip: Api.read(1), Listing: Api.read(2), "+
@@ -198,14 +223,14 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 			"Slugify: Api.write(true)")),
 		quiet("a word nobody knows", orderApi("Xyzzyx: Api.write(true)")),
 		quiet("a nested Api named for a thing", orderApi("Thing: Api.group('Thing', { Read: Api.read(1) })")),
-		quiet("a key on a listed brand", orderApi("iMessage: Api.group('iMessage', { Read: Api.read(1) }), "+
-			"iMessageThing: Api.write(true)")),
+		quiet("a key Nexus refuses itself", orderApi("XThing: Api.write(true), ReadXPost: Api.read(1)")),
 		quiet("an initialism in capitals, which another rule reports",
 			orderApi("ReadURL: Api.read(1), CANCEL: Api.write(true), URLThing: Api.write(true)")),
 		quiet("a function of neither kind", "import { ApiPlainFunction } from '@nexus/source/api/ApiFunction';\n"+
 			orderApi("Thing: new ApiPlainFunction()")),
 		quiet("a value typed any", "declare const anything: any;\n"+orderApi("Thing: anything")),
 		quiet("a read with a number after it", orderApi("Read2: Api.read(1)")),
+		quiet("a write that opens on a letter and a number", orderApi("B2Order: Api.write(true)")),
 		quiet("keys that open on a letter English has no word with",
 			orderApi("ÉThing: Api.write(true), ÉReadLatest: Api.read(1), É: Api.read(2), Ü: Api.write(true)")),
 		quiet("a class of the shop's own named as a write is",
@@ -231,6 +256,10 @@ func TestConsistencyRequireApiKeyNameReadsNexusHoweverItIsReached(test *testing.
 		{"by a named import under another name",
 			"import { fromEntity as entityApi, write as change } from '@nexus/source/api/Api';\n" +
 				"export const OrderApi = entityApi(Order, { Thing: change(true) });\n", thing},
+		{"by makers of the shop's own",
+			"import { ApiWriteFunction } from '@nexus/source/api/ApiWriteFunction';\n" +
+				"const ShopApi = { write: (output: boolean) => new ApiWriteFunction(output) };\n" +
+				orderApi("Thing: ShopApi.write(true)"), thing},
 		{"in parentheses", "export const OrderApi = (Api.fromEntity)(Order, ({ Thing: Api.write(true) }));\n", thing},
 		{"by a const of another file, a write and a read",
 			"import { cancelOrder, latestOrder } from './OrderFunctions';\n" +
@@ -244,7 +273,8 @@ func TestConsistencyRequireApiKeyNameReadsNexusHoweverItIsReached(test *testing.
 			"import { RefundApi } from './OrderFunctions';\n" + orderApi("Thing: RefundApi"), nil},
 		{"by another module's functions of the same names",
 			"import * as Other from '../framework/Api';\n" +
-				"export const OtherApi = Other.fromEntity(Order, { Thing: Other.write(true), thing: Api.write(true) });\n",
+				"export const OtherApi = Other.fromEntity(Order, " +
+				"{ Thing: Other.write(true), thing: Api.write(true) });\n",
 			nil},
 	})
 }
@@ -290,6 +320,8 @@ func TestConsistencyNoUppercaseInitialismJudgesAnApisKeys(test *testing.T) {
 		{"a certain spelling", orderApi("ReadURL: Api.read(1)"), "uppercaseInitialismApiKey", `Use "ReadUrl"`},
 		{"a screaming word", orderApi("CANCEL: Api.write(true)"), "uppercaseInitialismApiKey", `Use "Cancel"`},
 		{"a guess", orderApi("ABCart: Api.read(1)"), "uppercaseInitialismApiKeyUnspelled", `"ABCart"`},
+		{"a spelling Nexus would refuse", orderApi("XPostURL: Api.read(1)"), "uppercaseInitialismApiKeyUnspelled",
+			`"XPostURL"`},
 		{"an object with no Api about it", "export const functions = { ReadURL: Api.read(1) };\n", "", ""},
 		{"a key spelled as words", orderApi("ReadUrl: Api.read(1)"), "", ""},
 	} {
@@ -305,6 +337,29 @@ func TestConsistencyNoUppercaseInitialismJudgesAnApisKeys(test *testing.T) {
 			if !strings.Contains(result.Diagnostics[0].Message.Description, row.says) {
 				test.Errorf("the message %q doesn't say %q", result.Diagnostics[0].Message.Description, row.says)
 			}
+		})
+	}
+}
+
+// Nexus's Api may export its makers as consts over another module's functions, as the fixture has them, or export those
+// functions under its own names, and a file calls the same two either way, by the namespace or by an import.
+func TestConsistencyRequireApiKeyNameGoesByWhatApiExports(test *testing.T) {
+	test.Parallel()
+	consts := "export const fromEntity = entityTree;\nexport const group = groupTree;\n"
+	if strings.Count(apiKeyApi, consts) != 1 {
+		test.Fatal("the fixture's Api doesn't export its makers as the consts this case replaces")
+	}
+	for name, source := range map[string]string{
+		"by the namespace": orderApi("Thing: Api.write(true)"),
+		"by an import": "import { fromEntity as entityApi } from '@nexus/source/api/Api';\n" +
+			"export const OrderApi = entityApi(Order, { Thing: Api.write(true) });\n",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := apiKeyFiles(source)
+			files[apiKeyApiFile] = strings.Replace(apiKeyApi, consts,
+				"export { entityTree as fromEntity, groupTree as group } from '@nexus/source/api/ApiTree';\n", 1)
+			expectApiKeyFindings(test, files, []apiKeyFinding{{id: "requireVerb", key: "Thing"}})
 		})
 	}
 }

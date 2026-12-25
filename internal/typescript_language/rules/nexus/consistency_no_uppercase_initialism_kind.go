@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
@@ -36,7 +37,8 @@ var (
 
 // judgeUppercaseInitialismApiKeys reports each key of the Api a call makes that word casing changes, a screaming word
 // among them, `CANCEL`, since no other rule reads an object's keys. A key that isn't UpperCamelCase is left to
-// nexus/consistency-require-api-key-name, whose suggestion spells the initialism too, so a key has one finding.
+// nexus/consistency-require-api-key-name, whose suggestion spells the initialism too, so a key has one finding. A
+// spelling Nexus would refuse as a key (apiKeyPattern) is not suggested.
 func judgeUppercaseInitialismApiKeys(ruleContext rule.Context, program rule.Program, call *ast.Node) {
 	if ruleContext.TypeChecker == nil || program == nil {
 		return
@@ -44,8 +46,8 @@ func judgeUppercaseInitialismApiKeys(ruleContext rule.Context, program rule.Prog
 	for _, key := range apiKeysOf(ruleContext.TypeChecker, program, call) {
 		suggestion, isCertain := word_casing.SuggestedName(key.text)
 		switch {
-		case suggestion == key.text || !isUpperCamelCaseName(key.text):
-		case isCertain:
+		case suggestion == key.text || !file_name_words.IsPascalCase(key.text):
+		case isCertain && apiKeyPattern.MatchString(suggestion):
 			ruleContext.ReportNode(
 				key.name,
 				uppercaseInitialismMessage(uppercaseInitialismApiKeyText, key.text, suggestion),

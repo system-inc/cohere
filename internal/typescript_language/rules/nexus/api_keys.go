@@ -30,6 +30,9 @@ const apiModule = "@nexus/source/api/Api"
 // apiMakers are the functions of apiModule that take an Api's keys, an object, as their second argument.
 var apiMakers = []string{"fromEntity", "group"}
 
+// apiMakerAliasDepth bounds the walk along a callee's aliases, so a chain the checker can't break still ends.
+const apiMakerAliasDepth = 16
+
 // apiFunctionKind is what a key of an Api holds.
 type apiFunctionKind int
 
@@ -84,14 +87,23 @@ func apiKeysOf(typeChecker *checker.Checker, program rule.Program, call *ast.Nod
 	return keys
 }
 
-// isApiMaker reports whether a call's callee is Nexus's fromEntity or group, under whatever name the file has it.
+// isApiMaker reports whether a call's callee is Nexus's fromEntity or group, under whatever name the file has it. What
+// counts is what apiModule exports under those names, wherever the function is written, so each alias on the way from
+// the callee is asked before it is followed.
 func isApiMaker(typeChecker *checker.Checker, program rule.Program, callee *ast.Node) bool {
 	symbol := typeChecker.GetSymbolAtLocation(ast.SkipParentheses(callee))
-	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, typeChecker)
+	for range apiMakerAliasDepth {
+		switch {
+		case symbol == nil:
+			return false
+		case slices.Contains(apiMakers, symbol.Name()) && isDeclaredInModule(program, apiModule, symbol):
+			return true
+		case symbol.Flags()&ast.SymbolFlagsAlias == 0:
+			return false
+		}
+		symbol = checker.CheckerGetImmediateAliasedSymbol(typeChecker, symbol)
 	}
-	return symbol != nil && slices.Contains(apiMakers, symbol.Name()) &&
-		isDeclaredInModule(program, apiModule, symbol)
+	return false
 }
 
 // apiFunctionKindOf is what a key holds, by the class of its value, wherever that value was made: `Api.write({ ... })`
