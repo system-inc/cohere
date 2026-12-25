@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -304,11 +305,9 @@ func preferTemplateRawText(ruleContext rule.Context, node *ast.Node) string {
 // a template literal than inside a quoted string, so converting one would change what the program
 // produces rather than how it is spelled.
 //
-// Upstream also emits a leading `;` when the expression starts a statement that needs one, guarding
-// against automatic semicolon insertion joining it to the line above. No corpus case exercises that
-// arm, and reproducing it needs `isStartOfExpressionStatement` plus `needsPrecedingSemicolon`, two
-// helpers this tree does not have. It is a stated gap rather than a silent one, and it is in the
-// safe direction: the repair is withheld, not written wrong. See preferTemplateNeedsSemicolonGuard.
+// A repaired expression that starts a statement may need a leading `;`, or its backtick goes on with the line above as
+// a tagged template (semicolon_insertion). Five corpus cases pin it, each with a different preceding shape: `foo` over
+// `'bar' + baz` has the `;` written before the template.
 func preferTemplateFix(ruleContext rule.Context, top *ast.Node) ([]rule.Fix, bool) {
 	if ruleContext.SourceFile == nil {
 		return nil, false
@@ -321,11 +320,7 @@ func preferTemplateFix(ruleContext rule.Context, top *ast.Node) ([]rule.Fix, boo
 		return nil, false
 	}
 
-	// Upstream's `prefix`: a leading `;` when the repaired expression starts a statement whose
-	// previous token could join with the new backtick under automatic semicolon insertion. Five
-	// corpus cases pin it -- `foo\n'bar' + baz` becomes `foo\n;\`bar${  baz}\`` -- and each has a
-	// different preceding shape: an identifier, a call, an index, a string, a template.
-	if preferTemplateNeedsSemicolonGuard(ruleContext, top) {
+	if semicolon_insertion.NeededBefore(top, '`') {
 		built = ";" + built
 	}
 	// `Pos()` is where a node's leading trivia begins, not where its first token does, so replacing
@@ -335,67 +330,6 @@ func preferTemplateFix(ruleContext rule.Context, top *ast.Node) ([]rule.Fix, boo
 	return []rule.Fix{
 		rule.ReplaceRange(core.NewTextRange(preferTemplateTokenStart(ruleContext, top), top.End()), built),
 	}, true
-}
-
-// preferTemplateNeedsSemicolonGuard answers whether the repair would need a leading `;`.
-//
-// Upstream emits one when the top expression starts an expression statement and the previous token
-// could join with a backtick under automatic semicolon insertion. This port declines the repair in
-// that narrow position rather than emitting the semicolon, because getting it wrong either writes a
-// syntax error or silently joins two statements, and reproducing it needs
-// `isStartOfExpressionStatement` plus `needsPrecedingSemicolon`, neither of which this tree has.
-//
-// The first draft of this guard was "any concatenation that begins an expression statement", which
-// declined the repair rather than emitting the semicolon, on the reasoning that withholding is the
-// safe direction. It is the safe direction and it was still wrong: it withheld 50 of the 74 repairs
-// the corpus specifies, turning a working fixer into one that almost never fires.
-//
-// Worth recording how that draft was justified, because the justification was a bad measurement. It
-// rested on "zero of the 74 outputs begin with a semicolon", counted with
-// `output.lstrip().startswith(";")`. Five of them do carry one -- the semicolon appears after a
-// newline, in the middle of the string, where a check anchored at the start cannot see it. So the
-// guard was defended by a measurement that asked a question shaped like the answer it got.
-//
-// Narrowed to the shape that actually needs it: an expression statement whose previous
-// non-whitespace character can begin an `ASI` hazard when a backtick follows. That is a closing
-// bracket, paren, or an identifier or literal character. Those are the cases where a line ending in
-// a value, followed by a line starting with a backtick, parses as a tagged template rather than as
-// two statements. A statement already ending in a semicolon or a brace cannot be joined, which is
-// the common case and the reason this guard almost never fires.
-//
-// Five corpus cases pin it, each with a different preceding shape: an identifier, a call, an index,
-// a string literal, and a template literal.
-func preferTemplateNeedsSemicolonGuard(ruleContext rule.Context, top *ast.Node) bool {
-	parent := top.Parent
-	for parent != nil && parent.Kind == ast.KindParenthesizedExpression {
-		parent = parent.Parent
-	}
-	if parent == nil || parent.Kind != ast.KindExpressionStatement {
-		return false
-	}
-	if ruleContext.SourceFile == nil {
-		return false
-	}
-	text := ruleContext.SourceFile.Text()
-	position := preferTemplateTokenStart(ruleContext, top) - 1
-	for position >= 0 {
-		switch text[position] {
-		case ' ', '\t', '\r', '\n':
-			position--
-			continue
-		}
-		break
-	}
-	if position < 0 {
-		return false
-	}
-	// A statement that ends in `;` or `}` cannot be joined to what follows, which is the common
-	// case and the reason this guard almost never fires.
-	switch text[position] {
-	case ';', '{', '}':
-		return false
-	}
-	return true
 }
 
 // preferTemplateLiteralFor answers upstream's `getTemplateLiteral`.

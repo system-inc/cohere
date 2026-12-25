@@ -7,6 +7,8 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
@@ -126,7 +128,7 @@ func checkRequireAwait(ruleContext rule.Context, node *ast.Node) {
 			Description: "Remove `async`. This changes the function's return type from a " +
 				"promise to the value itself, so every caller has to stop awaiting it.",
 		},
-		Fixes: []rule.Fix{rule.ReplaceRange(asyncRange, requireAwaitReplacement(ruleContext, node))},
+		Fixes: []rule.Fix{rule.ReplaceRange(asyncRange, requireAwaitReplacement(ruleContext, node, asyncRange))},
 	})
 }
 
@@ -443,174 +445,33 @@ func requireAwaitAsyncKeywordRange(ruleContext rule.Context, node *ast.Node) (co
 	return core.TextRange{}, false
 }
 
-// requireAwaitReplacement returns what the suggestion writes in place of `async`.
+// requireAwaitReplacement returns what the suggestion writes in place of `async`, which asyncRange is.
 //
 // Almost always the empty string. Upstream substitutes a semicolon instead when removing the
-// keyword would let automatic semicolon insertion join this construct to the previous line, which
-// its corpus exercises three times:
+// keyword would let this construct go on with the line above, which its corpus exercises three times:
 //
 //	class A { a = 0 \n async [b](){} }    the field and the method would merge
 //	class A { a = 0 \n async in(){} }     same, with a keyword-named method
 //	foo \n async () => {}                 the call and the arrow would merge
 //
-// The test is whether the token after `async` could continue the preceding expression. Reproduced
-// narrowly rather than by porting upstream's full `needsPrecedingSemicolon`, because the shapes
-// that reach it here are exactly the two the corpus names: a class member whose predecessor is a
-// property with no semicolon, and an expression statement beginning with a parenthesis or a
-// bracket.
-func requireAwaitReplacement(ruleContext rule.Context, node *ast.Node) string {
-	if requireAwaitNeedsPrecedingSemicolon(ruleContext, node) {
+// Two questions decide it, whether the token after `async` could go on with an expression, and
+// whether what stands above ends in one. A statement asks semicolon_insertion, as every rule does whose
+// repair can join two, and a class member what a removed constructor asks (no-useless-constructor).
+// Only where `async` is the first token of either: behind `const load =` or `static` the
+// semicolon would stand in the middle of the code.
+func requireAwaitReplacement(ruleContext rule.Context, node *ast.Node, asyncRange core.TextRange) string {
+	sourceText := ruleContext.SourceFile.Text()
+	next := scanner.SkipTrivia(sourceText, asyncRange.End())
+	if next >= len(sourceText) || rule.TokenRange(ruleContext.SourceFile, node).Pos() != asyncRange.Pos() {
+		return ""
+	}
+	previous, _ := uselessConstructorSiblings(node)
+	if semicolon_insertion.NeededBefore(node, sourceText[next]) ||
+		previous != nil && uselessConstructorCanBeContinued(previous, ruleContext) &&
+			uselessConstructorCanContinueExpression(sourceText[next:]) {
 		return ";"
 	}
 	return ""
-}
-
-// requireAwaitNeedsPrecedingSemicolon answers whether removing `async` would merge two statements.
-//
-// # Both halves are required, and each was measured
-//
-// Upstream asks two questions and emits a semicolon only when both answer yes: whether the token
-// after `async` could continue the preceding expression, and whether the preceding construct
-// actually needs a semicolon. Testing only the second reports a semicolon on shapes upstream leaves
-// alone, which is how this arm was wrong on two of upstream's own cases before it was measured:
-//
-//	class A { a = 0 \n async [b](){} }    ";"   the bracket continues `0` as an index
-//	class A { a = 0 \n async in(){} }     ";"   `in` continues `0` as a relational operator
-//	class A { a = 0 \n async m(){} }      ""    a plain identifier cannot continue it
-//	class A { a \n async [b](){} }        ""    the property has no initializer to continue
-//	class A { foo() {} \n async [bar](){} } ""  a method needs no semicolon after it
-//
-// So the continuation test is about the token after `async`, and the semicolon test is about what
-// comes before the member. Reproduced narrowly rather than by porting upstream's full
-// `needsPrecedingSemicolon`, because the shapes that reach it here are exactly these.
-func requireAwaitNeedsPrecedingSemicolon(ruleContext rule.Context, node *ast.Node) bool {
-	if !requireAwaitTokenAfterAsyncContinuesExpression(ruleContext, node) {
-		return false
-	}
-	previous := requireAwaitPreviousSibling(node)
-	if previous == nil {
-		return false
-	}
-	// Only a construct that could still be an expression needs the guard. A method declaration is
-	// already terminated by its body, so nothing can continue it.
-	if !requireAwaitCanBeContinued(previous) {
-		return false
-	}
-	// A previous sibling that already ends in a semicolon cannot be continued either.
-	text := ruleContext.SourceFile.Text()
-	end := previous.End()
-	for end > 0 && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\n' ||
-		text[end-1] == '\r') {
-		end--
-	}
-	return end == 0 || text[end-1] != ';'
-}
-
-// requireAwaitCanBeContinued answers whether a preceding member could still be an open expression.
-//
-// A property declaration with an initializer is the only class member that can, because the
-// initializer is an expression and the next line can extend it. A property with no initializer, a
-// method, an accessor and a constructor are all closed already.
-func requireAwaitCanBeContinued(previous *ast.Node) bool {
-	switch previous.Kind {
-	case ast.KindPropertyDeclaration:
-		return previous.AsPropertyDeclaration().Initializer != nil
-	case ast.KindExpressionStatement, ast.KindVariableStatement:
-		return true
-	}
-	return false
-}
-
-// requireAwaitTokenAfterAsyncContinuesExpression answers whether the token following `async` could
-// extend the expression on the line above.
-//
-// Three shapes can: an opening bracket (an index), an opening parenthesis (a call), and a keyword
-// that is also a binary operator, of which `in` and `instanceof` are the ones a method can be named.
-// A plain identifier cannot, because two identifiers in a row are not an expression.
-func requireAwaitTokenAfterAsyncContinuesExpression(ruleContext rule.Context, node *ast.Node) bool {
-	asyncRange, found := requireAwaitAsyncKeywordRange(ruleContext, node)
-	if !found {
-		return false
-	}
-	text := ruleContext.SourceFile.Text()
-	scan := asyncRange.End()
-	for scan < len(text) && (text[scan] == ' ' || text[scan] == '\t' || text[scan] == '\n' ||
-		text[scan] == '\r') {
-		scan++
-	}
-	if scan >= len(text) {
-		return false
-	}
-	if text[scan] == '[' || text[scan] == '(' {
-		return true
-	}
-	// A keyword-named method whose name is also a binary operator. `in` and `instanceof` are the
-	// two; upstream reaches the same set through its own token classification.
-	rest := text[scan:]
-	for _, keyword := range []string{"instanceof", "in"} {
-		if strings.HasPrefix(rest, keyword) {
-			after := scan + len(keyword)
-			if after >= len(text) || !requireAwaitIsIdentifierByte(text[after]) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// requireAwaitIsIdentifierByte answers whether a byte can continue an identifier.
-func requireAwaitIsIdentifierByte(character byte) bool {
-	switch {
-	case character >= 'a' && character <= 'z':
-		return true
-	case character >= 'A' && character <= 'Z':
-		return true
-	case character >= '0' && character <= '9':
-		return true
-	case character == '_' || character == '$':
-		return true
-	}
-	return false
-}
-
-// requireAwaitPreviousSibling returns the statement or member preceding a node, or nil.
-//
-// Only two containers matter: a class body, where a property with an initializer can run into the
-// next member, and a statement list, where an expression statement can continue onto the next line.
-//
-// The walk climbs through intermediate nodes so a function expression reaches the statement that
-// holds it: `foo \n async () => {}` has the arrow nested inside an expression statement rather than
-// sitting in the statement list itself.
-func requireAwaitPreviousSibling(node *ast.Node) *ast.Node {
-	subject := node
-	for subject != nil {
-		parent := subject.Parent
-		if parent == nil {
-			return nil
-		}
-		var siblings []*ast.Node
-		switch parent.Kind {
-		case ast.KindClassDeclaration, ast.KindClassExpression:
-			siblings = parent.Members()
-		case ast.KindBlock:
-			siblings = parent.AsBlock().Statements.Nodes
-		case ast.KindSourceFile:
-			siblings = parent.AsSourceFile().Statements.Nodes
-		}
-		if siblings != nil {
-			for index, sibling := range siblings {
-				if sibling == subject {
-					if index == 0 {
-						return nil
-					}
-					return siblings[index-1]
-				}
-			}
-			return nil
-		}
-		subject = parent
-	}
-	return nil
 }
 
 // requireAwaitDescribe renders a function the way upstream's `getFunctionNameWithKind` does, with
