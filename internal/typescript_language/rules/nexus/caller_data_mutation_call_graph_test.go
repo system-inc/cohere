@@ -98,6 +98,13 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 			"export default third;",
 		}, []string{"exported second", "exported third"},
 			[]string{"exported first", "exported second", "exported third"}},
+		{"a class's constructor, which a `new` calls and nothing else", []string{
+			"class Shelf { static count = 0; constructor(entry: EntryInterface) { use(entry); Shelf.count += 1; } }",
+			"class Row { constructor(entry: EntryInterface) { use(entry); } }",
+			"class Left extends Row {}",
+			"function run(entry: EntryInterface): boolean { const made: unknown = new Shelf(entry); return made instanceof Shelf; }",
+			"use(Left);",
+		}, nil, []string{"handed on Row", "run calls Shelf"}},
 		{"two functions of one name, each called where it's in sight", []string{
 			"const strip = (entry: EntryInterface): void => { use(entry); };",
 			"function tidy(entry: EntryInterface): void { strip(entry); }",

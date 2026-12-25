@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// A helper is a function that only its own file calls, by its name or, for a private method, by a dot. What it does to
+// A helper is a function that only its own file calls: by its name, by a dot, or by a `new`. What it does to
 // what it's handed is judged by nexus/correctness-no-caller-data-mutation at its calls and nowhere else, whatever else
 // it does and whether it gives something back. There one thing is asked: did what it changes come in from outside the
 // function that makes the call? A parameter of that function did, and so did what a copy of one still shares, and

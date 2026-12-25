@@ -130,15 +130,16 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     property its other arguments have, by their types, and counts when any one of those would. One that
 //     the first argument's type doesn't declare is a write as an undeclared key is, except in a function
 //     or a class, `Object.assign(run, { label })`, which is how one is given a property.
-//  4. Not in a helper. A function that only its own file calls, by its name or by a dot, is judged at its calls
-//     and never where it writes, whatever else it does (caller_data_mutation_helpers.go). A call is reported that
-//     hands it data of the calling function's own caller, a part of that or what a copy still shares, or React's
-//     state (caller_data_mutation_react_state.go), and one that hands it anything else isn't: what the calling
-//     function made, what the module or `this` holds, what another call gave it. So a mistake in data the caller
-//     owns itself is let go. An exported function or a method others can call is quiet where it gives nothing back
-//     and only changes what it was handed, since that's what it's there for, and its calls in the file are judged
-//     as a helper's are (caller_data_mutation_act_reader.go says what counts as doing something more). So is a
-//     function that stands in a list or a record the file keeps to itself, whose calls can't be followed.
+//  4. Not in a helper. A function that only its own file calls, by its name, by a dot or by a `new`, is judged at
+//     its calls and never where it writes, whatever else it does (caller_data_mutation_helpers.go). A call is
+//     reported that hands it data of the calling function's own caller, a part of that or what a copy still
+//     shares, or React's state (caller_data_mutation_react_state.go), and one that hands it anything else isn't:
+//     what the calling function made, what the module or `this` holds, what another call gave it. So a mistake
+//     in data the caller owns itself is let go. An exported function or a method others can call is quiet where
+//     it gives nothing back and only changes what it was handed, since that's what it's there for, and its calls
+//     in the file are judged as a helper's are (caller_data_mutation_act_reader.go says what counts as doing
+//     something more). A function that stands in a list or a record the file keeps to itself, whose calls can't
+//     be followed, is quiet too.
 //
 // # What it declines
 //
