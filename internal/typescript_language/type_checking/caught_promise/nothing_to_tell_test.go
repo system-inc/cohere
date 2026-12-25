@@ -72,9 +72,13 @@ judge(() => save().catch((error) => { show(error); return null; }));`, "Tells",
 			`declare function save(): Promise<void>; judge(async () => { try { await save(); } catch { return null; } });`,
 			"Tells",
 		},
-		"a null, and something gets out": {
+		"a null out of a try with such a catch in it": {
 			`declare function save(): Promise<void>;
-judge(async () => { await save(); return save().catch(() => null); });`, "Tells",
+judge(async () => { try { void save().catch(() => null /* tried again */); } catch { return null; } });`, "Tells",
+		},
+		"the null of its catch, and something gets out": {
+			`declare function save(): Promise<void>; declare function fail(): never;
+judge(() => save().catch(() => null).finally(() => fail()));`, "Tells",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
