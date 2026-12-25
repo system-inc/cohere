@@ -39,6 +39,18 @@ func neighborFiles(fixture map[string]string, subject string, source string) map
 	return files
 }
 
+// runUnrecorded runs a neighbor by the harness's guarded run, with no guards, since that run is never recorded for the
+// documentation: a neighbor's page shows an example from its own tests, not the shortest Api of these.
+func runUnrecorded[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	files map[string]string,
+	subjectFile string,
+) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesGuarded(test, subject, files, subjectFile, rule.Given[Options]{}, nil)
+}
+
 // runNeighbor is a case's run of one rule, which holds the rule's options out of the table.
 func runNeighbor[Options any](
 	subject rule.Rule[Options],
@@ -47,7 +59,7 @@ func runNeighbor[Options any](
 ) func(test *testing.T, source string) rule_testing.Result {
 	return func(test *testing.T, source string) rule_testing.Result {
 		test.Helper()
-		return rule_testing.RunTypedFiles(test, subject, neighborFiles(fixture, subjectFile, source), subjectFile)
+		return runUnrecorded(test, subject, neighborFiles(fixture, subjectFile, source), subjectFile)
 	}
 }
 
@@ -60,7 +72,7 @@ func runOnTheApisName(test *testing.T, name string) rule_testing.Result {
 		"export const " + name + " = Api.group('Bills', { Read: Api.read(1) });\n"
 	files["source/bills/BillPage.ts"] = "import { " + name + " } from './BillApi';\n" +
 		"export const shown = [" + name + "];\n"
-	return rule_testing.RunTypedFiles(test, ConsistencyRequireConstantCasing, files, "source/bills/BillApi.ts")
+	return runUnrecorded(test, ConsistencyRequireConstantCasing, files, "source/bills/BillApi.ts")
 }
 
 // The rules that read a key, a function's declaration or a call through an Api speak there as they do anywhere, and
