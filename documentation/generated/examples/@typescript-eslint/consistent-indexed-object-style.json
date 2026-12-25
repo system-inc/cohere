@@ -1,5 +1,21 @@
 {
     "rule": "@typescript-eslint/consistent-indexed-object-style",
+    "firing": {
+        "file": "/repository/source/Indexing.ts",
+        "source": "type Shelf = { [title: string]: 'http://books' }; // all\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 14,
+                "endLine": 1,
+                "endColumn": 49,
+                "messageId": "preferRecord",
+                "message": "A record is preferred over an index signature.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "type Shelf = Record<string, 'http://books'>; // all\n"
+    },
     "clean": {
         "file": "/repository/source/Indexing.ts",
         "source": "type T = Record<string, number>;\n"

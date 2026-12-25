@@ -1,10 +1,12 @@
 package core
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/control_flow_graph"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -495,44 +497,14 @@ func noUselessReturnFix(ruleContext rule.Context, node *ast.Node) (rule.Fix, boo
 	}
 
 	nodeRange := rule.TokenRange(ruleContext.SourceFile, node)
-	if noUselessReturnHasCommentInside(ruleContext.SourceFile.Text(), nodeRange.Pos(), nodeRange.End()) {
+	holdsComment := slices.ContainsFunc(comments.ForFile(ruleContext), func(comment comments.Comment) bool {
+		return comment.Range.Pos() >= nodeRange.Pos() && comment.Range.End() <= nodeRange.End()
+	})
+	if holdsComment {
 		return rule.Fix{}, false
 	}
 
 	return ruleContext.RetainEnclosingFunction(node, ruleContext.RemoveNode(node)), true
-}
-
-// noUselessReturnHasCommentInside scans the statement's own text for a comment.
-//
-// The shelf's `comments.ForFile` is the obvious tool and it is the wrong one here, which was
-// measured rather than assumed. In a file without JSX it collects leading and trailing trivia around nodes, so a
-// comment between the `return` keyword and its semicolon belongs to no node's trivia and it reports zero:
-//
-//	function foo() { bar(); return/**/; }        comments.All finds 0
-//	function foo() { bar(); return /* why */ ; } comments.All finds 0
-//	function foo() { bar(); /*keep*/ return; }   comments.All finds 1
-//
-// The helper is right for what it is for; the first two shapes are exactly the ones this guard
-// exists to catch, and they are upstream's own `output: null` cases. So the span is scanned
-// directly. A string or a regular expression cannot appear between `return` and `;` in a statement
-// this rule reports on, since a bare return has no expression at all, so a scan that only knows
-// about comment delimiters is complete here rather than approximate.
-func noUselessReturnHasCommentInside(text string, start int, end int) bool {
-	if start < 0 || end > len(text) {
-		return false
-	}
-	for position := start; position+1 < end; position++ {
-		if text[position] != '/' {
-			continue
-		}
-		switch text[position+1] {
-		case '/':
-			return true
-		case '*':
-			return true
-		}
-	}
-	return false
 }
 
 // noUselessReturnIsRemovable answers upstream's `isRemovable`: is this statement a member of a

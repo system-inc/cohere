@@ -4,6 +4,7 @@ package comment_ranges
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 )
 
 // Range is one comment's byte range in its file, delimiters included, and whether it is a block comment.
@@ -26,12 +27,13 @@ func NeedsTree(sourceFile *ast.SourceFile) bool {
 // scanned, because a string, a template or a regular expression can hold `//` without holding a comment.
 //
 // The text of a JSX element is a leaf that is all text, so it is skipped whole: `<p>// not a comment</p>` is words on
-// a page.
+// a page. So is a script's first line, `#!/usr/bin/env node`, which the tree counts among its first token's trivia.
 //
 // A node's children stand in source order, so each gap is scanned once and the comments come in order. That holds for a
 // file that parsed without errors.
 func Of(sourceFile *ast.SourceFile) []Range {
-	finder := &finder{text: sourceFile.Text()}
+	source := sourceFile.Text()
+	finder := &finder{text: source, start: len(scanner.GetShebang(source))}
 	finder.visit(sourceFile.AsNode())
 	return finder.found
 }

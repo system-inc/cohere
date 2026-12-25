@@ -2,6 +2,7 @@ package comment_ranges
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
@@ -9,7 +10,9 @@ import (
 
 // finder gathers a file's comments as it walks the tree.
 type finder struct {
-	text  string
+	text string
+	// start is where the file's code and comments begin: past the first line of a script that names what runs it.
+	start int
 	found []Range
 }
 
@@ -50,7 +53,7 @@ func (finder *finder) visit(node *ast.Node) {
 
 // scanTrivia records the comments in the trivia that starts at position, stopping at the first token.
 func (finder *finder) scanTrivia(position int, end int) {
-	cursor := position
+	cursor := max(position, finder.start)
 	for cursor < end {
 		next, isTrivia := finder.skipOneTrivia(cursor, end)
 		if !isTrivia {
@@ -64,7 +67,7 @@ func (finder *finder) scanTrivia(position int, end int) {
 // punctuation, keywords and operators. Quoted text is skipped as a guard, should a string ever sit in
 // a gap, so its contents can never be read as a comment.
 func (finder *finder) scanGap(position int, end int) {
-	cursor := position
+	cursor := max(position, finder.start)
 	for cursor < end {
 		next, isTrivia := finder.skipOneTrivia(cursor, end)
 		if isTrivia {
@@ -106,6 +109,11 @@ func (finder *finder) skipOneTrivia(position int, end int) (int, bool) {
 		}
 		finder.found = append(finder.found, Range{Start: position, End: closed, IsBlock: true})
 		return closed, true
+	// TypeScript's scanner walks past a zero width space and a next line character, which are no whitespace to
+	// JavaScript.
+	case strings.HasPrefix(rest, "\u200b"), strings.HasPrefix(rest, "\u0085"):
+		_, size := utf8.DecodeRuneInString(rest)
+		return position + size, true
 	}
 	if size := text.WhitespaceSize(finder.text, position); size > 0 {
 		return position + size, true

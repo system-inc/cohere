@@ -4,12 +4,47 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/parser"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 )
+
+// A comment in front of a value is found behind every character TypeScript's scanner takes for a blank. The scanner is
+// asked about each character there is, since a list written here could miss the one the finder misses.
+func TestOfWalksPastEveryBlankTheScannerDoes(test *testing.T) {
+	test.Parallel()
+	blanks := []rune{}
+	for character := range rune(utf8.MaxRune + 1) {
+		if blank := string(character); scanner.SkipTrivia(blank+"a", 0) == len(blank) {
+			blanks = append(blanks, character)
+		}
+	}
+	for _, expected := range " \t\n\u0085\u00a0\u200b\u2028\u3000\ufeff" {
+		if !slices.Contains(blanks, expected) {
+			test.Errorf("the scanner stops at %U, so this row asks it the wrong way", expected)
+		}
+	}
+	for _, blank := range blanks {
+		for _, fileName := range []tspath.RootedFilePath{"/repository/Code.ts", "/repository/View.tsx"} {
+			before := "const a =" + string(blank)
+			sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
+				FileName: fileName,
+				PathKey:  tspath.PathKey(fileName),
+			}, before+"/* b */ 1;\n", core.EnsureScriptKindFromFileName(fileName))
+			if len(sourceFile.Diagnostics()) != 0 {
+				test.Errorf("%U: the file doesn't parse: %v", blank, sourceFile.Diagnostics()[0].String())
+			}
+			want := []Range{{Start: len(before), End: len(before) + len("/* b */"), IsBlock: true}}
+			if got := Of(sourceFile); !slices.Equal(got, want) {
+				test.Errorf("%U in %s: comments at %v, want %v", blank, fileName, got, want)
+			}
+		}
+	}
+}
 
 // Each comment comes once, in the order of the file, from its first byte to just past its last. The readers look
 // through them in that order, and work out from a block's end which line is its last.
@@ -20,6 +55,10 @@ func TestOfGivesEachCommentOnceInOrder(test *testing.T) {
 	for _, fixture := range []struct{ name, fileName, marked string }{
 		{"around code", "Code.ts",
 			"«/* a */» «/* b\n */»«// c»\nd(«/* e */»); «// f»\n«// g»\r\n«/** h */»\ni; «// j»"},
+		{"under a script's first line", "Code.ts", "#!/usr/bin/env node\n«// a»\n'use strict'; «// b»\nc();\n"},
+		{"under a script's first line with slashes and a quote", "Code.ts",
+			"#!/usr//bin/env -S node --title='a /* b */\n«/* c */» d(); «// e»\n"},
+		{"on a script's first line alone", "Code.ts", "#!/usr/bin/env node // a"},
 		{"in a pattern of every kind of list", "Code.ts",
 			"class A<«/* a */»B> { «/* c */»d(«/* e */»f?: g, «/* h */») {} «/* i */» }\n" +
 				"type J = { [K in «/* k */» L as «/* m */» N]?: «/* o */» P }; «// q»\n"},

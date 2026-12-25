@@ -367,3 +367,18 @@ func TestBanTslintCommentSurvivesAnUnterminatedBlockComment(test *testing.T) {
 		})
 	}
 }
+
+// A comment between two tokens where no node starts or ends is found, and taking it out leaves both tokens.
+func TestBanTslintCommentFixesACommentBetweenTokensThatAreNoNodes(test *testing.T) {
+	test.Parallel()
+	for sourceText, wantFixed := range map[string]string{
+		"if(isOpen) {} else if /* tslint:disable */ (isShut) {}\n":   "if(isOpen) {} else if(isShut) {}\n",
+		"class Shelf<Book> /* tslint:disable */ { size = 1; }\n":     "class Shelf<Book>{ size = 1; }\n",
+		"const shelf = new Shelf<Book> /* tslint:disable */ (1);\n":  "const shelf = new Shelf<Book>(1);\n",
+		"import * /* tslint:disable */ as shelves from 'shelves';\n": "import *as shelves from 'shelves';\n",
+	} {
+		result := rule_testing.Run(test, BanTslintComment, banTslintCommentFile, sourceText)
+		rule_testing.ExpectFindings(test, result, "commentDetected")
+		rule_testing.ExpectFixedSource(test, result, wantFixed)
+	}
+}
