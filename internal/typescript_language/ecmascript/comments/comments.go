@@ -1,11 +1,13 @@
 package comments
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -13,7 +15,41 @@ import (
 // parser skips, recorded only as a range in the source text. So they cannot register a listener for
 // it, and each would otherwise write its own scan. This is that scan, written once.
 
-// All returns every comment in a file, in source order, without duplicates.
+// All returns every comment in a file, in source order, no two of them overlapping.
+//
+// In a JSX file they are the ones comment_ranges.Of finds, which knows the text of an element from code. In any other,
+// and in a JSX file with a syntax error, they are scanned for from the positions of the tree's nodes (scanned).
+func All(sourceFile *ast.SourceFile) []Comment {
+	if sourceFile == nil {
+		return nil
+	}
+	if !comment_ranges.NeedsTree(sourceFile) {
+		return scanned(sourceFile, canBeginAt)
+	}
+	ranges := comment_ranges.Of(sourceFile)
+	comments := make([]Comment, len(ranges))
+	for index, comment := range ranges {
+		comments[index] = commentAt(sourceFile, core.NewTextRange(comment.Start, comment.End), comment.IsBlock)
+	}
+	return comments
+}
+
+// commentAt is the comment of a file that stands at a range.
+func commentAt(sourceFile *ast.SourceFile, textRange core.TextRange, isBlock bool) Comment {
+	startLine, startColumn := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, textRange.Pos())
+	endLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, textRange.End())
+	return Comment{
+		Range:       textRange,
+		IsBlock:     isBlock,
+		Text:        sourceFile.Text()[textRange.Pos():textRange.End()],
+		StartLine:   startLine,
+		StartColumn: startColumn,
+		EndLine:     endLine,
+	}
+}
+
+// scanned is every comment that begins at a position of the tree's nodes, in source order, without duplicates. mayBegin
+// is canBeginAt, or a stand-in for a test to compare with.
 //
 // The parser skips trivia, so there is no list to read; the comments have to be rescanned out of
 // the source text. The scan walks from position zero and from the start of every node, because the
@@ -51,10 +87,7 @@ import (
 // code, so every anchor here is one the parser handed us. That is also why `canBeginAt` is allowed
 // to be an over-approximation while this is not: the guard only ever *declines* to scan a position
 // the walk already trusted, whereas a text sweep would *invent* positions the walk never saw.
-func All(sourceFile *ast.SourceFile) []Comment {
-	if sourceFile == nil {
-		return nil
-	}
+func scanned(sourceFile *ast.SourceFile, mayBegin func(text string, position int) bool) []Comment {
 	text := sourceFile.Text()
 
 	var factory ast.NodeFactory
@@ -71,17 +104,10 @@ func All(sourceFile *ast.SourceFile) []Comment {
 		if start < 0 || end > len(text) || start >= end {
 			return
 		}
-		startLine, startColumn := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, start)
-		endLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, end)
-
-		comments = append(comments, Comment{
-			Range:       commentRange.TextRange,
-			IsBlock:     commentRange.Kind == ast.KindMultiLineCommentTrivia,
-			Text:        text[start:end],
-			StartLine:   startLine,
-			StartColumn: startColumn,
-			EndLine:     endLine,
-		})
+		comments = append(
+			comments,
+			commentAt(sourceFile, commentRange.TextRange, commentRange.Kind == ast.KindMultiLineCommentTrivia),
+		)
 	}
 
 	// Both directions are needed, and the pair is the whole reason this helper has a coverage test.
@@ -109,7 +135,7 @@ func All(sourceFile *ast.SourceFile) []Comment {
 		// It matters because this runs at every node's Pos and End: 1,553 invocations to find 57
 		// comments in one real file, and 96.4% of 463,463 candidate positions across 300 files were
 		// measured to reach the scanner for nothing.
-		if !canBeginAt(text, position) {
+		if !mayBegin(text, position) {
 			return
 		}
 		if scannedPositions[position] {
@@ -153,7 +179,24 @@ func All(sourceFile *ast.SourceFile) []Comment {
 	collectAt(sourceFile.EndOfFileToken.Pos())
 
 	sortByPosition(comments)
-	return comments
+	return withoutOverlaps(comments)
+}
+
+// withoutOverlaps drops each comment that starts before the one kept above it ends, from comments in source order.
+//
+// The scan offers positions, and in a JSX file with a syntax error some stand in an element's text, so text that opens
+// as a comment does can seem to hold a real one.
+//
+// Mutates: comments the ones kept move up in the slice it was given
+func withoutOverlaps(comments []Comment) []Comment {
+	end := 0
+	return slices.DeleteFunc(comments, func(comment Comment) bool {
+		if comment.Range.Pos() < end {
+			return true
+		}
+		end = comment.Range.End()
+		return false
+	})
 }
 
 // collectListInteriors offers the scan the position just inside a node's delimiters.
@@ -319,78 +362,6 @@ func canBeginAt(text string, position int) bool {
 		}
 	}
 	return false
-}
-
-// AllWithoutGuard is the scan with canBeginAt removed, kept only so the differential
-// test has something to compare against.
-//
-// It is a duplicate of All by design: a differential test that shared the implementation it
-// is checking would prove nothing. The two must be edited together, and the test fails loudly if
-// they drift.
-func AllWithoutGuard(sourceFile *ast.SourceFile) []Comment {
-	if sourceFile == nil {
-		return nil
-	}
-	text := sourceFile.Text()
-
-	var factory ast.NodeFactory
-	seenRanges := make(map[core.TextRange]bool)
-	var comments []Comment
-
-	record := func(commentRange ast.CommentRange) {
-		if seenRanges[commentRange.TextRange] {
-			return
-		}
-		seenRanges[commentRange.TextRange] = true
-
-		start, end := commentRange.Pos(), commentRange.End()
-		if start < 0 || end > len(text) || start >= end {
-			return
-		}
-		startLine, startColumn := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, start)
-		endLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, end)
-
-		comments = append(comments, Comment{
-			Range:       commentRange.TextRange,
-			IsBlock:     commentRange.Kind == ast.KindMultiLineCommentTrivia,
-			Text:        text[start:end],
-			StartLine:   startLine,
-			StartColumn: startColumn,
-			EndLine:     endLine,
-		})
-	}
-
-	collectAt := func(position int) {
-		if position < 0 || position > len(text) {
-			return
-		}
-		for commentRange := range scanner.GetLeadingCommentRanges(&factory, text, position) {
-			record(commentRange)
-		}
-		for commentRange := range scanner.GetTrailingCommentRanges(&factory, text, position) {
-			record(commentRange)
-		}
-	}
-
-	collectAt(0)
-
-	var visit func(node *ast.Node)
-	visit = func(node *ast.Node) {
-		if node == nil {
-			return
-		}
-		collectAt(node.Pos())
-		collectAt(node.End())
-		collectListInteriors(node, collectAt)
-		node.ForEachChild(func(child *ast.Node) bool {
-			visit(child)
-			return false
-		})
-	}
-	visit(sourceFile.AsNode())
-
-	sortByPosition(comments)
-	return comments
 }
 
 // LeadingRunFor returns the contiguous run of comments immediately above a node, in source order.

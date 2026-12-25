@@ -181,3 +181,15 @@ func TestConsistencyNoWarningCommentInACrlfFile(test *testing.T) {
 	}, "\r\n")
 	expectWarningWords(test, codeBlock, nil)
 }
+
+// Words on a page are no comment, whatever stands beside them, and a comment in braces after them on their line is read
+// by itself.
+func TestConsistencyNoWarningCommentOnAPage(test *testing.T) {
+	test.Parallel()
+	source := "export const page = (\n    <p>\n        // TODO: a heading {/* TODO: a comment */}\n    </p>\n);\n"
+	result := rule_testing.Run(test, ConsistencyNoWarningComment, "/project/source/Page.tsx", source)
+	rule_testing.ExpectFindings(test, result, "warningComment")
+	if want := nthIndex(source, "TODO", 2); result.Diagnostics[0].Range.Pos() != want {
+		test.Errorf("the finding is at %d, want %d", result.Diagnostics[0].Range.Pos(), want)
+	}
+}

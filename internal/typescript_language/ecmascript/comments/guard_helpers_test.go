@@ -34,3 +34,8 @@ func parseSourceForTestAs(test *testing.T, sourceText string, scriptKind core.Sc
 	}
 	return sourceFile
 }
+
+// anywhere is a guard that admits every position, for a scan to compare the guarded one with.
+func anywhere(string, int) bool {
+	return true
+}
