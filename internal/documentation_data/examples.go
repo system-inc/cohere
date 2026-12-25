@@ -15,8 +15,8 @@ import (
 	"github.com/system-inc/cohere/internal/documentation_data/paths"
 )
 
-// Examples is examples/<rule>.json: the cases a rule's own tests assert, the shortest of each kind, and
-// what every asserted case says about the rule.
+// Examples is examples/<rule>.json: the cases a rule's own tests assert, the shortest of each kind that
+// parses, and what every asserted case says about the rule.
 type Examples struct {
 	Rule string `json:"rule"`
 	// Firing is the shortest case the tests assert findings on, with its fixed source when the rule's
@@ -103,10 +103,10 @@ func ReadCaptures(directory string) ([]capture.Record, error) {
 // PickExamples chooses each rule's examples from its captured records, and returns how many distinct
 // cases ran with options, which count toward a rule's message ids and fix kind and are never shown.
 //
-// The shortest case wins, among those a reader can run as shown: run with no options (see Example), and
-// a case standing alone before one whose program held other files. A rule whose tests assert a fix shows
-// a case with its fixed source. Ties break on everything an example shows (compareCases), so the choice
-// never depends on the order the tests ran in.
+// The shortest case wins, among those a reader can run as shown: run with no options (see Example), a case
+// that parses before one that doesn't, and then a case standing alone before one whose program held other
+// files. A rule whose tests assert a fix shows a case with its fixed source. Ties break on everything an
+// example shows (compareCases), so the choice never depends on the order the tests ran in.
 //
 // Tests assert one source against different programs, so records alike in rule, file, source, options and
 // outcome can differ in their findings and fixed source. Every record is read for the rule's message ids
@@ -180,10 +180,19 @@ func shortest(candidates []capture.Record) *Example {
 	}
 }
 
-// compareCases orders two cases by which a reader is better shown: one standing alone, then the shorter. The
-// rest settles a tie by all an example shows, so two that compare equal are shown the same.
+// compareCases orders two cases by which a reader is better shown: one that parses, since a test of half-written
+// code is often the shortest a rule has, then one standing alone, then the shorter. The rest settles a tie by all an
+// example shows, so two that compare equal are shown the same.
 func compareCases(left capture.Record, right capture.Record) int {
+	unparsedLast := 0
+	switch {
+	case right.Unparsed && !left.Unparsed:
+		unparsedLast = -1
+	case left.Unparsed && !right.Unparsed:
+		unparsedLast = 1
+	}
 	return cmp.Or(
+		unparsedLast,
 		cmp.Compare(min(left.OtherFiles, 1), min(right.OtherFiles, 1)),
 		cmp.Compare(len(left.Source), len(right.Source)),
 		cmp.Compare(left.Source, right.Source),

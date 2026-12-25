@@ -214,6 +214,13 @@ func TestNoHeadImportInDocumentIsSilent(test *testing.T) {
 			source:   "import Head from \"next/head\";\n\n\t\t\t      export default function IndexPage() {\n\t\t\t        return (\n\t\t\t          <Head>\n\t\t\t            <title>My page title</title>\n\t\t\t            <meta name=\"viewport\" content=\"initial-scale=1.0, width=device-width\" />\n\t\t\t          </Head>\n\t\t\t        );\n\t\t\t      }\n\t\t\t    ",
 		},
 		{
+			// Ours. The import alone on an ordinary page, which is where it belongs. It has no line break at its
+			// end so that it's the shortest case here that parses, the one the rule's page shows as clean.
+			name:     "an ordinary page with the import alone",
+			fileName: "pages/index.tsx",
+			source:   "import Head from 'next/head';",
+		},
+		{
 			// Ours. The trailing dot on the basename arm, which is the one piece of upstream
 			// precision worth keeping: ESLint tests `startsWith('_document')` with no dot and
 			// has a real false positive here. Note the contrast with the directory case in the

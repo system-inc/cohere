@@ -333,11 +333,10 @@ func TestNoEmptyObjectTypeRefusesTheAugmentationTargetTag(test *testing.T) {
 	}
 }
 
-// An interface cut off inside its type parameters ends where the file does. The names are long because the rule's page
-// shows its shortest failing case, which should be code that parses.
+// An interface cut off inside its type parameters ends where the file does.
 func TestNoEmptyObjectTypeReadsTypeParametersNotClosedYet(test *testing.T) {
 	test.Parallel()
-	for _, source := range []string{"interface DerivedFromNothing<", "interface DerivedFromNothing<Element"} {
+	for _, source := range []string{"interface Derived<", "interface Derived<T"} {
 		test.Run(source, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,

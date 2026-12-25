@@ -75,14 +75,14 @@ func TypeScriptParsableExtensions() []string {
 }
 
 func Parses(fileName string, text string) (bool, string) {
-	parses, reason, _ := parsesWithTree(fileName, text)
+	parses, reason, _ := ParsesWithTree(fileName, text)
 	return parses, reason
 }
 
-// parsesWithTree is Parses, also returning the tree it built: nil for a file the TypeScript parser does not
+// ParsesWithTree is Parses, also returning the tree it built: nil for a file the TypeScript parser does not
 // own, or one that does not parse. The fix pass hands it to the transform, which then parses nothing
 // again (Transform).
-func parsesWithTree(fileName string, text string) (bool, string, *ast.SourceFile) {
+func ParsesWithTree(fileName string, text string) (bool, string, *ast.SourceFile) {
 	// A file the TypeScript parser does not own is not something this guard can judge. Reporting it
 	// as unparseable would refuse every css and markdown file in the tree with a TypeScript syntax
 	// error, which is a true diagnostic about the wrong question.
@@ -121,7 +121,7 @@ func seedFor(fileName string, text string, seed *ast.SourceFile) bool {
 		tspath.IsDeclarationFileName(seed.FileName().AsString()) == tspath.IsDeclarationFileName(fileName)
 }
 
-// verdictOf is parsesWithTree's answer for a tree in hand.
+// verdictOf is ParsesWithTree's answer for a tree in hand.
 func verdictOf(sourceFile *ast.SourceFile) (bool, string, *ast.SourceFile) {
 	diagnostics := sourceFile.Diagnostics()
 	if len(diagnostics) == 0 {
