@@ -101,9 +101,7 @@ var ConsistencyRequireApiKeyName = rule.Rule[rule.NoOptions]{
 
 	// Whether a declaration is Nexus's is where the program's `paths` map its module, a compiler option.
 	ProgramReads: rule.ReadsCompilerOptions,
-	TypeReach:    rule.TypeReachContents,
-	TypeReachReason: "It asks which file declares a call's callee and a value's class, and follows a class to the " +
-		"one it extends, in files other than its own. Those are shapes, but no case holds it to reading nothing more.",
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
