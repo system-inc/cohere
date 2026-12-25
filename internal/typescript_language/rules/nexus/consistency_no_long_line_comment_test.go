@@ -325,6 +325,11 @@ func TestConsistencyNoLongLineCommentNeverWritesADirective(test *testing.T) {
 			"/*\n * ! important\n * regional sales\n * deno-lint-ignored\n * # sourceMap\n * / <amd-modules />\n */\n"},
 		{"a sentence that opens as a header of imports does", "// Dependencies are listed here\n" + proseLines(4),
 			"/*\n * Dependencies are listed here\n" + strings.Repeat(" * words\n", 4) + " */\n"},
+		{"everyday notes with a word much like a header's",
+			"// dependents hear of it first\n// dependence on order is fine\n// deficiencies - see below\n" +
+				"// dependent - and never alone\n// descendants\n",
+			"/*\n * dependents hear of it first\n * dependence on order is fine\n * deficiencies - see below\n" +
+				" * dependent - and never alone\n * descendants\n */\n"},
 		{"a word that is no directive", "// eslint-disabled\n" + proseLines(4),
 			"/*\n * eslint-disabled\n" + strings.Repeat(" * words\n", 4) + " */\n"},
 	}
