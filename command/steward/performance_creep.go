@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 )
@@ -20,22 +19,13 @@ var performanceCreepRows = []string{"cold.reference", "warm.reference"}
 // forgets it, so a row that comes back is said again if it creeps again, and one that only wavers at its bound isn't.
 const performanceCreepForgotten = 0.5
 
-// performanceSince is how far a row had crept, in percent, since the record of main at Commit, when a landing last said
-// so. IsNew marks the landing that says it: every landing after carries what was said, so none says it again until the
-// row has crept another whole bound past it.
-type performanceSince struct {
-	Percent float64 `json:"percent"`
-	Commit  string  `json:"commit"`
-	IsNew   bool    `json:"isNew,omitempty"`
-}
-
 // performanceCrept is record, read against last, main's last (performanceCompared), and naming that one's commit in its
 // against, with what crept since oldest: a row of performanceCreepRows that reads slower than oldest's by its own
 // bound, and that didn't read slower than the last or couldn't be compared with it, since a row that did has said so.
 // The note says each one's percent, the count that decided it, and oldest's commit and day, once: again only when it
-// has crept another whole bound past what was last said, which last's record holds and this one carries on, whether or
-// not this landing could read the row. A row that comes back under performanceCreepForgotten of its bound is forgotten,
-// as is what was said since another oldest. Since is nil when nothing was said and none crept.
+// has crept another whole bound past what was last said (isPassed), which last's record holds and this one carries on,
+// whether or not this landing could read the row, and whichever record is the oldest now. A row that comes back to
+// where it was before it crept is forgotten (isOver). Since is nil when nothing was said and none crept.
 //
 // It also returns why oldest, or a row of it, can't be used, for the log alone, empty when all of it can. Nothing is
 // said when no oldest was handed, when it is the last record itself, or when it measured this very binary, whose
@@ -68,20 +58,21 @@ func performanceCrept(
 		}
 		change, decider, level := performanceRowJudged(now, before, row.level, row.cycles)
 		said, wasSaid := read.Since[row.name]
-		if wasSaid && (said.Commit != first.Commit || change < performanceCreepForgotten*row.level) {
+		counted := performanceCountsOf(now)
+		if wasSaid && said.isOver(counted, row.level, row.cycles) {
 			delete(read.Since, row.name)
-			said, wasSaid = performanceSince{}, false
+			wasSaid = false
 		}
 		against, isCompared := record.Compared[row.name]
-		// Held in tenths, as a change is rounded, since 1.2 and 1 more don't add to the 2.2 a change reads.
 		if change < level || isCompared && against >= record.Level[row.name] ||
-			wasSaid && math.Round(10*change) < math.Round(10*(said.Percent+level)) {
+			wasSaid && !said.isPassed(counted, decider, level) {
 			continue
 		}
 		if read.Since == nil {
 			read.Since = map[string]performanceSince{}
 		}
-		read.Since[row.name] = performanceSince{Percent: change, Commit: first.Commit, IsNew: true}
+		read.Since[row.name] = performanceSince{Percent: change, Commit: first.Commit,
+			From: performanceCountsOf(before), At: counted, IsNew: true}
 		day, _, _ := strings.Cut(first.MeasuredAt, "T")
 		read.Note += fmt.Sprintf("; %s has crept up %.1f%% by %s since %s of %s", name, change,
 			strings.ToLower(string(decider)), shortCommit(first.Commit), day)

@@ -29,6 +29,19 @@ func countedAt(record performanceFile, times float64) performanceFile {
 	return counted
 }
 
+// countsAt is what the rows of creepRecords count, times as large.
+func countsAt(test *testing.T, name string, times float64) performanceCounts {
+	test.Helper()
+	current, _, _ := creepRecords(test)
+	for _, row := range performanceRows {
+		if row.name == name {
+			return performanceCountsOf(row.row(countedAt(current, times).Checks))
+		}
+	}
+	test.Fatalf("no row is named %s", name)
+	return performanceCounts{}
+}
+
 // creepRecords are a landing's record, main's last and the oldest, all of the same work, each another binary.
 func creepRecords(test *testing.T) (performanceFile, performanceFile, performanceFile) {
 	test.Helper()
@@ -103,7 +116,8 @@ func TestARowThatCreptSinceTheOldestRecordSaysSo(test *testing.T) {
 			if want == nil {
 				want = map[string]performanceSince{}
 			}
-			want[name] = performanceSince{Percent: row.percent, Commit: row.oldest.Commit, IsNew: true}
+			want[name] = performanceSince{Percent: row.percent, Commit: row.oldest.Commit,
+				From: countsAt(test, name, 1), At: countsAt(test, name, row.times), IsNew: true}
 		}
 		if !maps.Equal(read.Since, want) || (read.Since == nil) != (want == nil) {
 			test.Errorf("%s: since reads %v, want %v:\n%s", row.name, read.Since, want, read.Note)
@@ -172,40 +186,53 @@ func TestACreepIsSaidOnceForEachBoundItPasses(test *testing.T) {
 	}
 }
 
-// What was last said is carried on by every landing that can't read the row or has nothing new, and said again once the
-// row has crept a whole bound more, exactly. It is forgotten by a row that came back under half its bound, for another
-// oldest record, and for another Mac's.
+// What was last said is carried on by every landing that can't read the row or has nothing new, whichever record is the
+// oldest by then, and said again once the row has crept a whole bound more, exactly. It is forgotten by a row that came
+// back to under half its bound above where it crept from, for another Mac's, and when it holds no counts.
 func TestWhatWasSaidOfACreepIsCarriedOnUntilItIsOver(test *testing.T) {
 	test.Parallel()
 	current, last, oldest := creepRecords(test)
 	otherOldest, otherLast, unremembered := copiedRecord(oldest), copiedRecord(last), copiedRecord(oldest)
 	otherOldest.Commit, otherLast.Machine.Name = strings.Repeat("5", 40), "Sun1"
 	unremembered.Checks.Cold.Reference.Memory = nil
-	said := performanceSince{Percent: 1.2, Commit: oldest.Commit}
+	said := performanceSince{Percent: 1.2, Commit: oldest.Commit, From: countsAt(test, "cold.reference", 1),
+		At: countsAt(test, "cold.reference", 1.012)}
+	// A creep the landing at times says for the first time, or again, percent since an oldest that counted from.
+	news := func(percent float64, commit string, from float64, times float64) *performanceSince {
+		return &performanceSince{Percent: percent, Commit: commit, From: countsAt(test, "cold.reference", from),
+			At: countsAt(test, "cold.reference", times), IsNew: true}
+	}
+	// The next oldest record, once Loom let the first go: one of the days the row was creeping.
+	laterOldest := countedAt(otherOldest, 1.002)
+	uncounted := said
+	uncounted.From, uncounted.At = performanceCounts{}, performanceCounts{}
 	for _, row := range []struct {
 		name         string
 		last, oldest performanceFile
 		times        float64
 		handed       bool
+		held         performanceSince
 		want         *performanceSince
 	}{
-		{"nothing new", last, oldest, 1.015, true, &said},
-		{"another whole bound", last, oldest, 1.022, true,
-			&performanceSince{Percent: 2.2, Commit: oldest.Commit, IsNew: true}},
-		{"just under another bound", last, oldest, 1.021, true, &said},
-		{"back under the bound, over half of it", last, oldest, 1.006, true, &said},
-		{"back under half the bound", last, oldest, 1.004, true, nil},
-		{"no oldest handed", last, oldest, 1.022, false, &said},
-		{"the row can't be read", last, unremembered, 1.022, true, &said},
-		{"another oldest", last, otherOldest, 1.012, true,
-			&performanceSince{Percent: 1.2, Commit: otherOldest.Commit, IsNew: true}},
-		{"another oldest, not passed", last, otherOldest, 1.008, true, nil},
-		{"another Mac's last", otherLast, oldest, 1.015, true,
-			&performanceSince{Percent: 1.5, Commit: oldest.Commit, IsNew: true}},
+		{"nothing new", last, oldest, 1.015, true, said, &said},
+		{"another whole bound", last, oldest, 1.022, true, said, news(2.2, oldest.Commit, 1, 1.022)},
+		{"just under another bound", last, oldest, 1.021, true, said, &said},
+		{"back under the bound, over half of it", last, oldest, 1.006, true, said, &said},
+		{"back under half the bound", last, oldest, 1.004, true, said, nil},
+		{"no oldest handed", last, oldest, 1.022, false, said, &said},
+		{"the row can't be read", last, unremembered, 1.022, true, said, &said},
+		{"the same creep since a later oldest", last, laterOldest, 1.0125, true, said, &said},
+		{"the same creep, under its bound since a later oldest", last, laterOldest, 1.011, true, said, &said},
+		{"another whole bound since a later oldest", last, laterOldest, 1.0225, true, said,
+			news(2, otherOldest.Commit, 1.002, 1.0225)},
+		{"back under half the bound, with a later oldest", last, laterOldest, 1.004, true, said, nil},
+		{"said with no counts", last, laterOldest, 1.0125, true, uncounted, news(1, otherOldest.Commit, 1.002, 1.0125)},
+		{"another Mac's last", otherLast, oldest, 1.015, true, said, news(1.5, oldest.Commit, 1, 1.015)},
 	} {
 		// Main's last is as large as this landing, so it is level with it, and marked new, as the landing that said it.
 		main := performanceBaseline{record: countedAt(row.last, row.times), found: true}
-		held := map[string]performanceSince{"cold.reference": {Percent: 1.2, Commit: oldest.Commit, IsNew: true}}
+		row.held.IsNew = true
+		held := map[string]performanceSince{"cold.reference": row.held}
 		main.record.Since = held
 		against := performanceCompared(countedAt(current, row.times), main)
 		read, _ := performanceCrept(against, main, performanceBaseline{record: row.oldest, found: row.handed})
@@ -219,6 +246,35 @@ func TestWhatWasSaidOfACreepIsCarriedOnUntilItIsOver(test *testing.T) {
 		}
 		if !held["cold.reference"].IsNew {
 			test.Errorf("%s: main's own record was changed", row.name)
+		}
+	}
+}
+
+// A creep its cycles decided is said once too, by the cycles it had then: the row's instructions never moved.
+func TestACreepOfCyclesIsSaidOnce(test *testing.T) {
+	test.Parallel()
+	from := performanceCounts{Instructions: 1000, Cycles: 1000}
+	said := performanceSince{From: from, At: performanceCounts{Instructions: 1000, Cycles: 1120}}
+	for _, row := range []struct {
+		name             string
+		now              performanceCounts
+		decider          performanceDecider
+		isOver, isPassed bool
+	}{
+		{"as many again", said.At, performanceByCycles, false, false},
+		{"a tenth more cycles", performanceCounts{Instructions: 1000, Cycles: 1232}, performanceByCycles, false, true},
+		{"its instructions crept since", performanceCounts{Instructions: 1010, Cycles: 1120}, performanceByInstructions,
+			false, true},
+		{"back where it was", from, performanceByInstructions, true, false},
+	} {
+		level := performanceColdLevelPercent
+		if row.decider == performanceByCycles {
+			level = performanceCyclesPercent
+		}
+		isOver := said.isOver(row.now, performanceColdLevelPercent, performanceCyclesPercent)
+		if isPassed := said.isPassed(row.now, row.decider, level); isOver != row.isOver || isPassed != row.isPassed {
+			test.Errorf("%s: over %t and passed %t, want %t and %t", row.name, isOver, isPassed, row.isOver,
+				row.isPassed)
 		}
 	}
 }
@@ -258,7 +314,8 @@ func TestAnIntegrateJobSaysWhatCreptSinceTheOldestRecord(test *testing.T) {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
 			if since, isCrept := said.record.Since["cold.reference"]; isCrept != row.crept ||
-				isCrept && since != (performanceSince{Percent: 3.1, Commit: performanceOtherCommit, IsNew: true}) ||
+				isCrept && (since.Percent != 3.1 || since.Commit != performanceOtherCommit || !since.IsNew ||
+					since.At.Instructions <= since.From.Instructions) ||
 				strings.Contains(said.written, `"since"`) != row.crept {
 				test.Errorf("the record's since reads %v, want one %t:\n%s", said.record.Since, row.crept, said.written)
 			}
