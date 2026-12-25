@@ -202,6 +202,16 @@ func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 			"const f = async function<T>(value: T) {\n    await value;\n};\n",
 		},
 		{
+			"a comment behind the type parameters stays in front of the parameters", arrowPlainFile,
+			"const f = <T> /* why */ (value: T): T => {\n    return value;\n};\n",
+			"const f = function<T> /* why */ (value: T): T {\n    return value;\n};\n",
+		},
+		{
+			"and one that ends its line", arrowPlainFile,
+			"const f = async <T> // why\n(value: T) => {\n    await value;\n};\n",
+			"const f = async function<T> // why\n(value: T) {\n    await value;\n};\n",
+		},
+		{
 			// trpc's invalidateQueries.Test.tsx and issue-4049, reduced (#kq9vtva). An arrow that
 			// leads an expression statement became `function() { ... };`, which parses as a
 			// declaration with no name (TS1003). Parenthesized, it stays an expression.

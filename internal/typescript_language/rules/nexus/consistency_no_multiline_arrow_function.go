@@ -296,7 +296,11 @@ func arrowFunctionFix(ruleContext rule.Context, node *ast.Node) (rule.Fix, bool)
 			return rule.Fix{}, false
 		}
 		generics = text.TrimWhitespace(sourceText[signatureStart : closingAngle+1])
-		parametersStart = closingAngle + 1
+		parametersStart = scanner.SkipTrivia(sourceText, closingAngle+1)
+		// A comment in front of the parameters stays there.
+		if between := sourceText[closingAngle+1 : parametersStart]; text.TrimWhitespace(between) != "" {
+			generics += between
+		}
 	}
 	if parametersStart > arrowTokenStart {
 		return rule.Fix{}, false

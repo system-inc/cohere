@@ -3,11 +3,13 @@ package typescript
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
@@ -323,21 +325,13 @@ var PreferFind = rule.Rule[rule.NoOptions]{
 					rule.TokenRange(ruleContext.SourceFile, filter.nameNode), replacement))
 			}
 
-			// The index access is removed from the `.` or `[` that begins it through the end of the
-			// whole expression, which covers `[0]`, `.at(0)` and `["at"](0)` alike.
-			accessStart, hasAccessStart := memberAccessTokenAfter(
-				ruleContext.SourceFile.Text(),
-				rule.TokenRange(ruleContext.SourceFile, arrayExpression).End(),
-				rule.TokenRange(ruleContext.SourceFile, wholeExpression).End())
-			if !hasAccessStart {
-				// The token has to be there for this shape to have parsed, so this is unreachable
-				// from any source that produced these nodes. Declining the whole suggestion rather
-				// than emitting a partial one, because a repair that rewrote filter to find without
-				// removing the index would change behavior.
+			removal, isRemovable := removeIndexAccess(ruleContext, arrayExpression, wholeExpression)
+			if !isRemovable {
+				// Declining the whole suggestion rather than emitting a partial one, because a repair
+				// that rewrote filter to find without removing the index would change behavior.
 				return rule.Suggestion{}, false
 			}
-			fixes = append(fixes, rule.RemoveRange(core.NewTextRange(
-				accessStart, rule.TokenRange(ruleContext.SourceFile, wholeExpression).End())))
+			fixes = append(fixes, removal...)
 
 			return rule.Suggestion{Message: buildPreferFindSuggestionMessage(), Fixes: fixes}, true
 		}
@@ -450,6 +444,56 @@ func isTreatedAsZeroByArrayAt(value string) bool {
 		return false
 	}
 	return math.Trunc(asNumber) == 0
+}
+
+// removeIndexAccess deletes the index access from the `.` or `[` that begins it through the end of the whole
+// expression, which covers `[0]`, `.at(0)` and `["at"](0)` alike, or reports that it can't.
+//
+// A `!`, an `as` and a `satisfies` have to stand on the line their operand ends on. Behind an access on a line of its
+// own they would be left there alone, so they move up: the line break goes with the access, and where a comment holds
+// it, the `!` goes in front of the comment. A type can't, since what follows it would be read as part of the type.
+func removeIndexAccess(
+	ruleContext rule.Context,
+	arrayExpression *ast.Node,
+	wholeExpression *ast.Node,
+) ([]rule.Fix, bool) {
+	sourceFile := ruleContext.SourceFile
+	arrayEnd, wholeEnd := arrayExpression.End(), wholeExpression.End()
+	accessStart, hasAccessStart := memberAccessTokenAfter(sourceFile.Text(), arrayEnd, wholeEnd)
+	if !hasAccessStart {
+		// The token has to be there for this shape to have parsed, so this is unreachable
+		// from any source that produced these nodes.
+		return nil, false
+	}
+
+	asserted, assertions := wholeExpression, 0
+	for asserted.Parent.Kind == ast.KindNonNullExpression {
+		asserted = asserted.Parent
+		assertions++
+	}
+	isTyped := asserted.Parent.Kind == ast.KindAsExpression || asserted.Parent.Kind == ast.KindSatisfiesExpression
+	if assertions == 0 && !isTyped || scanner.GetECMALineOfPosition(sourceFile, arrayEnd) ==
+		scanner.GetECMALineOfPosition(sourceFile, accessStart) {
+		return []rule.Fix{rule.RemoveRange(core.NewTextRange(accessStart, wholeEnd))}, true
+	}
+
+	kept, isOneLine := "", true
+	for _, comment := range comments.ForFile(ruleContext) {
+		if comment.Range.Pos() >= arrayEnd && comment.Range.End() <= accessStart {
+			kept += " " + comment.Text
+			isOneLine = isOneLine && comment.IsBlock && comment.StartLine == comment.EndLine
+		}
+	}
+	if isOneLine {
+		return []rule.Fix{rule.ReplaceRange(core.NewTextRange(arrayEnd, wholeEnd), kept)}, true
+	}
+	if isTyped {
+		return nil, false
+	}
+	return []rule.Fix{
+		rule.ReplaceRange(core.NewTextRange(arrayEnd, arrayEnd), strings.Repeat("!", assertions)),
+		rule.RemoveRange(core.NewTextRange(accessStart, asserted.End())),
+	}, true
 }
 
 // memberAccessTokenAfter finds the `.` or `[` that begins the index access being removed.

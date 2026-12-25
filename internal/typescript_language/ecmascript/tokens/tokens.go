@@ -38,3 +38,12 @@ func Of(sourceFile *ast.SourceFile, node *ast.Node) List {
 	}
 	return list
 }
+
+// CharacterAfter is where character stands, if it is the first thing past the spacing and the comments behind
+// position, and whether it is.
+//
+// For the comma or the colon behind a node, where Of would scan all of another node for one token.
+func CharacterAfter(sourceText string, position int, character byte) (int, bool) {
+	next := scanner.SkipTrivia(sourceText, position)
+	return next, next < len(sourceText) && sourceText[next] == character
+}
