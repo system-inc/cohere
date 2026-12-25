@@ -41,6 +41,8 @@ type callerDataMutationCallGraph struct {
 	// by its name and not by a dot (recordNamed).
 	private map[string][]*ast.Node
 	named   map[*ast.Node]bool
+	// cycles are the functions on a cycle of calls through each function that is on one, nil until cycle is asked.
+	cycles map[*ast.Node][]*ast.Node
 }
 
 // callerDataMutationCallGraphOf is the file's calls between its function and method declarations, built on its first
@@ -416,45 +418,53 @@ func (graph *callerDataMutationCallGraph) functionNamed(ruleContext rule.Context
 }
 
 // cycle is the functions on a cycle of calls through function, itself among them, or nil where no call path
-// leads back to it.
+// leads back to it. All of the file's are worked out at the first ask, since a file whose functions call each other
+// in a long line asks about each of them in turn.
 func (graph *callerDataMutationCallGraph) cycle(function *ast.Node) []*ast.Node {
-	reaches := func(from *ast.Node, forward bool) map[*ast.Node]bool {
-		seen := map[*ast.Node]bool{}
-		pending := []*ast.Node{from}
-		for len(pending) > 0 {
-			current := pending[len(pending)-1]
-			pending = pending[:len(pending)-1]
-			var next []*ast.Node
-			if forward {
-				for _, call := range graph.calls[current] {
-					next = append(next, graph.callee[call])
-				}
-			} else {
-				for _, call := range graph.callers[current] {
-					if caller := graph.caller[call]; caller != nil {
-						next = append(next, caller)
-					}
-				}
+	if graph.cycles != nil {
+		return graph.cycles[function]
+	}
+	graph.cycles = map[*ast.Node][]*ast.Node{}
+	// Each function after all those it calls, a cycle's own aside. Gone through from the end, by callers, what is
+	// come to from one of them and not taken yet is what calls it and is called by it.
+	var inOrder []*ast.Node
+	seen, taken := map[*ast.Node]bool{}, map[*ast.Node]bool{}
+	var follow func(caller *ast.Node)
+	follow = func(caller *ast.Node) {
+		seen[caller] = true
+		for _, call := range graph.calls[caller] {
+			if callee := graph.callee[call]; !seen[callee] {
+				follow(callee)
 			}
-			for _, reached := range next {
-				if !seen[reached] {
-					seen[reached] = true
-					pending = append(pending, reached)
+		}
+		inOrder = append(inOrder, caller)
+	}
+	for caller := range graph.calls {
+		if !seen[caller] {
+			follow(caller)
+		}
+	}
+	for _, first := range slices.Backward(inOrder) {
+		if taken[first] {
+			continue
+		}
+		taken[first] = true
+		members, isCycle := []*ast.Node{first}, false
+		for index := 0; index < len(members); index++ {
+			for _, call := range graph.callers[members[index]] {
+				caller := graph.caller[call]
+				isCycle = isCycle || caller == first
+				if caller != nil && !taken[caller] {
+					taken[caller] = true
+					members = append(members, caller)
 				}
 			}
 		}
-		return seen
-	}
-	forward := reaches(function, true)
-	if !forward[function] {
-		return nil
-	}
-	backward := reaches(function, false)
-	var members []*ast.Node
-	for member := range forward {
-		if backward[member] {
-			members = append(members, member)
+		for _, member := range members {
+			if isCycle {
+				graph.cycles[member] = members
+			}
 		}
 	}
-	return members
+	return graph.cycles[function]
 }

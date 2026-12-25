@@ -183,16 +183,24 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 	if !isKnown || origin != nil && walk.isStateAsked {
 		return nil, true
 	}
-	for _, given := range correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "") {
-		if walk.isYetToRun(given, declarations[0]) {
-			continue
+	// One at a time, since the first that is nobody's settles it, and a name may be given hundreds.
+	everyValue := func(yield func(callerDataMutationHanded) bool) {
+		for _, value := range values {
+			if !yield(value) {
+				return
+			}
 		}
-		if given.value == nil {
+		for _, given := range correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "") {
+			value := callerDataMutationHanded{expression: given.value, depth: depth, property: property}
+			if !walk.isYetToRun(given, declarations[0]) && !yield(value) {
+				return
+			}
+		}
+	}
+	for value := range everyValue {
+		if value.expression == nil {
 			return nil, true
 		}
-		values = append(values, callerDataMutationOneOf(depth, property, given.value)...)
-	}
-	for _, value := range values {
 		if callerDataMutationHoldsNothing(value.expression) {
 			continue
 		}
