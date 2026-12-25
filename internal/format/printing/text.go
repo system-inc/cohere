@@ -41,8 +41,11 @@ func runeBackwards(text string, cursor int) (rune, int) {
 	return character, cursor - width
 }
 
+// skipFunction is what upstream's skip(characters) returns: the position past a run of characters.
+type skipFunction func(text string, startIndex int, backwards bool) int
+
 // skip is upstream's skip(characters): from startIndex, step while the character matches.
-func skip(matches func(rune) bool) func(text string, startIndex int, backwards bool) int {
+func skip(matches func(rune) bool) skipFunction {
 	return func(text string, startIndex int, backwards bool) int {
 		if startIndex == notFound {
 			return notFound
@@ -75,11 +78,26 @@ var (
 	SkipWhitespace = skip(ecmascripttext.IsWhitespace)
 	// SkipSpaces is upstream's skipSpaces, skip(" \t").
 	SkipSpaces = skip(func(character rune) bool { return character == ' ' || character == '\t' })
+	// SkipBlanks is SkipSpaces over every blank that ends no line, and what HasNewline and IsPreviousLineEmpty step
+	// where upstream's step a space and a tab (#yshjwpg). Upstream takes a comment behind a no-break space for one
+	// that trails the code before it, and moves it there, or pulls the code below up beside it, where a comment that
+	// silences the next line no longer covers it.
+	SkipBlanks = skip(isBlankWithinLine)
 	// SkipToLineEnd is upstream's skipToLineEnd, skip(",; \t").
 	SkipToLineEnd = skip(func(character rune) bool { return strings.ContainsRune(",; \t", character) })
 	// SkipEverythingButNewLine is upstream's skipEverythingButNewLine, skip(/[^\n\r]/).
 	SkipEverythingButNewLine = skip(func(character rune) bool { return character != '\n' && character != '\r' })
 )
+
+// isBlankWithinLine is whether character is a blank that ends no line: JavaScript's whitespace without its line
+// terminators, and the two more that TypeScript's scanner steps, a next line character and a zero width space.
+func isBlankWithinLine(character rune) bool {
+	switch character {
+	case '\u0085', '\u200b':
+		return true
+	}
+	return ecmascripttext.IsWhitespace(character) && !isNewlineCharacter(character)
+}
 
 func isNewlineCharacter(character rune) bool {
 	return character == '\n' || character == '\r' || character == 0x2028 || character == 0x2029
@@ -115,14 +133,25 @@ func SkipNewline(text string, startIndex int, backwards bool) int {
 	return startIndex
 }
 
-// HasNewline is upstream's hasNewline: is there a newline right after startIndex, past spaces and tabs.
+// HasNewline is upstream's hasNewline: is there a newline right after startIndex, past blanks (SkipBlanks).
 // Backwards looks before it instead.
 func HasNewline(text string, startIndex int, backwards bool) bool {
+	return hasNewlinePast(SkipBlanks, text, startIndex, backwards)
+}
+
+// HasNewlinePastSpaces is HasNewline past spaces and tabs alone, as upstream's is, for a language in which any other
+// blank is a character of a name, as a no-break space is in CSS.
+func HasNewlinePastSpaces(text string, startIndex int, backwards bool) bool {
+	return hasNewlinePast(SkipSpaces, text, startIndex, backwards)
+}
+
+// hasNewlinePast is upstream's hasNewline over the blanks skipBlanks steps.
+func hasNewlinePast(skipBlanks skipFunction, text string, startIndex int, backwards bool) bool {
 	start := startIndex
 	if backwards {
 		start = previousRuneStart(text, startIndex)
 	}
-	index := SkipSpaces(text, start, backwards)
+	index := skipBlanks(text, start, backwards)
 	return index != SkipNewline(text, index, backwards)
 }
 
@@ -138,12 +167,17 @@ func previousRuneStart(text string, startIndex int) int {
 	return startIndex - width
 }
 
-// IsPreviousLineEmpty is upstream's isPreviousLineEmpty.
+// IsPreviousLineEmpty is upstream's isPreviousLineEmpty, past blanks (SkipBlanks).
 func IsPreviousLineEmpty(text string, startIndex int) bool {
+	return isPreviousLineEmptyPast(SkipBlanks, text, startIndex)
+}
+
+// isPreviousLineEmptyPast is upstream's isPreviousLineEmpty over the blanks skipBlanks steps.
+func isPreviousLineEmptyPast(skipBlanks skipFunction, text string, startIndex int) bool {
 	index := previousRuneStart(text, startIndex)
-	index = SkipSpaces(text, index, true)
+	index = skipBlanks(text, index, true)
 	index = SkipNewline(text, index, true)
-	index = SkipSpaces(text, index, true)
+	index = skipBlanks(text, index, true)
 	return index != SkipNewline(text, index, true)
 }
 

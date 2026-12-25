@@ -47,7 +47,7 @@ func reportFormatOnly(
 ) int {
 	unchecked := formatOnlyUnchecked(fixSummary, scope)
 	for index, file := range unchecked {
-		if file.Reason == unparseableSkipReason || file.Reason == notProcessedReason {
+		if isUnreadSkip(file.Reason) || file.Reason == notProcessedReason {
 			unchecked[index] = unparsedFile(formatter, file.FileName, file.Reason)
 		}
 	}
@@ -82,7 +82,7 @@ func formatOnlyUnchecked(summary edit.Summary, scope formatScope) []uncheckedFil
 		)
 	}
 	for _, file := range summary.NotTransformed {
-		if file.Outcome == edit.NotTransformedFailed || file.Reason == unparseableSkipReason {
+		if file.Outcome == edit.NotTransformedFailed || isUnreadSkip(file.Reason) {
 			unchecked = append(unchecked, uncheckedFile{FileName: file.FileName, Reason: file.Reason})
 		}
 	}

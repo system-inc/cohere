@@ -959,3 +959,14 @@ func TestPrettierScssFixturesMatchTheFork(test *testing.T) {
 		)
 	}
 }
+
+// A no-break space is a character of a name in CSS, so a line that holds one is no blank line: the rule it opens stands
+// right below the rule before it, as the fork prints it.
+func TestANoBreakSpaceIsNoBlankLine(test *testing.T) {
+	test.Parallel()
+	options := format_testing.StandardForPrinterTests()
+	formatted, formatError := Format("a {\n    b: c;\n}\n\u00a0\ne {\n    f: g;\n}\n", options, nil)
+	if want := "a {\n    b: c;\n}\n\u00a0 e {\n    f: g;\n}\n"; formatError != nil || formatted != want {
+		test.Errorf("formats to %q (%v), want %q", formatted, formatError, want)
+	}
+}

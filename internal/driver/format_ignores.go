@@ -168,6 +168,10 @@ func formatIgnoreFinding(fileName string, finding native.IgnoreFinding) runFindi
 	}
 	if finding.Kind == native.IgnoreOverFormattedNode {
 		reported.MessageId, reported.Message = formatIgnoreOverFormattedNodeId, formatIgnoreOverFormattedNodeWords
+		if finding.Frees != "" {
+			reported.Message += ". It stays, since without it the `" + finding.Frees +
+				"` above would silence type errors in the code below"
+		}
 	}
 	return reported
 }

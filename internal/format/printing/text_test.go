@@ -143,9 +143,9 @@ func TestTextAgreesWithUpstream(test *testing.T) {
 			SkipEverythingButNewLine: SkipEverythingButNewLine(text, start, false),
 			SkipNewlineForward:       SkipNewline(text, start, false),
 			SkipNewlineBackward:      SkipNewline(text, start, true),
-			HasNewlineForward:        HasNewline(text, start, false),
-			HasNewlineBackward:       HasNewline(text, start, true),
-			IsPreviousLineEmpty:      IsPreviousLineEmpty(text, start),
+			HasNewlineForward:        HasNewlinePastSpaces(text, start, false),
+			HasNewlineBackward:       HasNewlinePastSpaces(text, start, true),
+			IsPreviousLineEmpty:      isPreviousLineEmptyPast(SkipSpaces, text, start),
 			SkipInlineComment:        SkipInlineComment(text, start),
 			SkipTrailingComment:      SkipTrailingComment(text, start),
 		}
@@ -177,4 +177,25 @@ func isAsciiOnly(text string) bool {
 		}
 	}
 	return true
+}
+
+// The questions about lines step every blank that ends no line, where upstream's, held to its answers above, step a
+// space and a tab.
+func TestTheQuestionsAboutLinesStepEveryBlank(test *testing.T) {
+	test.Parallel()
+	for _, blank := range []string{" ", "\t", "\u00a0", "\u0085", "\u200b", "\u3000", "\ufeff"} {
+		text := "a" + blank + "\n" + blank + "\n" + blank + "b"
+		last := len(text) - 1
+		if !HasNewline(text, 1, false) || !HasNewline(text, last, true) || !IsPreviousLineEmpty(text, last) {
+			test.Errorf("%q: a line break past the blank isn't found", text)
+		}
+		if isAscii := blank == " " || blank == "\t"; HasNewlinePastSpaces(text, 1, false) != isAscii {
+			test.Errorf("%q: HasNewlinePastSpaces answers %t", text, !isAscii)
+		}
+	}
+	for _, character := range []string{"\n", "\r", "\u2028", "\u2029", "a"} {
+		if at := SkipBlanks(character, 0, false); at != 0 {
+			test.Errorf("%q is stepped as a blank", character)
+		}
+	}
 }

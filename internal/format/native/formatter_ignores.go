@@ -70,7 +70,13 @@ type IgnoreFinding struct {
 	// directive keeps in the text the formatter was handed.
 	directive int
 
-	// removal is the bytes `--fix` takes out for a directive over a formatted node, sorted and apart.
+	// Frees is, for a directive over a formatted node, the `@ts-ignore` or `@ts-expect-error` above it that would reach
+	// the code below once it's taken out, and hide a type error there. `--fix` leaves such a directive. Empty for any
+	// other.
+	Frees string
+
+	// removal is the bytes `--fix` takes out for a directive over a formatted node, sorted and apart, or none where it
+	// Frees another.
 	removal []textSpan
 }
 
@@ -119,10 +125,15 @@ func (formatter Formatter) IgnoreFindings(fileName string, text string) ([]Ignor
 			}
 		}
 		if formatsToItself(formatter, fileName, withoutSpans(text, removal)) {
+			frees := freedByRemoval(fileName, text, removal)
+			if frees != "" {
+				removal = nil
+			}
 			findings = append(findings, IgnoreFinding{
 				Kind:      IgnoreOverFormattedNode,
 				Line:      line,
 				Column:    column,
+				Frees:     frees,
 				directive: index,
 				removal:   removal,
 			})
@@ -203,9 +214,9 @@ func PlacedInSource(fileName string, source string, formatted string, findings [
 }
 
 // WithoutDeadIgnores is text, which formats to itself, with every directive over a node the formatter prints the
-// same taken out, which is what `--fix` writes. One at a time, each judged again on the text the last left, since
-// taking out one can leave another live: an outer directive whose node held an inner one. Each removal formats to
-// itself, so the result does too.
+// same taken out, which is what `--fix` writes, but one whose removal would hide a type error (IgnoreFinding.Frees).
+// One at a time, each judged again on the text the last left, since taking out one can leave another live: an outer
+// directive whose node held an inner one. Each removal formats to itself, so the result does too.
 func (formatter Formatter) WithoutDeadIgnores(fileName string, text string) (string, error) {
 	current := text
 	for {
@@ -215,7 +226,7 @@ func (formatter Formatter) WithoutDeadIgnores(fileName string, text string) (str
 		}
 		removed := false
 		for _, finding := range findings {
-			if finding.Kind == IgnoreOverFormattedNode {
+			if finding.Kind == IgnoreOverFormattedNode && len(finding.removal) > 0 {
 				current, removed = withoutSpans(current, finding.removal), true
 				break
 			}

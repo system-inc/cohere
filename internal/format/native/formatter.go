@@ -40,7 +40,8 @@ func (formatter Formatter) Handles(fileName string) bool {
 	return present
 }
 
-// Format formats a file, or refuses one no printer handles.
+// Format formats a file, or refuses one no printer handles, or one whose formatted text would hide a type error it
+// doesn't hide now (FreedDirectiveError).
 func (formatter Formatter) Format(fileName string, text string) (string, error) {
 	return formatter.FormatParsed(fileName, text, nil)
 }
@@ -76,6 +77,9 @@ func (formatter Formatter) FormatParsed(fileName string, text string, parsed *as
 		formatted, formatError = printParsed(fileName, normalizedText, parsed, formatter.Options)
 	} else {
 		formatted, formatError = print(fileName, normalizedText, formatter.Options)
+	}
+	if formatError == nil {
+		formatError = freedByFormatting(fileName, normalizedText, formatted)
 	}
 	if formatError != nil {
 		return "", formatError

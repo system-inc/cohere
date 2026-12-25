@@ -37,7 +37,7 @@ func printLeadingComment[N Node[N], S any, A any](path *AstPath[N, S], options *
 		parts = append(parts, doc.Hardline)
 	}
 
-	index := SkipNewline(text, SkipSpaces(text, printer.LocEnd(comment), false), false)
+	index := SkipNewline(text, SkipBlanks(text, printer.LocEnd(comment), false), false)
 	if index != notFound && HasNewline(text, index, false) {
 		parts = append(parts, doc.Hardline)
 	}
