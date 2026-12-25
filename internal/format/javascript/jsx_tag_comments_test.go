@@ -87,6 +87,8 @@ func TestACommentInAnyGapOfAnElementChangesNothingOnThePage(test *testing.T) {
 				for _, input := range []string{
 					"export const page = " + cut + ";\n",
 					"export const page = <p>zero " + cut + " two</p>;\n",
+					// In braces no element holds the tag, and the braces keep the comment from the text after them.
+					"export const page = <p>zero {" + cut + "} two</p>;\n",
 				} {
 					said, saidError := jsxPage(input)
 					if saidError != nil || !strings.HasPrefix(said, "[") {

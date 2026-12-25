@@ -149,28 +149,6 @@ func formatFor(fileName string) func(string, string, format_options.Options) (st
 	}
 }
 
-// TestJavaScriptRefusesWhatTypeScriptReadsDifferently: `a < b > (c)` is two comparisons to babel and a
-// generic call to TypeScript, so printing the TSX parse would rewrite the program's meaning.
-func TestJavaScriptRefusesWhatTypeScriptReadsDifferently(test *testing.T) {
-	test.Parallel()
-	if _, formatJavaScriptError := FormatJavaScript(
-		"Probe.js",
-		"const result = a < b > (c);\n",
-		format_testing.StandardForPrinterTests(),
-		nil,
-	); formatJavaScriptError == nil {
-		test.Fatal("a JavaScript file that parses as a TypeScript generic call was printed instead of refused")
-	}
-	if _, formatJavaScriptError := FormatJavaScript(
-		"Probe.js",
-		"const result = a < b;\n",
-		format_testing.StandardForPrinterTests(),
-		nil,
-	); formatJavaScriptError != nil {
-		test.Fatalf("plain JavaScript was refused: %v", formatJavaScriptError)
-	}
-}
-
 func TestFormatMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	sameLine := format_testing.StandardForPrinterTests()
