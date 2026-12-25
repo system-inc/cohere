@@ -162,7 +162,8 @@ func printJsxOpeningElement(path *Path, options *Options, print PrintFunction) D
 	current := node(path)
 	attributes := current.List("attributes")
 
-	nameHasComments := hasAnyComment(current.Child("name")) || hasAnyComment(current.Child("typeArguments"))
+	nameHasComments := hasAnyComment(current.Child("name")) || hasAnyComment(current.Child("typeArguments")) ||
+		partHasLineComment(current.Child("name"))
 
 	// Don't break self-closing elements with no attributes and no comments
 	if current.Bool("selfClosing") && len(attributes) == 0 && !nameHasComments {
@@ -191,6 +192,7 @@ func printJsxOpeningElement(path *Path, options *Options, print PrintFunction) D
 			doc.Text(" "),
 		}
 		parts = append(parts, printAll(path, print, "attributes")...)
+		parts = append(parts, commentEndsInTag(path))
 		if current.Bool("selfClosing") {
 			parts = append(parts, doc.Text(" />"))
 		} else {
@@ -214,7 +216,7 @@ func printJsxOpeningElement(path *Path, options *Options, print PrintFunction) D
 
 	parts := []Doc{
 		doc.Text("<"),
-		print("name", nil),
+		printJsxOpeningName(path, print),
 		print("typeArguments", nil),
 		indentIn(path, doc.Concat(mapPath(path, func(path *Path, _ int) Doc {
 			var separator Doc
@@ -233,6 +235,46 @@ func printJsxOpeningElement(path *Path, options *Options, print PrintFunction) D
 	return groupWithIn(path, concatIn(path, parts...), doc.GroupOptions{ShouldBreak: shouldBreak})
 }
 
+// @system-inc: printJsxOpeningName is an opening tag's name, kept apart from the `<` when a comment comes first
+// (#rp7bh3g), as upstream keeps a closing tag's from its `</`. Upstream prints the comment right after the `<`, where
+// `</` opens a closing tag instead, so the file no longer parses.
+func printJsxOpeningName(path *Path, print PrintFunction) Doc {
+	name, printed := node(path).Child("name"), print("name", nil)
+	if hasComment(name, commentLeading|commentLine, nil) {
+		return indentIn(path, concatIn(path, hardline, printed))
+	}
+	if hasComment(name, commentLeading|commentBlock, nil) {
+		return concatIn(path, doc.Text(" "), printed)
+	}
+	return printed
+}
+
+// @system-inc: partHasLineComment is whether a part of a dotted or namespaced name has a line comment, `<a. // note`,
+// which must end its line inside the tag as one on the whole name does (#rp7bh3g). Upstream asks the whole name alone.
+func partHasLineComment(name Node) bool {
+	for _, key := range []string{"object", "property", "namespace", "name"} {
+		if part := name.Child(key); part != nil &&
+			(hasComment(part, commentLine, nil) || partHasLineComment(part)) {
+			return true
+		}
+	}
+	return false
+}
+
+// @system-inc: commentEndsInTag goes before a tag's `>` where the page's text can follow it, and ends the line there
+// when a line comment is still waiting for its line to end (#rp7bh3g). Upstream prints the `>` first and the comment
+// after it, among the element's children, where it's no comment but words on the page. A tag code follows is left as
+// upstream prints it, the comment after the statement.
+func commentEndsInTag(path *Path) Doc {
+	if tag := node(path); tag.Is("JSXOpeningElement") && !tag.Bool("selfClosing") {
+		return lineSuffixBoundary
+	}
+	if element, isPresent := path.GetParentNode(1); isPresent && element.Is("JSXElement", "JSXFragment") {
+		return lineSuffixBoundary
+	}
+	return emptyDoc
+}
+
 // printEndOfOpeningTag is upstream's printEndOfOpeningTag; it returns the array upstream spreads.
 func printEndOfOpeningTag(node Node, options *Options, nameHasComments bool) []Doc {
 	if node.Bool("selfClosing") {
@@ -244,7 +286,9 @@ func printEndOfOpeningTag(node Node, options *Options, nameHasComments bool) []D
 		nameHasComments,
 	)
 	if bracketSameLine {
-		return []Doc{doc.Text(">")}
+		// @system-inc: a line comment inside the name ends its line first (see commentEndsInTag). Below, the softline
+		// ends it, since a line comment breaks the group around it.
+		return []Doc{lineSuffixBoundary, doc.Text(">")}
 	}
 	return []Doc{softline, doc.Text(">")}
 }
@@ -286,7 +330,7 @@ func printJsxClosingElement(path *Path, options *Options, print PrintFunction) D
 		parts = append(parts, printed)
 	}
 
-	parts = append(parts, doc.Text(">"))
+	parts = append(parts, commentEndsInTag(path), doc.Text(">"))
 
 	return concatIn(path, parts...)
 }
@@ -305,7 +349,8 @@ func printJsxOpeningClosingFragment(path *Path, options *Options) Doc {
 	var leading Doc = emptyDoc
 	if hasOwnLineComment {
 		leading = hardline
-	} else if nodeHasComment && !isOpeningFragment {
+	} else if nodeHasComment {
+		// @system-inc: a space in an opening fragment too, for the reason printJsxOpeningName gives (#rp7bh3g).
 		leading = doc.Text(" ")
 	}
 	var trailing Doc = emptyDoc
