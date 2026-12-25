@@ -345,3 +345,13 @@ func TestConsistencyNoLongLineCommentWithholdsUnsafeFix(test *testing.T) {
 		test.Fatalf("expected no fix, got %d", len(result.Diagnostics[0].Fixes))
 	}
 }
+
+// A run between two tokens where no node starts or ends is folded where it stands.
+func TestConsistencyNoLongLineCommentFoldsARunBetweenTokensThatAreNoNodes(test *testing.T) {
+	test.Parallel()
+	source := "class Shelf<Book>\n// one\n// two\n// three\n// four\n// five\n{ size = 1; }\n"
+	result := rule_testing.Run(test, ConsistencyNoLongLineComment, longCommentFile, source)
+	rule_testing.ExpectFindings(test, result, "longLineComment")
+	rule_testing.ExpectFixedSource(test, result,
+		"class Shelf<Book>\n/*\n * one\n * two\n * three\n * four\n * five\n */\n{ size = 1; }\n")
+}

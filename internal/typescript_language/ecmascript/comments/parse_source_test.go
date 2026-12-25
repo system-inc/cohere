@@ -35,7 +35,6 @@ func parseSourceForTestAs(test *testing.T, sourceText string, scriptKind core.Sc
 	return sourceFile
 }
 
-// anywhere is a guard that admits every position, for a scan to compare the guarded one with.
-func anywhere(string, int) bool {
-	return true
-}
+// finders are the two ways to a file's comments. Over a file that parses, with its comments where people write them,
+// they agree.
+var finders = map[string]func(sourceFile *ast.SourceFile) []Comment{"the tree": All, "the scan": scanned}

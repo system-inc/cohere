@@ -624,3 +624,21 @@ func TestPreferFunctionTypeLeavesAnInterfaceMergingWithTheLibraryAlone(test *tes
 		})
 	}
 }
+
+// A comment between the name and the brace, where no node starts or ends, is written above the alias as one inside the
+// braces is, and one in the signature stays in it.
+func TestPreferFunctionTypeKeepsACommentBetweenTokensThatAreNoNodes(test *testing.T) {
+	test.Parallel()
+	for sourceText, want := range map[string]string{
+		"interface Reader<Book> /* reads one */ {\n  (book: Book): string;\n}\n": "/* reads one */\n" +
+			"type Reader<Book> = (book: Book) => string;\n",
+		"interface Reader<Book> // reads one\n{\n  (book: Book): string;\n}\n": "// reads one\n" +
+			"type Reader<Book> = (book: Book) => string;\n",
+		"interface Reader {\n  (book: string) /* its title */ : string;\n}\n": "type Reader = " +
+			"(book: string) /* its title */  => string;\n",
+	} {
+		result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile, sourceText)
+		rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
+		rule_testing.ExpectFixedSource(test, result, want)
+	}
+}
