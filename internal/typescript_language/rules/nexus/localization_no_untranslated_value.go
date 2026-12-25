@@ -140,8 +140,9 @@ const structureLocalizationFolder = "/libraries/structure/source/localization/"
 // slash keeps the name whole, so a library whose name only ends in nexus is not read as Nexus.
 //
 // The folder is read from the project root, so a project rooted at Nexus's own checkout, whose folder sits
-// above the root, misses it, as a Nexus checkout under a folder of another name always did. That fails
-// closed: the marker is not recognized, so the copied value it wraps is not passed and the finding stays.
+// above the root, misses it, as does a Nexus checkout under a folder of another name. The marker is a call
+// like any other there. What it wraps is never compared, so a right one is quiet as it should be, and one
+// left on after English changed is quiet too.
 const nexusLocalizationFolder = "/nexus/source/localization/"
 
 // isSameAsEnglishFolder is whether a resolved file sits in a folder whose sameAsEnglish is the marker:

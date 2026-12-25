@@ -104,6 +104,10 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 // neither PascalCase nor free of the word reports both, and a name a framework or a tool chooses is judged by neither.
 // `Impl` is an abbreviation, which nexus/consistency-no-abbreviated-file-name refuses.
 //
+// It doesn't ask whether a file beside this one has the name it suggests, as `Store.ts` may beside
+// `StoreImplementation.ts`: the rename stops there by itself, and then the two files need names that say how they
+// differ.
+//
 // The rule decides on the path before any node is visited and declines most files there. Only a hook-shaped stem
 // listens, to read the file's exports. Each finding sits at the file's start, once.
 var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
