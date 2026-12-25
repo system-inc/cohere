@@ -449,7 +449,8 @@ func interleavedStatements(
 	return interleaved, extendPastNewline(sourceText, fileComments, sectionEnd)
 }
 
-// extendPastNewline swallows the comments trailing the section's last import, then one newline, matching the original.
+// extendPastNewline swallows the comments trailing the section's last import, then one line ending, matching the
+// original.
 //
 // The comments are the ones trailingCommentsFor attaches to that import, line comments or block comments, so the
 // rendering carries them with the import and the span takes them out of the source. A span that stopped short of one
@@ -461,10 +462,27 @@ func extendPastNewline(sourceText string, fileComments []comments.Comment, offse
 	if trailing := trailingCommentsFor(sourceText, fileComments, offset); len(trailing) > 0 {
 		end = trailing[len(trailing)-1].Range.End()
 	}
-	if end < len(sourceText) && sourceText[end] == '\n' {
+	switch rest := sourceText[end:]; {
+	case strings.HasPrefix(rest, "\r\n"):
+		return end + 2
+	case strings.HasPrefix(rest, "\n"):
 		return end + 1
 	}
 	return end
+}
+
+// withLineFeeds is a text with each Windows line ending in it written as a line feed.
+func withLineFeeds(written string) string {
+	return strings.ReplaceAll(written, "\r\n", "\n")
+}
+
+// withLineEndingsOf is a text of line feeds with the line endings of a file, which are those of its first line.
+func withLineEndingsOf(sourceText string, written string) string {
+	firstLine, _, _ := strings.Cut(sourceText, "\n")
+	if strings.HasSuffix(firstLine, "\r") {
+		return strings.ReplaceAll(written, "\n", "\r\n")
+	}
+	return written
 }
 
 // sectionBlock is one header's worth of the canonical rendering: a heading, and the statements written under it, in

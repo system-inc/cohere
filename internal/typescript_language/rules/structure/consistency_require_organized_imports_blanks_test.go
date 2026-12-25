@@ -53,9 +53,8 @@ func organizedImportsSources() []string {
 		}
 	}
 	for _, suppression := range organizedImportsSuppressions() {
-		for _, gap := range []string{"\n", "\n\n"} {
-			sources = append(sources, suppression.comment+gap+importsOutOfOrder)
-		}
+		sources = append(sources, suppression.comment+importsOutOfOrder, suppression.comment+"\n"+importsOutOfOrder,
+			"import { a } from 'alpha';\n"+suppression.comment+"import { b } from 'alpha';\n")
 	}
 	for _, preamble := range organizedImportsCommentPlaces.preambles {
 		for _, pair := range organizedImportsPairs {
@@ -97,6 +96,74 @@ func expectTheSameAsWritten(test *testing.T, written func(source string) string)
 func TestConsistencyOrganizeImportsReadsPastAByteOrderMark(test *testing.T) {
 	test.Parallel()
 	expectTheSameAsWritten(test, func(source string) string { return "\ufeff" + source })
+}
+
+// withWindowsLineEndings is a source of line feeds as an editor on Windows writes it.
+func withWindowsLineEndings(source string) string {
+	return strings.ReplaceAll(source, "\n", "\r\n")
+}
+
+// A file with Windows line endings is reported and fixed as the same file with line feeds, and has none of those after
+// (#m0rfag6).
+func TestConsistencyOrganizeImportsKeepsWindowsLineEndings(test *testing.T) {
+	test.Parallel()
+	expectTheSameAsWritten(test, withWindowsLineEndings)
+}
+
+// Both at once is how some editors on Windows write every file.
+func TestConsistencyOrganizeImportsKeepsWindowsLineEndingsUnderAByteOrderMark(test *testing.T) {
+	test.Parallel()
+	expectTheSameAsWritten(test, func(source string) string { return "\ufeff" + withWindowsLineEndings(source) })
+}
+
+// The smallest files of each kind, written out, with a directive and without (#m0rfag6).
+func TestConsistencyOrganizeImportsWritesAWindowsFile(test *testing.T) {
+	test.Parallel()
+	const directive = "'use client'; // Uses client-only features\r\n\r\n"
+	const inOrder = "// Dependencies - Local\r\nimport { apple } from './Apple';\r\nimport { zebra } from './Zebra';\r\n"
+	const outOfOrder = "import { zebra } from './Zebra';\r\nimport { apple } from './Apple';\r\n"
+	const rest = "\r\nexport const all = [apple, zebra];\r\n"
+	for source, want := range map[string]string{
+		inOrder + rest:                                 inOrder + rest,
+		directive + inOrder + rest:                     directive + inOrder + rest,
+		outOfOrder + rest:                              inOrder + rest,
+		"'use client';\r\n" + outOfOrder + rest:        directive + inOrder + rest,
+		"'use client';\r\n\r\n" + inOrder + rest:       directive + inOrder + rest,
+		strings.TrimSuffix(inOrder, "\r\n"):            inOrder,
+		"\r\n// About this file.\r\n\r\n" + outOfOrder: "\r\n// About this file.\r\n\r\n" + inOrder,
+	} {
+		for _, fileName := range organizedFileNames {
+			got, findings := organizedText(test, fileName, source)
+			if got != want || findings > 1 || (findings == 0) != (source == want) {
+				test.Errorf("%q has %d findings and comes to\n%q, want\n%q", source, findings, got, want)
+			}
+		}
+	}
+}
+
+// Line endings of both kinds in one file are no finding of this rule's. A fix writes those of the file's first line
+// (#m0rfag6).
+func TestConsistencyOrganizeImportsWritesTheLineEndingsOfTheFirstLine(test *testing.T) {
+	test.Parallel()
+	for source, want := range map[string]string{
+		"// Dependencies - Local\r\nimport { a } from './A';\nimport { b } from './B';\r\n":        "",
+		"// Dependencies - Local\nimport { a } from './A';\r\nimport {\r\n    b,\n} from './B';\n": "",
+		"// One.\r\n\nimport { b } from './B';\nimport { a } from './A';\n": "// One.\r\n\n" +
+			"// Dependencies - Local\r\nimport { a } from './A';\r\nimport { b } from './B';\r\n",
+		"// One.\n\r\nimport { b } from './B';\r\n/* Two.\r\n */\r\nimport { a } from './A';\r\n": "// One.\n\r\n" +
+			"// Dependencies - Local\n/* Two.\n */\nimport { a } from './A';\nimport { b } from './B';\n",
+	} {
+		wantFindings := 1
+		if want == "" {
+			want, wantFindings = source, 0
+		}
+		for _, fileName := range organizedFileNames {
+			if got, findings := organizedText(test, fileName, source); got != want || findings != wantFindings {
+				test.Errorf("%q has %d findings and comes to\n%q, want %d and\n%q", source, findings, got,
+					wantFindings, want)
+			}
+		}
+	}
 }
 
 // A comment behind a blank outside ASCII is a comment like any other, so the fix writes it back (#syjdn97).
