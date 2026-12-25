@@ -16,9 +16,11 @@ import (
 // left it when the unit landed, so 407 stood on one Mac at once, each a whole tree of files the disk and its file
 // watchers pay for. So before a new worktree is made, steward retires up to worktreeRetiredAtMost of the named
 // worktrees whose work has landed and that have stood idle for worktreeIdleAfter, the oldest first: clean, holding no
-// commit origin/main doesn't, under the refusals a removal always makes (retireWorktree). Then, when the worktrees
-// steward made (stewardMadeMarker) already stand at worktreeCeiling on the machine, it refuses to make another, naming
-// the oldest idle ones to remove. A move of a worktree that exists is never refused: it adds none.
+// commit origin/main doesn't, under the refusals a removal always makes (retireWorktree). One retired is out of its
+// place and forgotten by git at once, so it is no longer counted, and its files are deleted in the background
+// (worktree_deletion.go). Then, when the worktrees steward made (stewardMadeMarker) already stand at worktreeCeiling on
+// the machine, it refuses to make another, naming the oldest idle ones to remove. A move of a worktree that exists is
+// never refused: it adds none.
 //
 // Only a worktree steward marked as made counts toward the ceiling, and a worktree made before the mark existed never
 // does, though it is retired like any other once idle. The other road, refusing only once the machine had come under
@@ -41,8 +43,9 @@ const worktreeIdleAfter = 2 * time.Hour
 // worktreeOldestNamed is how many of the oldest idle worktrees a refusal at the ceiling names.
 const worktreeOldestNamed = 5
 
-// worktreeRetiredAtMost is how many named worktrees one make retires before it goes on: a removal takes about five
-// minutes on a Mac, so retiring every idle one of hundreds would hold the hand making one for hours.
+// worktreeRetiredAtMost is how many named worktrees one make retires before it goes on. Each is read whole by git where
+// it stands and again out of its place, while the hand waits, and its files take about five minutes to delete on a Mac,
+// in the background: retiring every idle one of hundreds would hold the hand long and the disk for hours.
 const worktreeRetiredAtMost = 3
 
 // stewardMadeMarker is the file steward writes in a named worktree's own git directory when it makes the worktree,
@@ -217,8 +220,8 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	slices.SortFunc(standing, func(first standingWorktree, second standingWorktree) int {
 		return first.lastActive.Compare(second.lastActive)
 	})
-	// Said once before the first, when any has stood idle: each removal can take minutes, and a hand waiting on a make
-	// that says nothing would read them as a hang.
+	// Said once before the first, when any has stood idle: git reads each one's every file before it goes, and a hand
+	// waiting on a make that says nothing would read that as a hang.
 	if slices.ContainsFunc(standing, func(worktree standingWorktree) bool { return worktree.idle }) {
 		fmt.Fprintf(streams.Errors, "steward: retiring up to %d landed idle worktrees first\n", worktreeRetiredAtMost)
 	}
@@ -227,7 +230,8 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	for _, worktree := range standing {
 		if retired < worktreeRetiredAtMost && worktree.idle && keptReason(worktree.path) == "" &&
 			!knownUnlanded(worktree.path) && quietlyLanded(worktree.path, base) && !programIn(worktree.path) &&
-			!leftForIgnored(mainCheckout, worktree.path) && retireWorktree(mainCheckout, worktree.path, base) == 0 {
+			!leftForIgnored(mainCheckout, worktree.path) && retireWorktree(mainCheckout, worktree.path, base,
+			deletionOfAMake()) == 0 {
 			fmt.Fprintf(streams.Errors, "steward: retired %s, landed and untouched since %s\n", worktree.path,
 				worktree.lastActive.Format(time.DateTime))
 			retired++

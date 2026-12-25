@@ -116,7 +116,9 @@ func namedWorktree(arguments []string) int {
 	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
-	finishRemovals(mainCheckout)
+	finishRemovals(mainCheckout, deletionOfAMake())
+	// As the verb ends, however it does, so what an earlier one left is deleted though this one is refused.
+	defer startDeleter(mainCheckout)
 	base, code := fetchOriginMain(mainCheckout)
 	if code != 0 {
 		return code
@@ -819,7 +821,7 @@ func removeNamedWorktree(arguments []string) int {
 	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
-	finishRemovals(mainCheckout)
+	finishRemovals(mainCheckout, deletionBeforeReturning)
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to remove\n", name, path)
 		return 2
@@ -838,13 +840,13 @@ func removeNamedWorktree(arguments []string) int {
 	if code != 0 {
 		return code
 	}
-	return retireWorktree(mainCheckout, path, base)
+	return retireWorktree(mainCheckout, path, base, deletionBeforeReturning)
 }
 
 // retireWorktree removes the worktree at path, refusing, changing nothing, one a removal would lose work from
-// (checkWorktreeHoldsNoWork against base, origin/main's commit). A nonzero code is the exit code of a refusal or a
-// failure it has said.
-func retireWorktree(mainCheckout string, path string, base string) int {
+// (checkWorktreeHoldsNoWork against base, origin/main's commit). deletion is who deletes its files. A nonzero code is
+// the exit code of a refusal or a failure it has said.
+func retireWorktree(mainCheckout string, path string, base string, deletion fileDeletion) int {
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "removing"); code != 0 {
 		return code
 	}
@@ -860,7 +862,7 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 		fmt.Fprintf(streams.Errors, "steward: not removing %s: settling its archives: %v\n", path, settleError)
 		return 2
 	}
-	takeOutError := takeOutWorktree(mainCheckout, path, false, stillHoldsNoWork(mainCheckout, base))
+	takeOutError := takeOutWorktree(mainCheckout, path, false, deletion, stillHoldsNoWork(mainCheckout, base))
 	if takeOutError == nil {
 		return 0
 	}
@@ -888,12 +890,13 @@ func stillHoldsNoWork(mainCheckout string, base string) func(moved string) error
 	}
 }
 
-// takeOutWorktree takes the worktree at path out of its place in one step and deletes it (worktreeRemoval.run), its
-// submodules with it: a link goes as a link, never what it points to, and a copy of its own with its files. look is the
-// last look at it, once it is out of its place and no program stands in it, and needsTold is whether it stands where
-// that can't be told. An error says why it stands, as it was. A submodule checked out in it by another road than
-// steward's is refused.
-func takeOutWorktree(mainCheckout string, path string, needsTold bool, look func(moved string) error) error {
+// takeOutWorktree takes the worktree at path out of its place in one step and has git forget it (worktreeRemoval.run),
+// its submodules with it: a link goes as a link, never what it points to, and a copy of its own with its files.
+// deletion is who deletes its files. look is the last look at it, once it is out of its place and no program stands in
+// it, and needsTold is whether it stands where that can't be told. An error says why it stands, as it was. A submodule
+// checked out in it by another road than steward's is refused.
+func takeOutWorktree(mainCheckout string, path string, needsTold bool, deletion fileDeletion,
+	look func(moved string) error) error {
 	repositories, repositoriesError := submoduleRepositories(mainCheckout, path)
 	if repositoriesError != nil {
 		return repositoriesError
@@ -916,13 +919,13 @@ func takeOutWorktree(mainCheckout string, path string, needsTold bool, look func
 	}
 	gone, removalError := worktreeRemoval{path: path, name: filepath.Base(path),
 		leaving: filepath.Join(filepath.Dir(path), leavingFolderName), checkouts: checkouts, look: look,
-		needsTold: needsTold}.run()
+		needsTold: needsTold, deletion: deletion}.run()
 	if !gone {
 		return removalError
 	}
 	if removalError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %s is out of its place, and deleting it stopped, which the next steward "+
-			"worktree goes on with: %v\n", path, removalError)
+		fmt.Fprintf(streams.Errors, "steward: %s is out of its place, and the rest of its removal stopped, which the "+
+			"next steward worktree goes on with: %v\n", path, removalError)
 	}
 	// Its links went with it, so a pin only this worktree linked is retired once old enough.
 	retireUnlinkedSharedSubmodules(mainCheckout, repositories)
@@ -932,7 +935,9 @@ func takeOutWorktree(mainCheckout string, path string, needsTold bool, look func
 			path, gitCombinedError, output)
 	}
 	pruneSubmoduleRepositories(repositories)
-	fmt.Fprintf(streams.Errors, "steward: removed %s\n", path)
+	if deletion == deletionBeforeReturning {
+		fmt.Fprintf(streams.Errors, "steward: removed %s\n", path)
+	}
 	return nil
 }
 

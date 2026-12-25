@@ -257,7 +257,9 @@ member, so a lead fanning out several hands at once gives each its own, such as 
 `--branch <branch>` starts a branch in it, and `worktree remove <name>` retires one, under the same refusals.
 A worktree steward removes is whole or gone: it is moved out of its place in one rename, into
 `.cohere-wt-leaving` beside it, and deleted there (`command/steward/worktree_removal.go`). When that was
-stopped, the next `steward worktree` puts it back or finishes it, and `worktree list` says so.
+stopped, the next `steward worktree` puts it back or finishes it, and `worktree list` says so. `worktree remove` and
+`worktree archive` delete it before they return. A make or a move leaves that to one process in the background, and
+says which log tells how it went (`command/steward/worktree_deletion.go`).
 Each of these also refuses a worktree with a file git was told to pass changes by in, `skip-worktree` or
 `assume-unchanged`, as a sparse checkout has: an edit to one shows in no status, and git's own removal takes it.
 A removal and a retirement refuse one holding a file git ignores that isn't a cache, such as a log, for the same reason,
