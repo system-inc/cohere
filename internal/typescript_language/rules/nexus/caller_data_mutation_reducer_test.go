@@ -93,6 +93,17 @@ func TestAReducerThatFillsSomethingNewIsQuiet(test *testing.T) {
 		}, false},
 		{"what another reduce answers of the caller's", of(
 			"return entries.reduce(add, entries.reduce(add, kept));"), false},
+		{"what another reduce answers, whose reducer keeps it", []string{
+			"let last: TotalInterface = {};",
+			"function hold(total: TotalInterface): TotalInterface { last = total; return total; }",
+			callerDataMutationTotalling("use(last); return entries.reduce(add, entries.reduce(hold, {}));"),
+		}, false},
+		{"what another reduce answers, which the module holds", []string{
+			"const shared: TotalInterface = {};",
+			"function give(total: TotalInterface, entry: EntryInterface): TotalInterface " +
+				"{ return entry.position > 0 ? total : shared; }",
+			callerDataMutationTotalling("return entries.reduce(add, entries.reduce(give, {}));"),
+		}, false},
 		{"a second reduce that starts from the caller's", of(
 			"return [entries.reduce(add, {}), entries.reduce(add, kept)];"), false},
 		{"a call of its own beside, with the caller's", of(
@@ -160,6 +171,10 @@ func TestAReducerThatGoesElsewhereReports(test *testing.T) {
 				"{ total[entry.status] = 1; return total; };",
 			callerDataMutationTotalling(totalled),
 		}, []string{"total[entry.status]"}},
+		{"handed on by nobody but itself", []string{
+			"function add(total: TotalInterface, entries: EntryInterface[]): TotalInterface " +
+				"{ total['a'] = 1; return [entries].reduce(add, total); }",
+		}, []string{"total['a']"}},
 		{"a method nobody else can call", []string{
 			"export class Shelf {",
 			"    #add(total: TotalInterface, entry: EntryInterface): TotalInterface { total[entry.status] = 1; return total; }",
@@ -214,6 +229,10 @@ func TestAReducerThatChangesSomethingElseReports(test *testing.T) {
 			"}",
 			callerDataMutationTotalling("return entries.reduce(add, {});"),
 		}, []string{"all.pop"}},
+		{"the list it takes everything in", []string{
+			"function add(...all: [TotalInterface, EntryInterface]): TotalInterface { all.reverse(); return {}; }",
+			callerDataMutationTotalling("return entries.reduce(add, {});"),
+		}, []string{"all.reverse"}},
 	})
 }
 
@@ -399,6 +418,16 @@ func TestATotalThatAnotherReduceStartsFrom(test *testing.T) {
 			"return tree.children.reduce((all, child) => { last = all; return all; }, names);", "[]"), written},
 		{"which is kept once it's given back", folded(
 			"last = tree.children.reduce(put, names); return names;", "[]"), written},
+		// Only the last of the promises is awaited, so the others may go on after the call.
+		{"by an asynchronous one that is awaited", []string{
+			"interface TreeInterface { name: string; children: TreeInterface[] }",
+			"async function collect(names: string[], tree: TreeInterface): Promise<string[]> {",
+			"    names.push(tree.name);",
+			"    await tree.children.reduce<any>(async (all: string[], child: TreeInterface) => { all.push(child.name); return all; }, names);",
+			"    return names;",
+			"}",
+			"export function named(tree: TreeInterface): unknown { return collect([], tree); }",
+		}, written},
 	})
 }
 
@@ -515,6 +544,9 @@ func TestAHelperHandedARunningTotal(test *testing.T) {
 		}, []string{written}},
 		{"by a callback of another method", []string{
 			book, callerDataMutationTotalling("return [kept].map((ledger) => book(ledger, entries[0]!));"),
+		}, []string{written}},
+		{"by a callback of another method, with a new object beside it", []string{
+			book, callerDataMutationTotalling("return [kept].map((ledger) => book(ledger, entries[0]!), {});"),
 		}, []string{written}},
 		{"by a reducer with a name, from the caller's own", []string{
 			book, booking,
