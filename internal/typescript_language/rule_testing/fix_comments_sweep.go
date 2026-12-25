@@ -76,7 +76,13 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 			write(row)
 			return
 		}
-		for _, place := range placesIn(result.SourceFile, fixes) {
+		places := placesIn(result.SourceFile, fixes)
+		if len(places) == 0 {
+			// Such as a fix that changes one name, or text inside a string. Its rule is still on the list.
+			row.Outcome = "no gap"
+			write(row)
+		}
+		for _, place := range places {
 			for _, isLine := range []bool{false, true} {
 				words, written := sweptBlock, " "+sweptBlock+" "
 				if isLine {
@@ -129,8 +135,8 @@ func crashOf(run func() Result) (result Result, crash string) {
 	return run(), ""
 }
 
-// sweptOutcome is what became of the swept comment in the repairs of tried under messageId, and the source before and
-// after the first one that leaves it out.
+// sweptOutcome is what became of the swept comment in the repairs of tried under messageId, and the source where
+// it was held, said or left out, with what the repair writes for the last.
 func sweptOutcome(tried Result, words string, messageId string, isSuggestion bool) (string, string, string) {
 	source := tried.SourceFile.Text()
 	isComment := slices.ContainsFunc(comment_ranges.Of(tried.SourceFile), func(comment comment_ranges.Range) bool {
@@ -139,7 +145,7 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 	if len(tried.SourceFile.Diagnostics()) > 0 || !isComment {
 		return "no gap", "", ""
 	}
-	outcome := "no repair"
+	outcome, before := "no repair", ""
 	for index, diagnostic := range tried.Diagnostics {
 		if disagreement := guardDisagreement(tried.SourceFile, tried.reported[index], diagnostic); disagreement != "" {
 			return "misjudged", source, disagreement
@@ -158,7 +164,7 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 		for _, fixes := range offered {
 			if len(fixes) == 0 {
 				if slices.Contains(diagnostic.WouldDelete, words) {
-					outcome = "held"
+					outcome, before = "held", source
 				} else if len(diagnostic.WouldDelete) > 0 && outcome != "held" {
 					outcome = "held for another"
 				}
@@ -166,7 +172,7 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 			}
 			leftOut, rewritten, isJudged := commentsLeftOut(tried.SourceFile, fixes)
 			if slices.Contains(says, words) {
-				return "said", "", ""
+				return "said", source, ""
 			}
 			if !isJudged {
 				return "not judged", source, rewritten
@@ -181,7 +187,7 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 			}
 		}
 	}
-	return outcome, "", ""
+	return outcome, before, ""
 }
 
 // placesIn is every offset where a comment may stand between two tokens of what fixes change in sourceFile, in order.
