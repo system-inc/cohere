@@ -75,6 +75,13 @@ func TestARangeBesideASlashTheTextReaderMisreads(test *testing.T) {
 			[]string{"2:76 no-debugger"}},
 		{"behind a division", "const c = a! / 2; const d = '/'; " + opens + " debugger; " + ends + " debugger;\n",
 			[]string{"1:109 no-debugger"}},
+		{"around several lines, opened behind an expression",
+			quote + "/* cohere-disable no-debugger */\ndebugger;\nb();\n/* cohere-enable no-debugger */\ndebugger;\n",
+			[]string{"5:1 no-debugger"}},
+		{"around several lines, an expression among them",
+			"/* cohere-disable no-debugger */\ndebugger;\nif(a) /[`']/.test(b);\n" +
+				"/* cohere-enable no-debugger */\ndebugger;\n",
+			[]string{"5:1 no-debugger"}},
 		{"an enable that is text", quote + opens + " debugger; b('" + ends + "'); debugger;\n", []string{}},
 	} {
 		byText := stillReported(indexOf(row.source, scanComments(row.source)), row.source)
