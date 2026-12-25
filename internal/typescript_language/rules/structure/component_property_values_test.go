@@ -132,11 +132,28 @@ func TestAValueTheLibraryWritesInThePropertyIsLetThrough(test *testing.T) {
 		"in an object it also takes":  {function("variant?: Names | { from: 'Own' }"), nil, false},
 		"in a function it also takes": {function("variant?: Names | ((from: 'Own') => 'Own')"), nil, false},
 		"in a list it also takes":     {function("variant?: Names | 'Own'[]"), nil, false},
-		"any text":                    {function("variant?: string"), nil, false},
-		"another string":              {function("variant?: 'Owned'"), nil, false},
-		"another property":            {function("variant?: Names; size?: 'Own'"), nil, false},
-		"no properties at all":        {"export declare function Tag(): unknown;\n", nil, false},
-		"no such property":            {function("label?: string"), nil, false},
+
+		// The property takes any text in these, Own among it, so what's reported is that nobody wrote Own for it.
+		"any text":                          {function("variant?: string"), nil, false},
+		"any text, and in an object":        {function("variant?: string | { from: 'Own' }"), nil, false},
+		"any text, and in a function":       {function("variant?: string | ((from: 'Own') => 'Own')"), nil, false},
+		"any text, and in a list":           {function("variant?: string | 'Own'[]"), nil, false},
+		"any text, and another string":      {function("variant?: string | 'Owned'"), nil, false},
+		"any text, and in another property": {function("variant?: string; size?: 'Own'"), nil, false},
+		"any text, and in a property left out": {
+			"interface Base { variant?: 'Own' }\n" +
+				"export declare function Tag(properties: Omit<Base, 'variant'> & { variant?: string }): unknown;\n",
+			nil, false,
+		},
+		"any text, and in a parent's property the interface says again": {
+			"interface Base { variant?: 'Own' | string }\ninterface Properties extends Base { variant?: string }\n" +
+				"export declare function Tag(properties: Properties): unknown;\n", nil, false,
+		},
+
+		"another string":       {function("variant?: 'Owned'"), nil, false},
+		"another property":     {function("variant?: Names; size?: 'Own'"), nil, false},
+		"no properties at all": {"export declare function Tag(): unknown;\n", nil, false},
+		"no such property":     {function("label?: string"), nil, false},
 		"a key of an interface": {
 			"interface Extras { Own: string }\n" + function("variant?: Names | keyof Extras"), nil, false,
 		},
