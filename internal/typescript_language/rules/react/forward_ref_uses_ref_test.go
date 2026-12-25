@@ -393,16 +393,29 @@ func TestForwardRefUsesRefRewritesAwkwardParameterLists(test *testing.T) {
 		// outside the replaced span, which is why it survives into the result.
 		{"const x = forwardRef( a => {})", "const x = forwardRef( (a, ref) => {})"},
 		{"const y = forwardRef(  b => {})", "const y = forwardRef(  (b, ref) => {})"},
+		// A comment behind the last parameter stays on its side of the comma.
+		{"forwardRef(function (a, /* why */ ) {})", "forwardRef(function (a, /* why */ ref) {})"},
+		{"forwardRef(function (a, // why\n) {})", "forwardRef(function (a, // why\n ref) {})"},
+		{"forwardRef(function (a /* why */, ) {})", "forwardRef(function (a /* why */, ref) {})"},
+		{"forwardRef(function (a // why\n, ) {})", "forwardRef(function (a // why\n, ref) {})"},
+		{"forwardRef(function (a /* why */ ) {})", "forwardRef(function (a /* why */, ref) {})"},
+		{"forwardRef(function (a // why\n) {})", "forwardRef(function (a // why\n, ref) {})"},
+		{"forwardRef(function (a /* (why) */ ) {})", "forwardRef(function (a /* (why) */, ref) {})"},
+		{"forwardRef((/* why */ a) => {})", "forwardRef((/* why */ a, ref) => {})"},
 	} {
 		result := rule_testing.Run(test, ForwardRefUsesReference, "input.tsx", testCase.source)
 		rule_testing.ExpectFindings(test, result, "forwardRefUsesRef")
 		suggestions := result.Diagnostics[0].Suggestions
+		if len(suggestions) == 0 {
+			test.Errorf("%q is offered nothing", testCase.source)
+			continue
+		}
 		addReference := suggestions[len(suggestions)-1]
 		got := applySuggestion(testCase.source, addReference)
 		if got != testCase.wantAddReference {
 			test.Errorf("%q add-ref produced %q, want %q", testCase.source, got, testCase.wantAddReference)
 		}
-		if !strings.Contains(got, ", ref)") {
+		if !strings.Contains(got, "ref)") {
 			test.Errorf("%q did not gain a ref parameter", testCase.source)
 		}
 	}

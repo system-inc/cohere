@@ -559,3 +559,23 @@ func TestNoInferrableTypesAnchorsAParameterPropertyOnItsName(test *testing.T) {
 		}
 	}
 }
+
+// A comment between the `:` and the type, or around the mark that goes with them, stays where the type was.
+func TestNoInferrableTypesKeepsACommentBeforeTheType(test *testing.T) {
+	test.Parallel()
+	for source, want := range map[string]string{
+		"const count: /* why */ number = 10;":              "const count /* why */ = 10;",
+		"const count: // why\n    number = 10;":            "const count // why\n = 10;",
+		"const count:/* why */number = 10;":                "const count/* why */ = 10;",
+		"const count /* why */ : number = 10;":             "const count /* why */  = 10;",
+		"const count // :\n: number = 10;":                 "const count // :\n = 10;",
+		"const count /* : */ : /* why */ number = 10;":     "const count /* : */  /* why */ = 10;",
+		"function read(count?: /* why */ number = 10) {}":  "function read(count /* why */ = 10) {}",
+		"function read(count? /* why */ : number = 10) {}": "function read(count /* why */  = 10) {}",
+		"class Shelf { size!: // why\nnumber = 10; }":      "class Shelf { size // why\n = 10; }",
+		"class Shelf { [size]: /* why */ number = 10; }":   "class Shelf { [size] /* why */ = 10; }",
+	} {
+		result := runNoInferrableTypes(test, noInferrableTypesCase{sourceText: source})
+		rule_testing.ExpectFixedSource(test, result, want)
+	}
+}

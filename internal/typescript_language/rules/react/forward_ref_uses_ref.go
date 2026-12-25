@@ -5,7 +5,9 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/tokens"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -265,15 +267,9 @@ func suggestionsFor(
 	function *ast.Node,
 	parameters []*ast.Node,
 ) []rule.Suggestion {
-	addReference := rule.Suggestion{
-		Message: messageForwardRefAddRefParameter,
-		Fixes:   []rule.Fix{addRefParameterFix(ruleContext, function, parameters)},
-	}
-	if !canRemoveForwardReference(function, call) {
-		return []rule.Suggestion{addReference}
-	}
-	return []rule.Suggestion{
-		{
+	var suggestions []rule.Suggestion
+	if canRemoveForwardReference(function, call) {
+		suggestions = append(suggestions, rule.Suggestion{
 			Message: messageForwardRefRemoveWrapper,
 			Fixes: []rule.Fix{
 				// `ReplaceApart` rather than `rule.ReplaceRange`, on both halves. The
@@ -285,9 +281,15 @@ func suggestionsFor(
 				// would be carried into the unwrapped result.
 				ruleContext.ReplaceApart(call, unwrappedFunctionText(ruleContext, call, function)),
 			},
-		},
-		addReference,
+		})
 	}
+	if addReference, isFound := addRefParameterFix(ruleContext, function, parameters); isFound {
+		suggestions = append(suggestions, rule.Suggestion{
+			Message: messageForwardRefAddRefParameter,
+			Fixes:   []rule.Fix{addReference},
+		})
+	}
+	return suggestions
 }
 
 // canRemoveForwardReference answers whether unwrapping would still parse.
@@ -316,71 +318,72 @@ func isInExpressionStatement(node *ast.Node) bool {
 	return current != nil && current.Kind == ast.KindExpressionStatement
 }
 
-// addRefParameterFix rewrites the parameter list to end with `, ref)`.
+// addRefParameterFix rewrites the parameter list to end with `, ref)`, or reports that it found no list to rewrite.
 //
 // The span is the parameter list including its parentheses where it has them, which an arrow with a
 // single unparenthesized parameter does not. Upstream rebuilds the text rather than inserting,
-// because it has to normalize three things at once: a trailing `)` that is stripped and re-added, a
-// trailing comma with any whitespace after it, and a missing opening paren. `forwardRef(a => {})`
-// becoming `forwardRef((a, ref) => {})` needs all three, and `function(a, ) {}` needs the middle
-// one, which is why upstream ships fixture pairs for both.
-func addRefParameterFix(ruleContext rule.Context, function *ast.Node, parameters []*ast.Node) rule.Fix {
-	span := parameterListRange(ruleContext, function, parameters)
-	text := ruleContext.SourceFile.Text()[span.Pos():span.End()]
-	text = strings.TrimSuffix(text, ")")
-	text = strings.TrimRight(text, " \t\r\n")
-	text = strings.TrimSuffix(text, ",")
-	if !strings.HasPrefix(text, "(") {
-		text = "(" + text
+// because it has to normalize two things at once: a trailing comma with any whitespace after it, and a
+// missing opening paren. `forwardRef(a => {})` becoming `forwardRef((a, ref) => {})` needs the second, and
+// `function(a, ) {}` the first, which is why upstream ships fixture pairs for both. A comment behind the last parameter
+// stays where it is, on its side of the comma.
+func addRefParameterFix(ruleContext rule.Context, function *ast.Node, parameters []*ast.Node) (rule.Fix, bool) {
+	source := ruleContext.SourceFile.Text()
+	start, isParenthesized := parameterListStart(source, function, parameters[0])
+	end := parameters[len(parameters)-1].End()
+	if !isParenthesized {
+		return rule.ReplaceRange(core.NewTextRange(start, end), "("+source[start:end]+", ref)"), true
 	}
-	return rule.ReplaceRange(span, text+", ref)")
+
+	written, separator := source[start:end], ", "
+	behind := end
+	if comma, hasComma := tokens.CharacterAfter(source, end, ','); hasComma {
+		written, behind = source[start:comma], comma+1
+	}
+	closing, isClosed := tokens.CharacterAfter(source, behind, ')')
+	if !isClosed {
+		return rule.Fix{}, false
+	}
+	if gap := source[behind:closing]; text.TrimWhitespace(gap) != "" {
+		if behind != end {
+			separator = " "
+		}
+		// The line break behind a `//` comment stays, or the new parameter would be part of the comment.
+		written = source[start:behind] + strings.TrimRight(gap, " \t")
+	}
+	return rule.ReplaceRange(core.NewTextRange(start, closing+1), written+separator+"ref)"), true
 }
 
-// parameterListRange finds the span upstream calls `params.span`.
+// parameterListStart finds where the span upstream calls `params.span` starts, and whether that is a parenthesis.
 //
-// Our tree has no node for the parameter list, so the range is recovered from the source. It runs
-// from the opening parenthesis, when there is one, to its matching close, and otherwise covers just
-// the single bare parameter of an arrow. Scanning back from the first parameter rather than forward
-// from the function keeps `function Component(a)` from finding the paren-free stretch before the
-// name, and scanning forward from the last parameter to the next `)` is safe because a default
-// value or a type annotation is inside the last parameter's own range.
-func parameterListRange(ruleContext rule.Context, function *ast.Node, parameters []*ast.Node) core.TextRange {
-	text := ruleContext.SourceFile.Text()
-
+// Our tree has no node for the parameter list, so the place is recovered from the source. Scanning back from the first
+// parameter rather than forward from the function keeps `function Component(a)` from finding the paren-free stretch
+// before the name.
+func parameterListStart(text string, function *ast.Node, first *ast.Node) (int, bool) {
 	// `Pos()` on the first parameter starts at its leading trivia rather than at the parameter, so
-	// both branches below have to step over that whitespace rather than trusting it. Getting this
+	// this has to step over that whitespace rather than trusting it. Getting this
 	// wrong is invisible in the common spelling and shows up only when the source has a space where
 	// most code does not: `forwardRef( a => {})` would otherwise produce `forwardRef(( a, ref) =>
 	// {})`, inserting the opening paren before the space instead of after it.
 	//
 	// A parameter whose name isn't written yet is empty, and the space after it isn't its own.
-	start := parameters[0].Pos()
-	for start < parameters[0].End() && isSpaceByte(text[start]) {
+	start := first.Pos()
+	for start < first.End() && isSpaceByte(text[start]) {
 		start++
 	}
 
-	// An opening paren immediately before the first parameter means the list is parenthesized, so
-	// the span covers the parens too. Scanning back from the parameter rather than forward from the
-	// function keeps `function Component(a)` from matching the paren-free stretch before the name.
+	// An opening paren immediately before the first parameter means the list is parenthesized.
 	open := start
 	for open > function.Pos() && isSpaceByte(text[open-1]) {
 		open--
 	}
 	if open > function.Pos() && text[open-1] == '(' {
-		end := parameters[len(parameters)-1].End()
-		for end < len(text) && text[end] != ')' {
-			end++
-		}
-		if end < len(text) {
-			end++
-		}
-		return core.NewTextRange(open-1, end)
+		return open - 1, true
 	}
 
 	// A lone arrow parameter with no parens. oxc's `params.span` starts at the parameter itself,
 	// measured from the diagnostic label offset on `const x = forwardRef( a => {});`, which oxlint
 	// reports at the `a` rather than at the space before it.
-	return core.NewTextRange(start, parameters[len(parameters)-1].End())
+	return start, false
 }
 
 func isSpaceByte(character byte) bool {

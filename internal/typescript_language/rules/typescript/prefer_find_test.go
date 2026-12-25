@@ -429,3 +429,49 @@ func TestPreferFindStaysSilentOnShapesTheCorpusDoesNotWrite(test *testing.T) {
 		})
 	}
 }
+
+// TestPreferFindKeepsTheEndOfTheLine covers an index on a line of its own with a `!`, an `as` or a `satisfies` behind
+// it, none of which may begin a line. An empty want is a suggestion that isn't offered.
+func TestPreferFindKeepsTheEndOfTheLine(test *testing.T) {
+	test.Parallel()
+	const declared = "declare const items: string[];\ndeclare const isIt: (item: string) => boolean;\n"
+	for _, row := range []struct{ behind, want string }{
+		{"\n    [0]!;", "!;"},
+		{"\n    [0]!.length;", "!.length;"},
+		{"\n    .at(0)!;", "!;"},
+		{"\n    [0] as string;", " as string;"},
+		{"\n    [0] satisfies unknown;", " satisfies unknown;"},
+		{"\n    [0]! as string;", "! as string;"},
+		{"\n    [0]\n    .length;", "\n    \n    .length;"},
+		{"\n    [0];", "\n    ;"},
+		{" /* why */ [0]!;", " /* why */ !;"},
+		{" /* why */\n    [0]!;", " /* why */!;"},
+		{" /* why */\n    [0] as string;", " /* why */ as string;"},
+		{" // why\n    [0]!;", "! // why\n    ;"},
+		{" // why\n    [0]!!.length;", "!! // why\n    .length;"},
+		{" /* why\n */ [0]!;", "! /* why\n */ ;"},
+		{" // why\n    [0];", " // why\n    ;"},
+		{" // why\n    [0] as string;", ""},
+		{" // why\n    [0]! as string;", ""},
+		{" // why\n    [0] satisfies unknown;", ""},
+		{" /* why\n */ [0] as string;", ""},
+	} {
+		result := rule_testing.RunTyped(test, PreferFind, preferFindFile,
+			declared+"export const one = items.filter(isIt)"+row.behind)
+		rule_testing.ExpectFindings(test, result, "preferFind")
+		suggestions := result.Diagnostics[0].Suggestions
+		if row.want == "" {
+			if len(suggestions) != 0 {
+				test.Errorf("%q: a suggestion is offered, and nothing can stand there", row.behind)
+			}
+			continue
+		}
+		if len(suggestions) != 1 {
+			test.Fatalf("%q: %d suggestions, want 1", row.behind, len(suggestions))
+		}
+		want := declared + "export const one = items.find(isIt)" + row.want + "\n"
+		if got := applyPreferFindSuggestion(test, result.SourceFile.Text(), suggestions[0]); got != want {
+			test.Errorf("%q becomes\n%s\nwant\n%s", row.behind, got, want)
+		}
+	}
+}

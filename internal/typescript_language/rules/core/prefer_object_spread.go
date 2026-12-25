@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/tokens"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -346,8 +347,8 @@ func preferObjectSpreadArgumentFix(ruleContext rule.Context, argument *ast.Node,
 		// vectors with exactly that leading comma.
 		properties := inner.AsObjectLiteralExpression().Properties
 		emptyLiteral := properties == nil || len(properties.Nodes) == 0
-		if emptyLiteral || preferObjectSpreadHasTrailingComma(source, innerSpan, properties) {
-			if comma := preferObjectSpreadCommaAfter(source, outerSpan.End(), rightParen); comma >= 0 {
+		if emptyLiteral || preferObjectSpreadHasTrailingComma(source, properties) {
+			if comma, hasComma := tokens.CharacterAfter(source, outerSpan.End(), ','); hasComma {
 				fixes = append(fixes, rule.RemoveRange(core.NewTextRange(comma, comma+1)))
 			}
 		}
@@ -530,39 +531,12 @@ func preferObjectSpreadIsSpace(character byte) bool {
 
 // preferObjectSpreadHasTrailingComma says whether an object literal's last property is followed by
 // a comma before the closing brace.
-func preferObjectSpreadHasTrailingComma(source string, span core.TextRange,
-	properties *ast.NodeList) bool {
-
+func preferObjectSpreadHasTrailingComma(source string, properties *ast.NodeList) bool {
 	if properties == nil || len(properties.Nodes) == 0 {
 		return false
 	}
-	last := properties.Nodes[len(properties.Nodes)-1]
-	for index := last.End(); index < span.End()-1; index++ {
-		if source[index] == ',' {
-			return true
-		}
-		if !preferObjectSpreadIsSpace(source[index]) {
-			return false
-		}
-	}
-	return false
-}
-
-// preferObjectSpreadCommaAfter returns the offset of the comma separating this argument from the
-// next, or -1 when this is the last argument.
-//
-// Bounded by the call's own closing parenthesis so a comma belonging to something else can never
-// be reached.
-func preferObjectSpreadCommaAfter(source string, from int, rightParen int) int {
-	for index := from; index < rightParen; index++ {
-		if source[index] == ',' {
-			return index
-		}
-		if !preferObjectSpreadIsSpace(source[index]) {
-			return -1
-		}
-	}
-	return -1
+	_, hasComma := tokens.CharacterAfter(source, properties.Nodes[len(properties.Nodes)-1].End(), ',')
+	return hasComma
 }
 
 // preferObjectSpreadUnwrap removes the parenthesis nodes our parser keeps and upstream's folds away.
