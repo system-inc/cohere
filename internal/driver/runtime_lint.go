@@ -521,7 +521,7 @@ func unusedInSomeProgramOnly(diagnostic rule.Diagnostic, runtimes []string, lint
 // of the rules there, so a rule only a runtime ran may be the one the directive silences. Every other finding stands.
 func unusedBlanketSomeRuntimeUsed(diagnostic rule.Diagnostic, lints []runtimeLint) bool {
 	if diagnostic.RuleName != settings.UnusedDisable || diagnostic.SourceFile == nil ||
-		diagnostic.Message.Description != program.UnusedBlanketDisableDescription {
+		!strings.HasPrefix(diagnostic.Message.Description, program.UnusedBlanketDisableDescription) {
 		return false
 	}
 	pathKey := diagnostic.SourceFile.PathKey()

@@ -72,6 +72,10 @@ type fileDispatcher struct {
 	// replayed is what the findings cache replayed on the file, nil when it replayed nothing. Set by the walk
 	// before the dispatch. See directiveReplay.
 	replayed *directiveReplay
+
+	// found is every finding the walk has of the file being dispatched, the replayed ones among them. Set by the walk
+	// once, for every file.
+	found func() []rule.Diagnostic
 }
 
 // directiveReplay is what a dispatch needs from a replayed file's entry to count its directives as a walk of every
@@ -457,9 +461,10 @@ func (dispatcher *fileDispatcher) dispatchFile(
 		}
 	}
 
+	parted := FindPartedCode(sourceFile, directives, dispatcher.found(), verdictsElsewhere)
 	if resolution.UnusedDisableSeverity() != settings.SeverityOff {
 		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, resolution, spelling,
-			verdictsElsewhere, report)
+			verdictsElsewhere, parted, report)
 	}
 	silenced = tally(sourceFile.FileName().AsString(), directives, ranRule, resolution)
 	if verdictsElsewhere && !directivesComplete(ranRules, measureOnly, ruleCrashes) {
@@ -470,6 +475,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	silenced.directives = len(directives.Directives()) > 0 || len(directives.RuleReferences()) > 0 ||
 		len(directives.LineCommentRanges()) > 0
 	silenced.withheld = dispatcher.withheld
+	silenced.parted = parted
 	return visitedNodes, silenced, dispatcher.notes, ruleCrashes, readiness
 }
 
