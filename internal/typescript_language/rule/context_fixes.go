@@ -2,9 +2,11 @@ package rule
 
 import (
 	"sort"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 )
 
 // The fix pass applies every rule's fixes in one pass wherever their ranges do not overlap, and that is
@@ -54,6 +56,24 @@ func (ruleContext Context) MergeFixes(fixes []Fix) (Fix, bool) {
 	}
 	merged = append(merged, text[position:end]...)
 	return Fix{Range: core.NewTextRange(start, end), Text: string(merged)}, true
+}
+
+// ReplaceApart replaces a node with text, a space apart from a word on either side that text would run into: `as{}`
+// with `{}` rewritten to `object` is `as object`.
+func (ruleContext Context) ReplaceApart(node *ast.Node, text string) Fix {
+	source, span := ruleContext.SourceFile.Text(), TokenRange(ruleContext.SourceFile, node)
+	before, _ := utf8.DecodeLastRuneInString(source[:span.Pos()])
+	first, _ := utf8.DecodeRuneInString(text)
+	last, _ := utf8.DecodeLastRuneInString(text)
+	after, _ := utf8.DecodeRuneInString(source[span.End():])
+	written := text
+	if scanner.IsIdentifierPart(before) && scanner.IsIdentifierPart(first) {
+		written = " " + written
+	}
+	if scanner.IsIdentifierPart(last) && scanner.IsIdentifierPart(after) {
+		written += " "
+	}
+	return ReplaceRange(span, written)
 }
 
 // RetainRange widens a fix to cover a range it leaves as it was, so no other fix lands inside that range

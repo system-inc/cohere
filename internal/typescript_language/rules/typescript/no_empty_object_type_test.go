@@ -345,3 +345,36 @@ func TestNoEmptyObjectTypeReadsTypeParametersNotClosedYet(test *testing.T) {
 		})
 	}
 }
+
+// TestNoEmptyObjectTypeSuggestsCodeThatParses covers what upstream's suggestions get wrong: `object` beside another
+// word, an alias with more code behind it on its line, and type arguments on a line of their own.
+func TestNoEmptyObjectTypeSuggestsCodeThatParses(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct{ source, want string }{
+		{"export const shelf = given as{};", "export const shelf = given as object;"},
+		{"export type Shelf<Item> = Item extends{} ? 1 : 2;", "export type Shelf<Item> = Item extends object ? 1 : 2;"},
+		{"export const shelf = given as {}instanceof Box;", "export const shelf = given as object instanceof Box;"},
+		{"export let shelf:{}=given;", "export let shelf:object=given;"},
+		{"interface Shelf {} read(given);", "type Shelf = object; read(given);"},
+		{"interface Shelf extends Box {} read(given);", "type Shelf = Box; read(given);"},
+		{"interface Shelf {} // why\nread(given);", "type Shelf = object // why\nread(given);"},
+		{"interface Shelf {}\n(read)(given);", "type Shelf = object\n(read)(given);"},
+		{"interface Shelf {}; read(given);", "type Shelf = object; read(given);"},
+		{"namespace Room { interface Shelf {} }", "namespace Room { type Shelf = object }"},
+		{"interface Shelf extends Array\n<number> {}", "type Shelf = Array<number>"},
+		{"interface Shelf extends Array<\nnumber> {}", "type Shelf = Array<\nnumber>"},
+		{"interface Shelf extends Room\n.Box {}", "type Shelf = Room\n.Box"},
+	} {
+		result := rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, row.source)
+		if len(result.Diagnostics) != 1 || len(result.Diagnostics[0].Suggestions) == 0 {
+			test.Fatalf("%q: want one finding with a suggestion, got %+v", row.source, result.Diagnostics)
+		}
+		for index, word := range []string{"object", "unknown"}[:len(result.Diagnostics[0].Suggestions)] {
+			fix := result.Diagnostics[0].Suggestions[index].Fixes[0]
+			want := strings.Replace(row.want, "object", word, 1)
+			if got := row.source[:fix.Range.Pos()] + fix.Text + row.source[fix.Range.End():]; got != want {
+				test.Errorf("%q becomes\n%s\nwant\n%s", row.source, got, want)
+			}
+		}
+	}
+}

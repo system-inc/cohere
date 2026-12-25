@@ -202,16 +202,17 @@ func preferObjectSpreadFix(ruleContext rule.Context, node *ast.Node,
 	// The opening parenthesis of the argument list, found by scanning rather than assumed. Anything
 	// between the callee and it -- whitespace, type arguments -- is removed with the callee, which
 	// is upstream's "remove everything before the opening paren".
-	leftParen := -1
-	for index := calleeSpan.End(); index < nodeSpan.End(); index++ {
-		if source[index] == '(' {
-			leftParen = index
-			break
-		}
+	//
+	// From behind the type arguments, which may hold a parenthesis of their own: `Object.assign<{}, (Shape)>({}, foo)`.
+	scanFrom := calleeSpan.End()
+	if call.TypeArguments != nil {
+		scanFrom = call.TypeArguments.End()
 	}
+	leftParen := strings.IndexByte(source[scanFrom:nodeSpan.End()], '(')
 	if leftParen < 0 {
 		return nil, false
 	}
+	leftParen += scanFrom
 
 	// The closing parenthesis is the call's last character. Verified rather than assumed, because a
 	// recovered parse can produce a call whose span ends elsewhere and the repair would then write
