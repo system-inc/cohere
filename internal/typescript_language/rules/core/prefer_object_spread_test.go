@@ -864,3 +864,22 @@ func TestPreferObjectSpreadNestedCallsFixOutsideIn(test *testing.T) {
 		test.Errorf("the fixpoint is\n  %q\nwant\n  %q", got, want)
 	}
 }
+
+// A literal's comma goes with its braces wherever a comment stands beside it, and the comment stays.
+func TestPreferObjectSpreadStepsOverACommentToTheComma(test *testing.T) {
+	test.Parallel()
+	for source, want := range map[string]string{
+		"const foo = Object.assign({} /* why */, bar);":             "const foo = { /* why */ ...bar};",
+		"const foo = Object.assign({} // why\n, bar);":              "const foo = { // why\n ...bar};",
+		"const foo = Object.assign({ a: 1, } /* why */, bar);":      "const foo = {a: 1, /* why */ ...bar};",
+		"const foo = Object.assign({ a: 1, } // why\n, bar);":       "const foo = {a: 1, // why\n ...bar};",
+		"const foo = Object.assign({ a: 1 /* why */, }, bar);":      "const foo = {a: 1 /* why */, ...bar};",
+		"const foo = Object.assign({ a: 1 // why\n, }, bar);":       "const foo = {a: 1 // why\n, ...bar};",
+		"const foo = Object.assign({ a: 1 /* , */ }, bar);":         "const foo = {a: 1 /* , */, ...bar};",
+		"const foo = Object.assign({}, bar /* why */, { a: 1 }, );": "const foo = { ...bar /* why */, a: 1, };",
+		"const foo = Object.assign({}, bar, {} /* why */);":         "const foo = { ...bar,  /* why */};",
+	} {
+		result := rule_testing.RunTyped(test, PreferObjectSpread, preferObjectSpreadFile, source)
+		rule_testing.ExpectFixedSource(test, result, want+"\n")
+	}
+}
