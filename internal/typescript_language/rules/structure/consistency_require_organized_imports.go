@@ -106,7 +106,8 @@ func messageImportsNotOrganized() rule.Message {
 //
 // # What the fix writes, and what it declines
 //
-// The fix writes the canonical rendering over the section, the same text the comparison used. The
+// The fix writes the canonical rendering over the section, the same text the comparison used, in the
+// file's own line endings. Which ones a file has is the formatter's to say, so they are no finding here. The
 // original's fixer carries three defects, each measured on the real rule:
 //
 //	a suppression above the first import is left above the first group header. `importSectionStart`
@@ -162,7 +163,7 @@ type organizedImportSection struct {
 	directiveNode *ast.Node
 	preamble      []comments.Comment
 	// rendering is the canonical text of the span from sectionStart to sectionEnd, which is also what
-	// the fix writes there.
+	// the fix writes there, with a line feed at the end of each line whatever the file has.
 	rendering string
 	// fixable is false when the rendering merges a statement it cannot write back safely (planMerges).
 	fixable bool
@@ -179,7 +180,7 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 		return
 	}
 	sourceText := ruleContext.SourceFile.Text()
-	if sourceText[section.sectionStart:section.sectionEnd] == section.rendering {
+	if withLineFeeds(sourceText[section.sectionStart:section.sectionEnd]) == section.rendering {
 		return
 	}
 
@@ -206,7 +207,8 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	}
 
 	ruleContext.ReportNodeWithFixes(section.importDeclarations[0], messageImportsNotOrganized(),
-		rule.ReplaceRange(core.NewTextRange(section.sectionStart, section.sectionEnd), section.rendering))
+		rule.ReplaceRange(core.NewTextRange(section.sectionStart, section.sectionEnd),
+			withLineEndingsOf(sourceText, section.rendering)))
 }
 
 // renderImportSection finds a file's import section and renders its canonical form, and is false for a
@@ -238,7 +240,6 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 
 	sectionStart := importSectionStart(
 		sourceFileNode,
-		sourceText,
 		fileComments,
 		importDeclarations[0],
 		comments.LeadingRunFor(ruleContext, importDeclarations[0]),
@@ -286,7 +287,9 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		importsStart:       importsStart,
 		directiveNode:      directiveNode,
 		preamble:           preamble,
-		rendering:          renderSection(directive, preambleText(sourceText, preamble), blocks, interleaved),
-		fixable:            fixable,
+		rendering: withLineFeeds(
+			renderSection(directive, preambleText(sourceText, preamble), blocks, interleaved),
+		),
+		fixable: fixable,
 	}, true
 }

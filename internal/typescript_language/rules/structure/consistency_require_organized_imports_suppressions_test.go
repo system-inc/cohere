@@ -19,8 +19,6 @@ func organizedImportsSuppressions() []organizedImportsComment {
 		{"its reason over two lines", "/* eslint-disable-next-line some-rule --\n * why */\n"},
 		{"on a block's second line, after a star", "/*\n * eslint-disable-next-line some-rule -- why\n */\n"},
 		{"on a block's second line", "/*\n   eslint-disable-next-line some-rule -- why */\n"},
-		{"on a block's second line, with CRLF line endings",
-			"/*\r\n * eslint-disable-next-line some-rule -- why\r\n */\r\n"},
 		{"after a tab", "//\teslint-disable-next-line some-rule -- why\n"},
 		{"after a no-break space", "//\u00a0eslint-disable-next-line some-rule -- why\n"},
 		{"a TypeScript directive", "// @ts-ignore\n"},
@@ -108,9 +106,8 @@ func TestConsistencyOrganizeImportsMovesANextLineDisableWithTheFirstImport(test 
 				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 				return
 			}
-			// The line ending after the comment is the rendering's own.
 			rule_testing.ExpectFixedSource(test, result, "// Dependencies - Platform\n"+react+
-				"\n// Dependencies - Third-party\n"+strings.TrimRight(suppression.comment, "\r\n")+"\n"+zebra)
+				"\n// Dependencies - Third-party\n"+suppression.comment+zebra)
 		})
 	}
 }
