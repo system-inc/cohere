@@ -106,8 +106,16 @@ func buildFloatingVoidMessage() rule.Message {
 // `RuleListeners` became `Listeners`, `RuleMessage` became `Message`, `RuleSuggestion{FixesArr:}`
 // became `Suggestion{Fixes:}`, and the four `RuleFix*` builders became their `ctx.` equivalents,
 // which trim to the token exactly as upstream's do. A line-by-line diff against the fetched file
-// shows those renames, the two declared flags below, and the nil guard, and nothing else: no
-// predicate, no traversal, no message text.
+// shows those renames, the two declared flags below, the nil guard, and the one question asked before
+// a report (unwaitedCalls), and nothing else: no predicate, no traversal, no message text.
+//
+// # Deliberate divergence: a call that needs nobody to wait for it
+//
+//	valid: test('a price', async () => {});   // node:test's own, at the top of a file
+//
+// Upstream reports it, and Node's runner waits for it and reports its failure. Upstream's algorithm is left as it is,
+// and asked first. Only a statement it would report is then asked about as a whole (unwaitedCalls.losesNothing,
+// #qfr228d), so what it says of any other is untouched.
 //
 // It reaches for `type_checking.UnionTypeParts`, `IsPromiseLike`, `GetCallSignatures`, `Some` and
 // `TypeMatchesSomeSpecifier` because that is what upstream reaches for, and this note is why a
@@ -267,7 +275,8 @@ func buildFloatingVoidMessage() rule.Message {
 // no cheap syntactic filter before the checker: the first thing the descent does on most inputs is
 // ask for a type. `isPromiseArray` runs before `isPromiseLike` and walks union parts asking for
 // apparent types, so a statement whose expression is not a promise still costs one type read. That
-// is upstream's ordering and it is kept.
+// is upstream's ordering and it is kept. Whether nobody needs to wait for a call is asked only of a statement about to
+// be reported.
 var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 	Name: "@typescript-eslint/no-floating-promises",
 
@@ -586,6 +595,10 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 				isUnhandled, nonFunctionHandler, promiseArray := isUnhandledPromise(expression)
 
 				if !isUnhandled {
+					return
+				}
+				// Not upstream's, and asked last, of the statement as a whole: some calls need nobody to wait for them.
+				if (unwaitedCalls{ruleContext: ruleContext}).losesNothing(node) {
 					return
 				}
 				if promiseArray {
