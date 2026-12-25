@@ -138,8 +138,10 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     in data the caller owns itself is let go. An exported function or a method others can call is quiet where
 //     it gives nothing back and only changes what it was handed, since that's what it's there for, and its calls
 //     in the file are judged as a helper's are (caller_data_mutation_act_reader.go says what counts as doing
-//     something more). A function that stands in a list or a record the file keeps to itself, whose calls can't
-//     be followed, is quiet too.
+//     something more). A method of the language's that runs one, `entries.forEach(strip)` or
+//     `sales.reduce(addSale, {})`, is a call of it, which hands over the elements, and a reducer its start and its
+//     own answers (callerDataMutationHandedByMethod). A function that stands in a list or a record the file
+//     keeps to itself, whose calls can't be followed, is quiet too.
 //  5. Once for each parameter, at the first write or call in the file that changes what it holds, and once for each
 //     of React's states. One answer, a marker or a copy, answers for all of them (callerDataMutationFindings).
 //
@@ -662,7 +664,11 @@ func correctnessNoCallerDataMutationOrigin(
 		if walk.isOutParameter(unwrapped) {
 			return nil
 		}
-		return next(callerDataMutationTakenFrom(ruleContext, walk.program, unwrapped), depth+1)
+		for _, source := range callerDataMutationTakenFrom(ruleContext, walk.program, unwrapped, depth, property) {
+			if origin := follow(source); origin != nil {
+				return origin
+			}
+		}
 	case ast.KindVariableDeclaration:
 		// What a variable is declared with, or an element of what a loop goes through.
 		if initializer := unwrapped.Initializer(); initializer != nil {

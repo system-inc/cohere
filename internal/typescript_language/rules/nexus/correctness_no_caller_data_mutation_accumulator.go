@@ -153,8 +153,8 @@ func callerDataMutationIsFreshWhereEntered(
 ) bool {
 	parameter := member.Parameters()[position]
 	freshDefault := parameter.Initializer() != nil && callerDataMutationIsFreshValue(parameter.Initializer())
-	if !freshDefault && (graph.escapes[member] || graph.listed[member] || graph.exported[member] ||
-		callerDataMutationIsCallableFromElsewhere(member)) {
+	if !freshDefault && (graph.escapes[member] || graph.listed[member] || len(graph.runs[member]) != 0 ||
+		graph.exported[member] || callerDataMutationIsCallableFromElsewhere(member)) {
 		return false
 	}
 	for _, call := range graph.callers[member] {

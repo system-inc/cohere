@@ -34,6 +34,9 @@ type callerDataMutationCallGraph struct {
 	// listed are those a list or a record of the file's own holds, `const steps = [visit]`
 	// (isInKeptRecord). They're called there too, and by nobody outside the file.
 	listed map[*ast.Node]bool
+	// runs are the calls of the language's methods that run a function they're handed, `entries.forEach(visit)`
+	// (callerDataMutationIsRunByMethod).
+	runs map[*ast.Node][]*ast.Node
 	// private are the `private` methods by their names, and named those of them that something takes out of an object
 	// by its name and not by a dot (recordNamed).
 	private map[string][]*ast.Node
@@ -129,6 +132,7 @@ func callerDataMutationBuildCallGraph(
 		escapes:  map[*ast.Node]bool{},
 		exported: map[*ast.Node]bool{},
 		listed:   map[*ast.Node]bool{},
+		runs:     map[*ast.Node][]*ast.Node{},
 		private:  map[string][]*ast.Node{},
 		named:    map[*ast.Node]bool{},
 	}
@@ -225,6 +229,8 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 		graph.recordCall(around, function, enclosing)
 	case isClass && (around.Kind == ast.KindPropertyAccessExpression || around.Kind == ast.KindBinaryExpression &&
 		around.AsBinaryExpression().OperatorToken.Kind == ast.KindInstanceOfKeyword):
+	case !isClass && callerDataMutationIsRunByMethod(graph.program, ruleContext.TypeChecker, around, referring):
+		graph.runs[function] = append(graph.runs[function], around)
 	case graph.isInKeptRecord(ruleContext, referring):
 		graph.listed[function] = true
 	default:
