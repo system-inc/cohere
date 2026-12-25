@@ -7,14 +7,15 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// nameInUseFiles is interfacePrefixFiles with the browser's globals, and three from an installed package: a kind and
-// the alias of another, and a constant in word casing.
+// nameInUseFiles is interfacePrefixFiles with the browser's globals, and five from an installed package: a kind and
+// the alias of another, a constant in word casing, and an External kind and type.
 func nameInUseFiles(source string) map[string]string {
 	files := interfacePrefixFilesWithLibraries(source, platformLibrary)
 	files["source/Globals.ts"] = "import 'moods';\n"
 	files["node_modules/moods/package.json"] = `{ "name": "moods", "version": "1.0.0", "types": "index.d.ts" }`
 	files["node_modules/moods/index.d.ts"] = "export {};\ndeclare global { const WeatherKind: string; " +
-		"type ClimateKindType = string; const moodUrl: string }\n"
+		"type ClimateKindType = string; const moodUrl: string; const SkyExternalKind: string; " +
+		"type SkyExternalType = string }\n"
 	return files
 }
 
@@ -78,6 +79,84 @@ func TestTheTypeSuffixRuleSuggestsNoKindInUse(test *testing.T) {
 		{"a global has the alias's name", "export const Climate = { Dry: 'Dry' } as const;\n", global,
 			`"ClimateKindType" is already the name of a global`},
 	})
+}
+
+// A name with External after its role word is told the two swapped only where the file and the globals have no such
+// name.
+func TestTheTypeSuffixRuleSuggestsNoExternalNameInUse(test *testing.T) {
+	test.Parallel()
+
+	const free = "externalAfterRoleWord"
+	const taken = "externalAfterRoleWordTaken"
+	const global = "externalAfterRoleWordGlobal"
+	const kind = "export const MethodKindExternal = { GET: 'GET' } as const;\n"
+	const address = "export type AddressTypeExternal = { city: string };\n"
+	expectNamesInUse(test, runSuffixRule, []nameInUseCase{
+		{"a kind, nothing has the name", kind, free, `so spell it "MethodExternalKind".`},
+		{"a kind beside another", "export const MethodExternalKind = { PUT: 'PUT' } as const;\n" + kind, taken,
+			`read, and this file already has a "MethodExternalKind". Give it a name that says how the two differ`},
+		{"a kind beside a type that keeps its name", "export type MethodExternalKind = 1;\n" +
+			"export type MethodExternalKindType = 2;\n" + kind, free, `so spell it "MethodExternalKind".`},
+		{"a schema beside another", "export const AnswerExternalSchema = 1;\nexport const AnswerSchemaExternal = 2;\n",
+			taken, `a "AnswerExternalSchema"`},
+		{"a type, nothing has the name", address, free, `so spell it "AddressExternalType".`},
+		{"a type beside another", "export type AddressExternalType = 1;\n" + address, taken,
+			`a "AddressExternalType"`},
+		{"a type beside an interface that gives the name up", "export interface AddressExternalType { id: string }\n" +
+			address, free, `so spell it "AddressExternalType".`},
+		{"an interface beside another", "export interface PlaceExternalInterface { id: string }\n" +
+			"export interface PlaceInterfaceExternal { at: string }\n", taken, `a "PlaceExternalInterface"`},
+		{"a kind whose new name is a global's", "export const SkyKindExternal = { DRY: 'DRY' } as const;\n", global,
+			`read, and "SkyExternalKind" is already the name of a global`},
+		{"a type whose new name is a global's", "export type SkyTypeExternal = { dry: boolean };\n", global,
+			`"SkyExternalType" is already the name of a global`},
+	})
+}
+
+// A kind's key is told a spelling no other key has, and a value one no other value is.
+func TestTheInitialismRuleSuggestsNoKindMemberInUse(test *testing.T) {
+	test.Parallel()
+
+	const free = `Use "Ups": a kind's keys`
+	const taken = `The kind CarrierKind spells "UPS" in capitals, and it already has a "Ups". Give this one a name`
+	for _, testCase := range []struct {
+		name    string
+		before  string
+		members string
+		// says is in the message of each finding, in order.
+		says []string
+	}{
+		{"neither has it", "", "UPS: 'UPS', Dhl: 'Dhl'", []string{free, free}},
+		{"both have it", "", "UPS: 'UPS', Ups: 'Ups'", []string{taken, taken}},
+		{"the other one is written first", "", "Ups: 'Ups', UPS: 'UPS'", []string{taken, taken}},
+		{"a quoted key has it", "", "UPS: 'Parcel', 'Ups': 'Letter'", []string{taken}},
+		{"a key has the value's spelling", "", "Parcel: 'UPS', Ups: 'Letter'", []string{free}},
+		{"a value has the key's spelling", "", "UPS: 'Parcel', Letter: 'Ups'", []string{free}},
+		{"another key has the value", "", "Parcel: 'UPS', Letter: 'Ups'", []string{taken}},
+		{"a key of no string", "", "Parcel: 'UPS', Letter: 1", []string{free}},
+		{"a spread has both", "const Other = { Ups: 'Ups' } as const;\n", "...Other, UPS: 'UPS'",
+			[]string{taken, taken}},
+		{"a value read from another constant", "const letter = 'Ups';\n", "Parcel: 'UPS', Letter: letter",
+			[]string{taken}},
+		{"another object has both", "export const Other = { Ups: 'Ups' } as const;\n", "UPS: 'UPS'",
+			[]string{free, free}},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runInitialismRule(test, nameInUseFiles(testCase.before+
+				"export const CarrierKind = { "+testCase.members+" } as const;\n"+
+				uppercaseInitialismKindRead("CarrierKind")))
+			if len(result.Diagnostics) != len(testCase.says) {
+				test.Fatalf("it reports %v, want %d findings", textCovered(result), len(testCase.says))
+			}
+			for index, says := range testCase.says {
+				if said := result.Diagnostics[index].Message.Description; !strings.Contains(said, says) {
+					test.Errorf("finding %d says %q, want %q in it", index, said, says)
+				}
+			}
+			rule_testing.RecordAssertedCase(test, result)
+		})
+	}
 }
 
 // A name in word casing is suggested only where the declaration could take it: nothing of its meaning is in its scope,

@@ -8,6 +8,7 @@
             "capitals": "spells an initialism in capitals",
             "capitalsAfterPrefix": "spells an initialism in capitals, and starts with an \"I\" that only says interface"
         },
+        "external": "If these are another system's spellings, name the kind {{externalKind}}, External right before Kind, and it keeps them.",
         "convention": "we write an initialism the way we write any other word in a name, capitalized at its first letter only, as in Url, Id, Json and Http",
         "unspelled": "Spell each of its words with one capital, the rest lowered, as in Url, Id, Json and Http. No spelling is suggested, since where this name's words split is a guess, and a wrong one would be renamed everywhere.",
         "reasoning": "A run of capitals hides where one word ends and the next begins, and a name spelled one way here and another way there is two names for the next reader to search for."
@@ -40,11 +41,15 @@
             "languages": ["TypeScript"]
         },
         "uppercaseInitialismKind": {
-            "text": "The kind {{kind}} spells \"{{name}}\" in capitals. Use \"{{suggestedName}}\": a kind's keys and values are the names its type reads, and <<convention>>. If these are another system's spellings, name the kind {{externalKind}}, External right before Kind, and it keeps them. <<reasoning>>",
+            "text": "The kind {{kind}} spells \"{{name}}\" in capitals. Use \"{{suggestedName}}\": a kind's keys and values are the names its type reads, and <<convention>>. <<external>> <<reasoning>>",
+            "languages": ["TypeScript"]
+        },
+        "uppercaseInitialismKindTaken": {
+            "text": "The kind {{kind}} spells \"{{name}}\" in capitals, and it already has a \"{{suggestedName}}\". Give this one a name that says how the two differ: a kind's keys and values are the names its type reads, and <<convention>>. <<external>> <<reasoning>>",
             "languages": ["TypeScript"]
         },
         "uppercaseInitialismKindUnspelled": {
-            "text": "The kind {{kind}} spells \"{{name}}\" in capitals, and a kind's keys and values are the names its type reads. <<unspelled>> If these are another system's spellings, name the kind {{externalKind}}, External right before Kind, and it keeps them. <<reasoning>>",
+            "text": "The kind {{kind}} spells \"{{name}}\" in capitals, and a kind's keys and values are the names its type reads. <<unspelled>> <<external>> <<reasoning>>",
             "languages": ["TypeScript"]
         },
         "wordCasedRename": {

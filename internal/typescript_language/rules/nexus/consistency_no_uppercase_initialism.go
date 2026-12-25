@@ -136,8 +136,9 @@ const jsonSerializationMethod = "toJSON"
 // renamed by the fix, at the declaration and every reference, as nexus/consistency-require-identifier-casing renames
 // them, and never where the new name is taken. A name the declaration's scope, its class or its type has already, or a
 // global has, is not one to take, so the message says which is there and asks for another, or for the type that has it
-// to be renamed first (useOfCasedName). A method, a property, a type, an import, a file and anything exported
-// are reported without one, since their references cross files.
+// to be renamed first (useOfCasedName). A kind's key is held to the kind's other keys the same way, and a value to
+// its other values, those a spread brings in among them. A method, a property, a type, an import, a file and anything
+// exported are reported without a rename, since their references cross files.
 var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-uppercase-initialism",
 	NeedsTypeChecker: true,
