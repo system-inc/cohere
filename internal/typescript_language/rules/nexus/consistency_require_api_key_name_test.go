@@ -98,9 +98,6 @@ func apiKeyFiles(source string) map[string]string {
 	return files
 }
 
-// apiKeyShownClean is in the one clean file the rule's documentation shows, an ordinary Api.
-const apiKeyShownClean = "Read: Api.read(1), List: Api.read(2), Cancel: Api.write(true)"
-
 // orderApi is an Api of an entity with one key in it.
 func orderApi(member string) string {
 	return "export const OrderApi = Api.fromEntity(Order, { " + member + " });\n"
@@ -120,15 +117,11 @@ func expectApiKeyFindings(test *testing.T, files map[string]string, want []apiKe
 	expectFixedProgramTypeChecks(test, files, apiKeySubject, files[apiKeySubject])
 	result := rule_testing.RunTypedFiles(test, ConsistencyRequireApiKeyName, files, apiKeySubject)
 	if len(want) == 0 {
-		if !strings.Contains(files[apiKeySubject], apiKeyShownClean) {
-			// Asserted by hand rather than recorded, since the documentation shows the shortest clean file recorded,
-			// and that is one with no Api, or with a key the rule only declines to judge.
-			if len(result.Diagnostics) != 0 {
-				test.Fatalf("the rule reported %v", result.MessageIds())
-			}
-			return
+		// Asserted by hand, so the documentation's clean file is the one written for it
+		// (TestConsistencyRequireApiKeyNameShowsAReaderWhatItAsks).
+		if len(result.Diagnostics) != 0 {
+			test.Fatalf("the rule reported %v", result.MessageIds())
 		}
-		rule_testing.ExpectClean(test, result)
 		return
 	}
 	ids := make([]string, 0, len(want))
@@ -164,6 +157,24 @@ func runApiKeyCases(test *testing.T, cases []apiKeyCase) {
 			expectApiKeyFindings(test, apiKeyFiles(row.source), row.want)
 		})
 	}
+}
+
+// The documentation shows the shortest file with a finding the rule's tests record, and the shortest without one. These
+// two are written for a reader: one key wrong, then the same Api named well.
+func TestConsistencyRequireApiKeyNameShowsAReaderWhatItAsks(test *testing.T) {
+	test.Parallel()
+	shown := func(functions string) rule_testing.Result {
+		files := apiKeyFiles("")
+		files[apiKeySubject] = "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\n" +
+			"export const OrderApi = Api.fromEntity(Order, {\n" + functions + "});\n"
+		expectFixedProgramTypeChecks(test, files, apiKeySubject, files[apiKeySubject])
+		return rule_testing.RunTypedFiles(test, ConsistencyRequireApiKeyName, files, apiKeySubject)
+	}
+	rule_testing.ExpectFindings(test, shown("    cancel: Api.write({ description: 'Cancels an order.' }),\n"),
+		"requireUpperCamelCase")
+	rule_testing.ExpectClean(test, shown("    Read: Api.read({ description: 'Reads an order.' }),\n"+
+		"    Newest: Api.read({ description: 'Reads the order placed last.' }),\n"+
+		"    Cancel: Api.write({ description: 'Cancels an order.' }),\n"))
 }
 
 // Each mistake a key can make is reported once, on the key, with what to write instead.
@@ -361,8 +372,8 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 	test.Parallel()
 	quiet := func(name string, source string) apiKeyCase { return apiKeyCase{name: name, source: source} }
 	runApiKeyCases(test, []apiKeyCase{
-		quiet("the plain keys of an Api", orderApi(apiKeyShownClean+", "+
-			"Refund: Api.fromEntity(Refund, { Create: Api.write(true) })")),
+		quiet("the plain keys of an Api", orderApi("Read: Api.read(1), List: Api.read(2), "+
+			"Cancel: Api.write(true), Refund: Api.fromEntity(Refund, { Create: Api.write(true) })")),
 		quiet("a verb of two words", orderApi("CheckOut: Api.write(true), PlugIn: Api.writeStream(true)")),
 		quiet("reads named for what you get", orderApi("ReadyToPrint: Api.read(1), Listing: Api.read(2), "+
 			"Newest: Api.readStream(3), Exists: Api.read(4), Checkout: Api.read(5)")),

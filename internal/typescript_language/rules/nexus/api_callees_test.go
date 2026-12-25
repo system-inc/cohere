@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -145,7 +146,10 @@ func TestAnApiKeyNameIsJudgedByAnyWayToTheMaker(test *testing.T) {
 			files := apiCalleeFiles(way)
 			expectFixedProgramTypeChecks(test, files, way.subjectName(), way.source)
 			result := rule_testing.RunTypedFiles(test, ConsistencyRequireApiKeyName, files, way.subjectName())
-			rule_testing.ExpectFindings(test, result, "requireUpperCamelCase")
+			// Asserted by hand, so the documentation shows none of these, short and hard to read alone as they are.
+			if ids := result.MessageIds(); !slices.Equal(ids, []string{"requireUpperCamelCase"}) {
+				test.Errorf("the rule reported %v, want the key's casing alone", ids)
+			}
 		})
 	}
 }
