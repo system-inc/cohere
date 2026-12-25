@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
@@ -352,7 +353,7 @@ func losesAComment(sourceFile *ast.SourceFile, fileComments []comments.Comment, 
 		if comment.Range.Pos() < section.sectionStart || comment.Range.Pos() >= section.sectionEnd {
 			continue
 		}
-		isRewritten := isImportHeaderComment(comment) || isDirectiveComment(comment)
+		isRewritten := isRewrittenComment(comment)
 		isPreamble := slices.ContainsFunc(section.preamble, func(above comments.Comment) bool {
 			return above.Range == comment.Range
 		})
@@ -361,6 +362,28 @@ func losesAComment(sourceFile *ast.SourceFile, fileComments []comments.Comment, 
 		}
 	}
 	return false
+}
+
+// isRewrittenComment reports a comment the rendering writes itself, in its own words and place: a group's header, and
+// what stands beside the directive.
+func isRewrittenComment(comment comments.Comment) bool {
+	return isImportHeaderComment(comment) || isDirectiveComment(comment)
+}
+
+// rewrittenComments is the range of each comment of the section the rendering leaves out or writes itself. One in the
+// preamble stays as it was written.
+func rewrittenComments(fileComments []comments.Comment, section organizedImportSection) []core.TextRange {
+	var rewritten []core.TextRange
+	for _, comment := range fileComments {
+		isInSection := comment.Range.Pos() >= section.sectionStart && comment.Range.Pos() < section.sectionEnd
+		isPreamble := slices.ContainsFunc(section.preamble, func(above comments.Comment) bool {
+			return above.Range == comment.Range
+		})
+		if isInSection && !isPreamble && isRewrittenComment(comment) {
+			rewritten = append(rewritten, comment.Range)
+		}
+	}
+	return rewritten
 }
 
 // isWithAnImport reports a comment inside an import, or one an import carries above it or after it.

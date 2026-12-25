@@ -434,6 +434,7 @@ are compiled in rather than loaded, which is what makes them cheap to run.
    finding held says `not fixed` and the error. That catches type errors in the project the run checks,
    and not a fix that changes what code does, an error in another project that imports a fixed file, or
    a file no tsconfig holds.
+   A rule's fix that would delete a comment is held too, and the finding names the comment.
 3. **Formatting in the same process.** Each file is formatted once its fixes settle, with cohere's own
    printers.
 4. **A cache.** cohere keeps its cache in `.cache/cohere` at the root it ran at, and decides what

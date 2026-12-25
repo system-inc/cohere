@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/comment_guard"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
@@ -62,6 +63,8 @@ type fileDispatcher struct {
 	directives *suppression.Index
 	notes      RuleNotes
 	report     func(rule.Diagnostic)
+	// commentGuard keeps the fixes of the file's findings from deleting its comments.
+	commentGuard comment_guard.Guard
 
 	// readiness is the file's readiness measurement, nil when the run measures none. See Readiness.
 	readiness *fileReadiness
@@ -159,7 +162,7 @@ func (dispatcher *fileDispatcher) slotFor(ruleName string) *ruleSlot {
 			return
 		}
 
-		dispatcher.report(diagnostic)
+		dispatcher.report(dispatcher.commentGuard.Judge(diagnostic))
 	}
 	slot.recordNote = func(key string) {
 		dispatcher.requireFile(ruleName, "RecordNote")
@@ -329,6 +332,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	// file, because each rescanned the same trivia. The walk is shared; this makes the derivations
 	// shared too.
 	fileCache := rule.NewFileCache()
+	dispatcher.commentGuard = comment_guard.For(sourceFile, fileCache)
 
 	// Under --timing, the worker's meter, which bills each call in this file to its rule and each cache
 	// fill to its derivation. Nil otherwise.
@@ -484,7 +488,7 @@ func (dispatcher *fileDispatcher) endFile(slots []*ruleSlot) {
 	dispatcher.used = dispatcher.used[:0]
 	dispatcher.sourceFile, dispatcher.directives, dispatcher.notes = nil, nil, nil
 	dispatcher.report, dispatcher.readiness, dispatcher.checker = nil, nil, nil
-	dispatcher.withheld, dispatcher.replayed = nil, nil
+	dispatcher.withheld, dispatcher.replayed, dispatcher.commentGuard = nil, nil, comment_guard.Guard{}
 }
 
 // walk is the package's walk over the dispatcher's table: every node once, each listener called through its
