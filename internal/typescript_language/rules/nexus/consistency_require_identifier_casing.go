@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"iter"
 	"strings"
 	"unicode"
 
@@ -586,29 +587,42 @@ func heritageDeclaresMember(ruleContext rule.Context, owner *ast.Node, name stri
 	if ruleContext.TypeChecker == nil {
 		return false
 	}
-	heritage := abbreviatedHeritage(owner)
-	if heritage == nil {
-		return false
-	}
-	for _, clause := range heritage.Nodes {
-		if static && clause.AsHeritageClause().Token == ast.KindImplementsKeyword {
-			continue
+	for _, baseType := range heritageTypes(ruleContext, owner, static) {
+		// A base that does not resolve may declare the name once it does.
+		if rule.IsUnresolvedType(baseType) {
+			return true
 		}
-		for _, base := range clause.AsHeritageClause().Types.Nodes {
-			baseType := ruleContext.TypeChecker.GetTypeAtLocation(base)
-			if static {
-				baseType = ruleContext.TypeChecker.GetTypeAtLocation(base.Expression())
-			}
-			// A base that does not resolve may declare the name once it does.
-			if rule.IsUnresolvedType(baseType) {
-				return true
-			}
-			if baseType != nil && ruleContext.TypeChecker.GetPropertyOfType(baseType, name) != nil {
-				return true
-			}
+		if baseType != nil && ruleContext.TypeChecker.GetPropertyOfType(baseType, name) != nil {
+			return true
 		}
 	}
 	return false
+}
+
+// heritageTypes is each thing a class or interface extends or implements, as it is written there, with the type whose
+// members owner's members meet: an instance's, or for a static member the class's own, which an implemented type has no
+// part in.
+func heritageTypes(ruleContext rule.Context, owner *ast.Node, static bool) iter.Seq2[*ast.Node, *checker.Type] {
+	return func(yield func(*ast.Node, *checker.Type) bool) {
+		heritage := abbreviatedHeritage(owner)
+		if heritage == nil {
+			return
+		}
+		for _, clause := range heritage.Nodes {
+			if static && clause.AsHeritageClause().Token == ast.KindImplementsKeyword {
+				continue
+			}
+			for _, base := range clause.AsHeritageClause().Types.Nodes {
+				typed := base
+				if static {
+					typed = base.Expression()
+				}
+				if !yield(base, ruleContext.TypeChecker.GetTypeAtLocation(typed)) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // holdsAComponentOrConstructor reports whether a value keeps its capital because of what it holds: a name

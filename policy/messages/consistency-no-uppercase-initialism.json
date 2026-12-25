@@ -8,6 +8,12 @@
             "capitals": "spells an initialism in capitals",
             "capitalsAfterPrefix": "spells an initialism in capitals, and starts with an \"I\" that only says interface"
         },
+        "inherited": {
+            "extendedClass": "Its class extends \"{{baseName}}\", which already has a \"{{suggestedName}}\" that this one would override",
+            "unnamedClass": "What its class extends already has a \"{{suggestedName}}\" that this one would override",
+            "implemented": "Its class implements \"{{baseName}}\", which already has a \"{{suggestedName}}\" that this one would be taken for",
+            "extendedInterface": "Its interface extends \"{{baseName}}\", which already has a \"{{suggestedName}}\" that this one would be taken for"
+        },
         "external": "If these are another system's spellings, name the kind {{externalKind}}, External right before Kind, and it keeps them.",
         "convention": "we write an initialism the way we write any other word in a name, capitalized at its first letter only, as in Url, Id, Json and Http",
         "unspelled": "Spell each of its words with one capital, the rest lowered, as in Url, Id, Json and Http. No spelling is suggested, since where this name's words split is a guess, and a wrong one would be renamed everywhere.",
@@ -30,6 +36,10 @@
         },
         "uppercaseInitialismGlobal": {
             "text": "Identifier \"{{name}}\" <<spelling>>. \"{{suggestedName}}\" is already the name of a global, which this one would hide, so give it a name that says how the two differ: <<convention>>. <<reasoning>>",
+            "languages": ["TypeScript"]
+        },
+        "uppercaseInitialismInherited": {
+            "text": "Identifier \"{{name}}\" spells an initialism in capitals. <<inherited>>, so give it a name that says how the two differ: <<convention>>. <<reasoning>>",
             "languages": ["TypeScript"]
         },
         "uppercaseInitialismFileName": {

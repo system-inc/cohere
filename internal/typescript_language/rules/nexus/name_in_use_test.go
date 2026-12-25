@@ -7,11 +7,14 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// nameInUseFiles is interfacePrefixFiles with the browser's globals, and five from an installed package: a kind and
-// the alias of another, a constant in word casing, and an External kind and type.
+// nameInUseFiles is interfacePrefixFiles with the browser's globals, a class and an interface to extend in another
+// file, and five globals from an installed package: a kind and the alias of another, a constant in word casing, and an
+// External kind and type.
 func nameInUseFiles(source string) map[string]string {
 	files := interfacePrefixFilesWithLibraries(source, platformLibrary)
 	files["source/Globals.ts"] = "import 'moods';\n"
+	files["source/Shelf.ts"] = "export class Shelf { fetchUrl() {} static pageUrl = 1; private rowId = 1; " +
+		"#homeUrl = 2; KeyId = 3; }\nexport interface Lending { dueUrl?: string }\nexport class Shop extends Shelf {}\n"
 	files["node_modules/moods/package.json"] = `{ "name": "moods", "version": "1.0.0", "types": "index.d.ts" }`
 	files["node_modules/moods/index.d.ts"] = "export {};\ndeclare global { const WeatherKind: string; " +
 		"type ClimateKindType = string; const moodUrl: string; const SkyExternalKind: string; " +
@@ -250,6 +253,64 @@ func TestTheInitialismRuleSuggestsNoNameInUse(test *testing.T) {
 			"export class Book { constructor(bookId: number, private bookID: number) {} }\n", taken, `a "bookId"`},
 		{"a parameter property beside neither", "export class Book { constructor(private bookID: number) {} }\n", free,
 			`Use "bookId"`},
+	})
+}
+
+// A member is told a name only where what its class or interface extends or implements has none of it, whichever file
+// that is in. A base that doesn't resolve is known to have none.
+func TestTheInitialismRuleSuggestsNoInheritedName(test *testing.T) {
+	test.Parallel()
+
+	const free = "uppercaseInitialism"
+	const taken = "uppercaseInitialismInherited"
+	const shelf = "import { Shelf, Shop, type Lending } from './Shelf';\n"
+	expectNamesInUse(test, runInitialismRule, []nameInUseCase{
+		{"a base in the same file",
+			"class Rack { fetchUrl() {} }\nexport class Book extends Rack { fetchURL() {} }\n", taken,
+			`Its class extends "Rack", which already has a "fetchUrl" that this one would override, so give it a name`},
+		{"a base in another file", shelf + "export class Book extends Shelf { fetchURL() {} }\n", taken,
+			`Its class extends "Shelf", which already has a "fetchUrl" that this one would override`},
+		{"a base with no such member", shelf + "export class Book extends Shelf { openURL() {} }\n", free,
+			`Use "openUrl"`},
+		{"a base's own base", shelf + "export class Book extends Shop { fetchURL() {} }\n", taken, `extends "Shop"`},
+		{"a base named through its module",
+			"import * as Shelves from './Shelf';\nexport class Book extends Shelves.Shelf { fetchURL() {} }\n", taken,
+			`extends "Shelf"`},
+		{"a base a call returns", shelf + "function mixed() { return Shelf; }\n" +
+			"export class Book extends mixed() { fetchURL() {} }\n", taken,
+			`What its class extends already has a "fetchUrl"`},
+		{"a class expression", shelf + "export const book = class extends Shelf { fetchURL() {} };\n", taken,
+			`extends "Shelf"`},
+		{"a static beside a static of the base", shelf + "export class Book extends Shelf { static pageURL = 2; }\n",
+			taken, `a "pageUrl"`},
+		{"a static beside a member of the base's instances",
+			shelf + "export class Book extends Shelf { static fetchURL() {} }\n", free, `Use "fetchUrl"`},
+		{"a member of an instance beside a static of the base",
+			shelf + "export class Book extends Shelf { pageURL = 2; }\n", free, `Use "pageUrl"`},
+		{"a static beside a member of an implemented type",
+			shelf + "export class Book implements Lending { static dueURL = 2; }\n", free, `Use "dueUrl"`},
+		{"a private member of the base", shelf + "export class Book extends Shelf { rowID = 2; }\n", taken,
+			`a "rowId"`},
+		{"a private name of the base", shelf + "export class Book extends Shelf { homeURL = 2; }\n", free,
+			`Use "homeUrl"`},
+		{"a private name beside a public one of the base",
+			shelf + "export class Book extends Shelf { #fetchURL = 2; }\n", free, `Use "fetchUrl"`},
+		{"a parameter property", shelf + "export class Book extends Shelf { constructor(private rowID: number) " +
+			"{ super(); } }\n", taken, `a "rowId"`},
+		{"a parameter that is no property", shelf + "export class Book extends Shelf { constructor(rowID: number) " +
+			"{ super(); } }\n", free, `Use "rowId"`},
+		{"a type parameter beside a member of the base", shelf + "export class Book<KeyID> extends Shelf " +
+			"{ key?: KeyID }\n", free, `Use "KeyId"`},
+		{"an implemented interface", shelf + "export class Book implements Lending { dueURL = ''; }\n", taken,
+			`Its class implements "Lending", which already has a "dueUrl" that this one would be taken for`},
+		{"an interface that extends one", shelf + "export interface Loan extends Lending { dueURL: string }\n", taken,
+			`Its interface extends "Lending", which already has a "dueUrl" that this one would be taken for`},
+		{"a base that doesn't resolve", "import { Rack } from './Gone';\n" +
+			"export class Book extends Rack { constructor(private rowID: number) { super(); } }\n", free,
+			`Use "rowId"`},
+		{"a member beside it and one of the base",
+			shelf + "export class Book extends Shelf { fetchUrl() {} fetchURL() {} }\n", "uppercaseInitialismTaken",
+			`This file already has a "fetchUrl"`},
 	})
 }
 

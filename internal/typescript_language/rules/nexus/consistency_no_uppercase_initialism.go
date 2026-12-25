@@ -134,11 +134,17 @@ const jsonSerializationMethod = "toJSON"
 // Where the name's words split is a guess, `ABCart` reading Cart or art, the finding names no spelling
 // (word_casing.SuggestedName). Otherwise a parameter, a local and a function nothing outside the file can name are
 // renamed by the fix, at the declaration and every reference, as nexus/consistency-require-identifier-casing renames
-// them, and never where the new name is taken. A name the declaration's scope, its class or its type has already, or a
+// them, and never where the new name is taken. A method, a property, a type, an import, a file and anything exported
+// are reported without a rename, since their references cross files.
+//
+// A name the declaration's scope, its class or its type has already, or a
 // global has, is not one to take, so the message says which is there and asks for another, or for the type that has it
 // to be renamed first (useOfCasedName). A kind's key is held to the kind's other keys the same way, and a value to
-// its other values, those a spread brings in among them. A method, a property, a type, an import, a file and anything
-// exported are reported without a rename, since their references cross files.
+// its other values, those a spread brings in among them. A member is held to those its class or interface inherits
+// too, in this file or another, and the message names the base that has it (baseHavingMember).
+//
+// Two places aren't asked. A class elsewhere that extends this one may have the name a member is told, and nothing in
+// this file says so. A file beside this one may have the name a file is told, and there the rename stops by itself.
 var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-uppercase-initialism",
 	NeedsTypeChecker: true,
@@ -225,6 +231,12 @@ func judgeUppercaseInitialismName(ruleContext rule.Context, name *ast.Node, fixa
 		}
 	}
 	use, newName := useOfCasedName(ruleContext, name, suggestion)
+	if use == nameFree {
+		if message, isInherited := uppercaseInitialismInheritedMessage(ruleContext, name, suggestion); isInherited {
+			ruleContext.ReportNode(name, message)
+			return
+		}
+	}
 	ruleContext.ReportNode(name, uppercaseInitialismUseMessage(text, suggestion, use, newName, false))
 }
 
@@ -257,19 +269,16 @@ func uppercaseInitialismUseMessage(
 // (useOfMeaning). A parameter property is both.
 func useOfCasedName(ruleContext rule.Context, name *ast.Node, suggestion string) (nameUse, string) {
 	node := name.Parent
+	if owner := memberOwner(node); owner != nil {
+		if hasMemberBeside(node, owner, suggestion) {
+			return nameInFile, ""
+		}
+		if node.Kind != ast.KindParameter {
+			return nameFree, ""
+		}
+	}
 	meaning := ast.SymbolFlagsValue
 	switch node.Kind {
-	case ast.KindMethodDeclaration, ast.KindMethodSignature, ast.KindPropertyDeclaration, ast.KindPropertySignature,
-		ast.KindGetAccessor, ast.KindSetAccessor, ast.KindEnumMember:
-		if hasMemberBeside(node, node.Parent, suggestion) {
-			return nameInFile, ""
-		}
-		return nameFree, ""
-	case ast.KindParameter:
-		if ast.IsParameterPropertyDeclaration(node, node.Parent) &&
-			hasMemberBeside(node, node.Parent.Parent, suggestion) {
-			return nameInFile, ""
-		}
 	case ast.KindInterfaceDeclaration, ast.KindTypeAliasDeclaration, ast.KindTypeParameter:
 		meaning = ast.SymbolFlagsType
 	case ast.KindClassDeclaration, ast.KindClassExpression, ast.KindEnumDeclaration, ast.KindModuleDeclaration,
