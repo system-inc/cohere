@@ -25,6 +25,10 @@ describe('a cart', () => {
 `describe` or a `suite` nobody has to wait for it. Node's runner does, and reports a failure. So it does for the `skip`,
 `only` and `todo` of each. They are known by where they are imported from, whatever they are called there.
 
+The lines below such a test still run before it's done. In `test('reads', ...); database.close();` the database closes
+first, and the test fails. Node reports that failure, so somebody hears of it, and the rule is quiet. Close it in
+`after(...)`, which waits for the tests.
+
 A test inside another test is still reported, `context.test(...)` as well as an imported one: Node 22 and before cancel
 it when the test around it ends. So is one in a function that's called from somewhere else (#qfr228d).
 

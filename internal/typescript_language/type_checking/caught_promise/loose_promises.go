@@ -45,6 +45,11 @@ type loosePromises struct {
 // isIn is whether code, or a function written in it, makes a promise that is let go and isn't caught itself. taken is
 // what becomes of the value of code.
 func (loose loosePromises) isIn(code *ast.Node, taken taking) bool {
+	if loose.isHandedUnheard(code) {
+		// What's written in it goes with it, and is judged where whoever asks judges the function.
+		loose.judgment.handedOn = append(loose.judgment.handedOn, asHandedOver(code))
+		return false
+	}
 	if ast.IsFunctionLike(code) {
 		return loosePromises{judgment: loose.judgment, returned: handedBack}.isInFunction(code)
 	}
@@ -84,12 +89,82 @@ func (loose loosePromises) isIn(code *ast.Node, taken taking) bool {
 	return loose.isInParts(code)
 }
 
+// isHandedUnheard is whether code is a function that a call takes with no place for the promise the function gives, as
+// `items.forEach(async (item) => { ... })` does, and that isn't caught itself. The call may start it at once, and then
+// the promise fails with nobody there to hear, whatever `try` the call stands in. It goes by the type the call takes
+// the function at. Where that says nothing of a function, as `unknown` does, the call isn't seen to start it.
+func (loose loosePromises) isHandedUnheard(code *ast.Node) bool {
+	switch code.Kind {
+	case ast.KindArrowFunction, ast.KindFunctionExpression, ast.KindIdentifier, ast.KindPropertyAccessExpression:
+	default:
+		return false
+	}
+	argument := asHandedOver(code)
+	call := argument.Parent
+	if !ast.IsCallOrNewExpression(call) || !slices.Contains(call.Arguments(), argument) {
+		return false
+	}
+	typeChecker := loose.judgment.ruleContext.TypeChecker
+	givesPromise := slices.ContainsFunc(
+		type_checking.CollectAllCallSignatures(typeChecker, typeChecker.GetTypeAtLocation(code)),
+		func(signature *checker.Signature) bool {
+			return type_checking.IsThenableType(typeChecker, code, typeChecker.GetReturnTypeOfSignature(signature))
+		})
+	if !givesPromise || loose.waitsForWhatItRuns(call) || !loose.isTakenAsPlain(argument) {
+		return false
+	}
+	return !loose.judgment.isHandedOnCaught(loose.judgment.functionOf(code))
+}
+
+// asHandedOver is expression with any brackets and assertions around it, as it stands among a call's arguments.
+func asHandedOver(expression *ast.Node) *ast.Node {
+	argument := expression
+	for ast.IsOuterExpression(argument.Parent, ast.OEKParentheses|ast.OEKAssertions) {
+		argument = argument.Parent
+	}
+	return argument
+}
+
+// waitsForWhatItRuns is whether call is the `.finally(...)` of a promise, or its `.then` or `.catch`. The first is
+// typed as if it waited for nothing, and its promise fails where the function it's handed does.
+func (loose loosePromises) waitsForWhatItRuns(call *ast.Node) bool {
+	if !ast.IsCallExpression(call) || !ast.IsPropertyAccessExpression(call.Expression()) {
+		return false
+	}
+	receiver, _ := loose.takenByCall(call)
+	return receiver == awaited
+}
+
+// isTakenAsPlain is whether the type function is wanted at is a function that gives back no promise, or the `Function`
+// a timer of the DOM takes, which doesn't say.
+func (loose loosePromises) isTakenAsPlain(function *ast.Node) bool {
+	typeChecker := loose.judgment.ruleContext.TypeChecker
+	wanted := checker.CheckerGetContextualType(typeChecker, function, checker.ContextFlagsNone)
+	if wanted == nil {
+		return false
+	}
+	isPlain := false
+	for part := range type_checking.UnionTypePartsSequence(wanted) {
+		if symbol := checker.SymbolOfType(part); symbol != nil && symbol.Name() == "Function" {
+			isPlain = true
+		}
+		for _, signature := range type_checking.GetCallSignatures(typeChecker, part) {
+			if unread_value.MayBePromise(typeChecker, function, typeChecker.GetReturnTypeOfSignature(signature)) {
+				return false
+			}
+			isPlain = true
+		}
+	}
+	return isPlain
+}
+
 // takenNext is what becomes of the promises that declaration, a variable's, starts with. One that isn't among other
-// statements, as in `if (ready) var answer = load();`, is letGo. So is the one of `catch (error = load())`, which
-// parses with no list around it, and only the checker rejects it.
+// statements, as in `if (ready) var answer = load();` and in the head of a loop, is letGo. So is the one of
+// `catch (error = load())`, which parses with no list around it, and only the checker rejects it.
 func (loose loosePromises) takenNext(declaration *ast.Node) taking {
 	list := declaration.Parent
-	if !ast.IsVariableDeclarationList(list) || !list.Parent.Parent.CanHaveStatements() {
+	if !ast.IsVariableDeclarationList(list) || !ast.IsVariableStatement(list.Parent) ||
+		!list.Parent.Parent.CanHaveStatements() {
 		return letGo
 	}
 	beside := list.AsVariableDeclarationList().Declarations.Nodes

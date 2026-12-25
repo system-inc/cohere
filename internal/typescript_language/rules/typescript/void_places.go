@@ -20,7 +20,7 @@ type voidPlaces struct {
 
 // isJudged is whether no-misused-promises, looking at the kinds of place in checked, finds a promise in value, a
 // function where it is given or the method that is one. It then reports value, or leaves it alone because nothing is
-// lost there (losesNothing), and either way the place is that rule's and no other's to speak of.
+// lost there (unwaitedFunctions), and either way the place is that rule's and no other's to speak of.
 //
 // value stands right in its place, so a function in brackets, or one of two to choose from, is asked about as the
 // whole expression. In JSX only an attribute's value is asked about, since a child is something to show and no place

@@ -59,6 +59,42 @@ func TestAPromiseThatLosesNothingIsLeftAlone(test *testing.T) {
 	try { await upload('a'); } catch { const name = await load().catch(() => null); names.push(name ?? ''); }
 }, 20);`,
 		"a property written once": `const onDone = async () => { try { await load(); } catch { names.pop(); } }; start({ onDone });`,
+		"a null read by the next step": `setInterval(async () => {
+	const name = await load().catch(() => null);
+	names.push(name ?? '');
+}, 20);`,
+		"a timer with two steps": `setInterval(async () => {
+	try { await load(); } catch { names.pop(); }
+	try { await upload('a'); } catch { names.pop(); }
+}, 20);`,
+		"a listener with a try for each": `emitter.on('paid', async () => {
+	for (const name of names) { try { await upload(name); } catch { names.pop(); } }
+});`,
+		"a server that gives its reply back": `import { serve } from './library';
+serve(async (path, reply) => {
+	if (path === '') return reply.end('none');
+	try { await upload(path); } catch { return reply.end('failed'); }
+	return reply.end('done');
+});`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			runPromiseCaughtRow(test, source, rule_testing.GuardOnEverywhere, "", 0, 0)
+		})
+	}
+}
+
+// TestAPlaceThatTakesAnyValueBackIsLeftAlone: the DOM types `onmessage` as `=> any`, which doesn't say that nothing is
+// wanted back. So a function put there is left alone for that, whether or not it catches its failures (#x2ds211).
+func TestAPlaceThatTakesAnyValueBackIsLeftAlone(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"it catches everything": `button.onmessage = poll;`,
+		"something gets out":    `button.onmessage = risky;`,
+		"written there": `button.onmessage = async () => {
+	try { await load(); } catch { names.pop(); }
+	await upload('a');
+};`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -74,6 +110,13 @@ func TestAPromiseThatMayLoseSomethingIsStillReported(test *testing.T) {
 	for name, source := range map[string]string{
 		"something gets out": `setInterval(risky, 20);`,
 		"it has an answer":   `setInterval(() => send(), 20);`,
+		"something gets out between two steps": `setInterval(async () => {
+	try { await load(); } catch { names.pop(); }
+	await upload('a');
+	try { await upload('b'); } catch { names.pop(); }
+}, 20);`,
+		"a promise of a library's given back": `import { serve } from './library';
+serve(async (path, reply) => { try { await upload(path); } catch { names.pop(); } return reply.json(); });`,
 		"a prop hears of it, if it's there": `export function Row({ onError }: { onError?: (error: unknown) => void }) {
 	return <button onClick={() => upload('a').catch(onError)} />;
 }`,
