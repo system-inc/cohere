@@ -139,16 +139,18 @@ func TestOneStepLetsSomethingOut(test *testing.T) {
 		"a wait between turns":            `for (let now = text; now; now = await load()) { try { await save(now); } catch { show(''); } }`,
 		"a file a loop closes":            `for (await using file = open(); ready; ) { try { await save(text); } catch { show(file); } }`,
 
-		// One of the bodies.
-		"a wait in the other branch":  `if (ready) { try { await save('a'); } catch { show('a'); } } else { await save('b'); }`,
-		"a wait in the first branch":  `if (ready) { await save('a'); } else { try { await save('b'); } catch { show('b'); } }`,
-		"a wait in another case":      `switch (kind) { case 'a': try { await save('a'); } catch { show('a'); } break; case 'b': await save('b'); }`,
-		"a wait beside a loop's try":  `for (const each of texts) { try { await save(each); } catch { show(each); } await save(''); }`,
-		"a wait beside a while's try": `while (ready) { try { await save(text); } catch { show(''); } await save(''); }`,
-		"a wait beside a do's try":    `do { try { await save(text); } catch { show(''); } await save(''); } while (ready);`,
-		"a wait beside a count's try": `for (let at = 0; at < 3; at++) { try { await save(text); } catch { show(at); } await save(''); }`,
-		"a wait beside a named one":   `turns: for (const each of texts) { try { await save(each); } catch { continue turns; } await save(''); }`,
-		"a wait beside a block's try": `{ try { await save(text); } catch { show(''); } await save(''); }`,
+		// One of the bodies. What catches stands ahead of it, so that nothing but the body tells such a function from one
+		// that's caught.
+		"a wait in the other branch":  `await store(''); if (ready) { show('a'); } else { await save('b'); }`,
+		"a wait in the first branch":  `await store(''); if (ready) { await save('a'); } else { show('b'); }`,
+		"a wait in another case":      `await store(''); switch (kind) { case 'a': show('a'); break; case 'b': await save('b'); }`,
+		"a wait beside a loop's try":  `await store(''); for (const each of texts) { try { await save(each); } catch { show(each); } await save(''); }`,
+		"a wait beside a key's try":   `await store(''); for (const each in table) { try { await save(each); } catch { show(each); } await save(''); }`,
+		"a wait beside a while's try": `await store(''); while (ready) { try { await save(text); } catch { show(''); } await save(''); }`,
+		"a wait beside a do's try":    `await store(''); do { try { await save(text); } catch { show(''); } await save(''); } while (ready);`,
+		"a wait beside a count's try": `await store(''); for (let at = 0; at < 3; at++) { try { await save(text); } catch { show(at); } await save(''); }`,
+		"a wait beside a named one":   `await store(''); turns: for (const each of texts) { try { await save(each); } catch { continue turns; } await save(''); }`,
+		"a wait beside a block's try": `await store(''); { try { await save(text); } catch { show(''); } await save(''); }`,
 
 		// A `catch` and a `finally`, of the second step as of the first.
 		"a finally that waits":             `try { await save('a'); } catch { show('a'); } finally { await save(''); } show('');`,
