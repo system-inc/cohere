@@ -103,9 +103,8 @@ func TestTheInitialismRuleSuggestsNoNameInUse(test *testing.T) {
 			`a "IpAddress"`},
 		{"a class beside an interface that gives its name up",
 			"export interface HttpServer { id: string }\nexport class HTTPServer {}\n", "uppercaseInitialismGivenUp",
-			`in capitals. This file already has a "HttpServer". Rename that to "HttpServerInterface" first,
-			then name ` +
-				`this one "HttpServer"`},
+			`in capitals. This file already has a "HttpServer". Rename that to "HttpServerInterface" first, then ` +
+				`name this one "HttpServer"`},
 		{"a class beside a function", "export function HttpServer() {}\nexport class HTTPServer {}\n", taken,
 			`a "HttpServer"`},
 		{"a class beside a type", "export type HttpServerType = 1;\nexport class HTTPServerType {}\n", taken,
