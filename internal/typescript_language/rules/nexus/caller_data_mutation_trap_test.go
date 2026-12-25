@@ -80,6 +80,13 @@ func TestATrapOfAProxyMayWrite(test *testing.T) {
 			"    });",
 			"}",
 		}, nil},
+		{"a trap that takes its target apart", []string{
+			"function clear(items: EntryInterface[]): void { items.push({ status: '', position: 0 }); }",
+			"export const handler: ProxyHandler<CartInterface> = {",
+			"    set({ items }, key, value) { items.push(value); clear(items); return true; },",
+			"    deleteProperty(target) { const { items } = target; items.pop(); clear(items); return true; },",
+			"};",
+		}, nil},
 
 		{"a handler of the project's own, by the same name", []string{
 			"interface ProxyHandler<Target> { set(target: Target, key: string, value: number): boolean }",
@@ -87,6 +94,12 @@ func TestATrapOfAProxyMayWrite(test *testing.T) {
 			"    set(target, key, value) { target[key] = value; return true; },",
 			"};",
 		}, []string{"target[key]"}},
+		{"a handler of the project's own that takes its target apart", []string{
+			"interface ProxyHandler<Target> { set(target: Target): boolean }",
+			"export const handler: ProxyHandler<CartInterface> = {",
+			"    set({ items }) { items.pop(); return true; },",
+			"};",
+		}, []string{"items.pop"}},
 		{"a class that implements a handler of the project's own", []string{
 			"interface ProxyHandler<Target> { set(target: Target, key: string, value: number): boolean }",
 			"export class Handler implements ProxyHandler<Record<string, number>> {",
