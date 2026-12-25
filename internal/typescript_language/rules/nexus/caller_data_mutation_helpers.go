@@ -413,6 +413,10 @@ func callerDataMutationHandedSource(
 // it spreads, whose own objects a copy shares, `{ ...member }`. A later member wins over an earlier one, so nothing is
 // read before one that always sets the property: its own, or a spread whose type has it. A name worked out as it runs,
 // `[key]: value`, may be any, and settles nothing. None where the change is to the literal itself, which is new.
+//
+// A table's member reached by a key in brackets, `members[id].name`, lies one deeper under no property that is named,
+// and a copy of the table shares every one. One written after what is spread,
+// `{ ...members, [id]: { ...members[id] } }`, is taken for the one that is changed.
 func callerDataMutationPutUnder(
 	typeChecker *checker.Checker,
 	literal *ast.Node,
@@ -420,7 +424,7 @@ func callerDataMutationPutUnder(
 	property string,
 ) []callerDataMutationHanded {
 	var held []callerDataMutationHanded
-	if property == "" {
+	if property == "" && depth == 0 {
 		return held
 	}
 	for _, member := range slices.Backward(literal.Properties()) {
@@ -433,6 +437,9 @@ func callerDataMutationPutUnder(
 				return held
 			}
 			continue
+		}
+		if property == "" {
+			return held
 		}
 		if name, _ := ast.TryGetTextOfPropertyName(member.Name()); name != property {
 			continue
@@ -450,11 +457,17 @@ func callerDataMutationPutUnder(
 
 // callerDataMutationBrings says whether a value whose properties are copied into another may bring one, and whether it
 // always does, by its type. One that may be there, `address?: AddressType`, leaves what was there before it standing.
+// Asked of a table's member, with no property named, any value may bring it, and one that's written out with a member
+// of its own is taken to.
 func callerDataMutationBrings(
 	typeChecker *checker.Checker,
 	copied *ast.Node,
 	property string,
 ) (mayBring bool, alwaysBrings bool) {
+	if literal := ast.SkipParentheses(copied); property == "" {
+		return true, literal.Kind == ast.KindObjectLiteralExpression && slices.ContainsFunc(literal.Properties(),
+			func(member *ast.Node) bool { return member.Kind != ast.KindSpreadAssignment })
+	}
 	spread := typeChecker.GetTypeAtLocation(copied)
 	brought := checker.CheckerGetPropertyOfType(typeChecker, spread, property)
 	if brought == nil {
@@ -474,7 +487,7 @@ func callerDataMutationAssignedOnto(
 ) []callerDataMutationHanded {
 	var held []callerDataMutationHanded
 	for _, copied := range slices.Backward(arguments[1:]) {
-		if property == "" {
+		if property == "" && depth == 0 {
 			break
 		}
 		if copied.Kind == ast.KindSpreadElement {
