@@ -51,6 +51,8 @@ type Fix struct {
 type Suggestion struct {
 	Message Message
 	Fixes   []Fix
+	// Deletes is the text of each comment applying it would delete (comment_guard). A rule leaves it unset.
+	Deletes []string
 }
 
 // NewFileCache returns a cache for one file.

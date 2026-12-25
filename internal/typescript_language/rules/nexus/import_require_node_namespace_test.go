@@ -554,6 +554,44 @@ func TestTheNamespaceFixIsRefusedWhereANameCouldMeanSomethingElse(test *testing.
 	}
 }
 
+// The fix writes one line over the whole import, so it's held for a comment in the import, whether or not the names are
+// used, and lands past one that stays.
+func TestTheNamespaceFixIsHeldForACommentInItsImport(test *testing.T) {
+	test.Parallel()
+
+	for name, row := range map[string]struct {
+		source      string
+		wouldDelete []string
+	}{
+		"beside a name in use": {
+			"import {\n    join, // why this one\n    resolve,\n} from 'node:path';\njoin('a', resolve('b'));\n",
+			[]string{"// why this one"},
+		},
+		"beside a name nobody uses": {
+			"import {\n    join, // why this one\n    resolve,\n} from 'node:path';\n", []string{"// why this one"},
+		},
+		"two of them": {
+			"import { /* first */ join /* second */ } from 'node:path';\n", []string{"/* first */", "/* second */"},
+		},
+		"before `from`": {"import { join } /* why */ from 'node:path';\njoin('a');\n", []string{"/* why */"}},
+		"on lines the import leaves": {
+			"// why\nimport { join } from 'node:path'; // why not\njoin(/* the first */ 'a');\n", nil,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runEveryNodeImport(test, "probe.ts", row.source)
+			rule_testing.ExpectFindings(test, result, "requireNamespaceImport")
+			finding := result.Diagnostics[0]
+			if !slices.Equal(finding.WouldDelete, row.wouldDelete) ||
+				(len(finding.Fixes) == 0) != (len(row.wouldDelete) > 0) {
+				test.Errorf("the fix is held for %q with %d edits left, want %q", finding.WouldDelete,
+					len(finding.Fixes), row.wouldDelete)
+			}
+		})
+	}
+}
+
 // TestTwoImportsOfOneModuleNeverFixInOnePass asserts that the fixes for two declarations of one module
 // overlap, so the fix pass applies one per pass. Each alone writes `import * as NodeTest`, and both
 // landing together would bind the alias twice in a file that still parses.
