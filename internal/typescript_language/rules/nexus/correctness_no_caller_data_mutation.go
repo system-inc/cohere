@@ -453,7 +453,7 @@ func correctnessNoCallerDataMutationOrigin(
 			}
 		}
 		if walk.isStateAsked && depth > 0 && unwrapped.Kind == ast.KindCallExpression &&
-			callerDataMutationIsStateCall(ruleContext, unwrapped) {
+			callerDataMutationIsStateCall(ruleContext, walk.program, unwrapped) {
 			return &callerDataMutationReached{depth: depth, property: property}
 		}
 		sources := callerDataMutationHandedSource(ruleContext, walk.program, unwrapped, depth, property)

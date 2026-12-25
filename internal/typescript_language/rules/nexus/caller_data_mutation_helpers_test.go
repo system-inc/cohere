@@ -894,7 +894,7 @@ func TestACallThatHandsOnReactsStateReports(test *testing.T) {
 			inComponent(
 				"const [names, setNames] = useState(new Map<string, number>());", "keep(names);", "setNames(names);",
 			),
-		}, nil},
+		}, []string{"call keep(names)"}},
 		{"what a ref holds", []string{hooks, add, item, start, inComponent(
 			"const cart = useRef<CartInterface>(start);", "add(cart.current, item);",
 		)}, nil},
@@ -934,6 +934,67 @@ func TestACallThatHandsOnReactsStateReports(test *testing.T) {
 			"export function withItem(cart: CartInterface): CartInterface { add(cart, item); return cart; }",
 			inComponent("const [count, setCount] = useState(0);", "setCount(count + 1);"),
 		}, []string{"call add(cart, item)"}},
+	})
+}
+
+// React's state may be a Set or a Map of the language's, which a helper that gives it back changes as surely. No other
+// thing with methods of its own is React's to have changed by its setter alone.
+func TestACallThatHandsOnReactsSetOrMapReports(test *testing.T) {
+	test.Parallel()
+
+	const hooks = "import { useState } from 'react';"
+	const toggle = "function toggle(chosen: Set<string>, id: string): Set<string> { chosen.add(id); return chosen; }"
+	const cast = "function cast(votes: Map<string, number>, id: string): Map<string, number> { " +
+		"votes.set(id, (votes.get(id) ?? 0) + 1); return votes; }"
+	const chosen = "const [chosen, setChosen] = useState<Set<string>>(() => new Set());"
+	in := func(statements string) string {
+		return "export function Page(): string { " + statements + " return 'page'; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a Set, in a handler", []string{
+			hooks, toggle, in(chosen + " use(() => { setChosen(toggle(chosen, 'a')); });"),
+		}, []string{"call toggle(chosen, 'a')"}},
+		{"a new Set of it, in a handler", []string{
+			hooks, toggle, in(chosen + " use(() => { setChosen(toggle(new Set(chosen), 'a')); });"),
+		}, nil},
+		{"a Set that may be missing", []string{
+			hooks, toggle, in("const [chosen, setChosen] = useState<Set<string> | null>(null); " +
+				"if(chosen) setChosen(toggle(chosen, 'a'));"),
+		}, []string{"call toggle(chosen, 'a')"}},
+		{"a Set with no setter taken", []string{
+			hooks, toggle, in("const [chosen] = useState<Set<string>>(() => new Set()); toggle(chosen, 'a');"),
+		}, nil},
+		{"a Map, in its updater", []string{
+			hooks, cast, in("const [votes, setVotes] = useState(new Map<string, number>()); use(votes); " +
+				"setVotes((votes) => cast(votes, 'a'));"),
+		}, []string{"call cast(votes, 'a')"}},
+		{"a new Map of it, in its updater", []string{
+			hooks, cast, in("const [votes, setVotes] = useState(new Map<string, number>()); use(votes); " +
+				"setVotes((votes) => cast(new Map(votes), 'a'));"),
+		}, nil},
+		{"a value the Map holds", []string{
+			hooks, "function strip(entry: EntryInterface): string { entry.status = ''; return entry.status; }",
+			in("const [entries, setEntries] = useState(new Map<string, EntryInterface>()); " +
+				"const entry = entries.get('a'); if(entry) strip(entry); setEntries(entries);"),
+		}, []string{"call strip(entry)"}},
+
+		{"a Set of the project's own", []string{
+			hooks,
+			"class Set<Item> { items: Item[] = []; add(item: Item): this { this.items = [item]; return this; } }",
+			"function toggle(chosen: Set<string>, id: string): Set<string> { chosen.items.push(id); return chosen; }",
+			in(chosen + " setChosen(toggle(chosen, 'a'));"),
+		}, nil},
+		{"an object of a class that extends a Set", []string{
+			hooks, "class Names extends Set<string> {}",
+			"function toggle(chosen: Names, id: string): Names { chosen.add(id); return chosen; }",
+			in("const [chosen, setChosen] = useState(() => new Names()); setChosen(toggle(chosen, 'a'));"),
+		}, nil},
+		{"a WeakSet", []string{
+			hooks,
+			"function mark(seen: WeakSet<EntryInterface>, entry: EntryInterface): unknown { return seen.add(entry); }",
+			in("const [seen, setSeen] = useState(() => new WeakSet<EntryInterface>()); " +
+				"mark(seen, { status: '', position: 0 }); setSeen(seen);"),
+		}, nil},
 	})
 }
 

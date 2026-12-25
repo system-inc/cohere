@@ -23,9 +23,9 @@ func callerDataMutationMayHoldState(ruleContext rule.Context) bool {
 
 // callerDataMutationIsStateCall says whether a call gives a component a value of React's to show and never to change:
 // a call of React's own `useState` or `useReducer`, by import, whose setter is taken along with the value, where the
-// value is a plain object or a list. With no setter, `const [client] = useState(() => new Client())` keeps one object
-// for the component's life, and an object of a class changes itself by its own methods.
-func callerDataMutationIsStateCall(ruleContext rule.Context, call *ast.Node) bool {
+// value is a plain object, a list, a Set or a Map. With no setter, `const [client] = useState(() => new Client())`
+// keeps one object for the component's life, and an object of a class changes itself by its own methods.
+func callerDataMutationIsStateCall(ruleContext rule.Context, program rule.Program, call *ast.Node) bool {
 	const erased = ast.OEKParentheses | ast.OEKAssertions
 	value := call
 	for ast.IsOuterExpression(value.Parent, erased) {
@@ -44,7 +44,7 @@ func callerDataMutationIsStateCall(ruleContext rule.Context, call *ast.Node) boo
 		pair := ruleContext.TypeChecker.GetTypeAtLocation(call)
 		state := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, pair, "0")
 		return state != nil &&
-			callerDataMutationIsPlainData(ruleContext, ruleContext.TypeChecker.GetTypeOfSymbol(state))
+			callerDataMutationIsPlainData(ruleContext, program, ruleContext.TypeChecker.GetTypeOfSymbol(state))
 	}
 	return false
 }
@@ -83,10 +83,15 @@ func callerDataMutationStateUpdated(ruleContext rule.Context, parameter *ast.Nod
 	return nil
 }
 
-// callerDataMutationIsPlainData says whether a type is of plain objects and lists, `null` and other values that can't
-// be changed aside: no object of a class, no function, and nothing the language, a host or a package declares, such as
-// a Map.
-func callerDataMutationIsPlainData(ruleContext rule.Context, given *checker.Type) bool {
+// callerDataMutationIsPlainData says whether a type is of plain objects, lists and the language's own Sets and Maps,
+// `null` and other values that can't be changed aside: no object of a class, one that extends a Set among them, no
+// function, and nothing else that the language, a host or a package declares, such as a Date.
+func callerDataMutationIsPlainData(ruleContext rule.Context, program rule.Program, given *checker.Type) bool {
+	isDeclaredElsewhere := func(symbol *ast.Symbol) bool {
+		isCollection := (symbol.Name() == "Set" || symbol.Name() == "Map") &&
+			rule.IsSymbolFromDefaultLibrary(program, symbol)
+		return symbol.Flags()&ast.SymbolFlagsInterface != 0 && !rule.IsDeclaredInASourceFile(symbol) && !isCollection
+	}
 	isPlain := false
 	for part := range type_checking.UnionTypePartsSequence(given) {
 		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsPrimitive) {
@@ -96,8 +101,7 @@ func callerDataMutationIsPlainData(ruleContext rule.Context, given *checker.Type
 			symbol := checker.SymbolOfType(part)
 			if !type_checking.IsTypeFlagSet(part, checker.TypeFlagsObject|checker.TypeFlagsIntersection) ||
 				len(type_checking.CollectAllCallSignatures(ruleContext.TypeChecker, part)) != 0 ||
-				symbol != nil && symbol.Flags()&ast.SymbolFlagsClass != 0 ||
-				symbol != nil && symbol.Flags()&ast.SymbolFlagsInterface != 0 && !rule.IsDeclaredInASourceFile(symbol) {
+				symbol != nil && (symbol.Flags()&ast.SymbolFlagsClass != 0 || isDeclaredElsewhere(symbol)) {
 				return false
 			}
 		}
