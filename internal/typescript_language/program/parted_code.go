@@ -83,7 +83,7 @@ func FindPartedCode(
 	return found
 }
 
-// Hold takes the fix from each parted finding, and says in its message which comment holds it and what to do.
+// Hold takes the fix from each parted finding, and says beside its message which comment holds it and what to do.
 //
 // Mutates: findings the file's findings, as FindPartedCode was given them, lose those fixes and gain those words
 func (code *PartedCode) Hold(findings []rule.Diagnostic) {
@@ -103,11 +103,7 @@ func (code *PartedCode) Hold(findings []rule.Diagnostic) {
 		}
 		finding := &findings[parted.finding]
 		finding.Fixes = nil
-		// A rule may end its message with no full stop, and then the two sentences would run together.
-		if !strings.HasSuffix(finding.Message.Description, ".") {
-			finding.Message.Description += "."
-		}
-		finding.Message.Description += fmt.Sprintf(" The disable comment on line %d may be meant for this code, but "+
+		finding.Parted = fmt.Sprintf("The disable comment on line %d may be meant for this code, but "+
 			"it covers only line %d. To keep the code as it is, move the comment %s. If the comment is stale, delete "+
 			"it. Until then, --fix changes neither.", directive.Line+1, directive.StartLine+1, place)
 	}
@@ -139,7 +135,7 @@ func partedDescription(directive *suppression.Directive, partedLines []int) stri
 	if directive.Kind == suppression.KindSameLine {
 		place, eachPlace = "to the end of its line", "at the end of each of them"
 	}
-	covers := fmt.Sprintf(" It covers only line %d, ", directive.StartLine+1)
+	covers := fmt.Sprintf("It covers only line %d, ", directive.StartLine+1)
 	if len(lines) == 1 {
 		return covers + fmt.Sprintf("and line %d has a finding it may be meant for. To keep that code as it is, "+
 			"move the comment %s. If the comment is stale, delete it. Until then, --fix changes neither.",

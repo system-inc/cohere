@@ -77,7 +77,7 @@ func expectPartedCode(test *testing.T, cases []partedCodeCase) {
 			comments := 0
 			for _, finding := range findings {
 				line := strings.Count(testCase.source[:finding.Range.Pos()], "\n") + 1
-				if said := strings.Count(finding.Message.Description, "may be meant for this code"); said > 0 {
+				if said := strings.Count(finding.Words(), "may be meant for this code"); said > 0 {
 					held = append(held, line)
 					if said > 1 {
 						test.Errorf("the finding on line %d says it %d times", line, said)
@@ -86,7 +86,7 @@ func expectPartedCode(test *testing.T, cases []partedCodeCase) {
 						test.Errorf("the finding on line %d says it isn't fixed and has a fix", line)
 					}
 				}
-				if finding.RuleName == "unused-disable" && strings.Contains(finding.Message.Description, "It covers "+
+				if finding.RuleName == "unused-disable" && strings.Contains(finding.Words(), "It covers "+
 					"only") {
 					comments++
 				}
@@ -374,7 +374,7 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 			test.Parallel()
 			var descriptions []string
 			for _, finding := range lintPartedCode(test, test.TempDir(), testCase.source) {
-				descriptions = append(descriptions, finding.Message.Description)
+				descriptions = append(descriptions, finding.Words())
 			}
 			first := descriptions[:min(len(descriptions), len(testCase.want))]
 			if !slices.Equal(first, testCase.want) {
@@ -406,7 +406,7 @@ func TestPartedCodeIsKeptOnReplay(test *testing.T) {
 			test.Fatalf("want the comment and its code reported, got %+v", result.Diagnostics)
 		}
 		for _, finding := range result.Diagnostics {
-			if len(finding.Fixes) > 0 || strings.Count(finding.Message.Description, "changes neither") != 1 {
+			if len(finding.Fixes) > 0 || strings.Count(finding.Words(), "changes neither") != 1 {
 				test.Errorf("want no fix and the words once, got %+v", finding)
 			}
 		}
@@ -457,7 +457,7 @@ func TestPartedCodeIsFoundInEachFileOfAWalk(test *testing.T) {
 		if isOther := finding.RuleName == "test-other"; isOther != (len(finding.Fixes) > 0) {
 			test.Errorf("want only test-other's finding to have a fix, got %+v", finding)
 		}
-		if strings.Count(finding.Message.Description, "changes neither") > 1 {
+		if strings.Count(finding.Words(), "changes neither") > 1 {
 			test.Errorf("a finding was held with another file's: %+v", finding)
 		}
 	}

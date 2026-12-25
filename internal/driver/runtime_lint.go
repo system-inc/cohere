@@ -332,13 +332,14 @@ func lintFindingIdentityOf(diagnostic rule.Diagnostic) lintFindingIdentity {
 // files runtimes lint, nil when it walked none. With no runtime walk, base is returned as it is, so a project that
 // names no runtime prints what it always has.
 //
-// A finding two runtimes make is one, naming both; a rule that reads other files runs in the base alone, so no
-// finding of the base's is also a runtime's, and the findings of baseShare name no runtime. An unused-disable finding
-// on a file two runtimes linted stands only if both made it (unusedInSomeProgramOnly); the base's verdict on a blanket
-// directive stands only if every runtime that linted the file found it unused too, since a blanket may be used by a
-// rule the base didn't run there. A crash in a walk is the run's crash. A file's notes are those of the programs that
-// linted it, each rule's from the first that ran it, and its readiness the record that reads least ready
-// (worseAdamic). A file is replayed when every program that linted it replayed it, baseShare among them.
+// A finding two runtimes make is one, naming both, and is held from its fix if either held it; a rule that reads other
+// files runs in the base alone, so no finding of the base's is also a runtime's, and the findings of baseShare name no
+// runtime. An unused-disable finding on a file two runtimes linted stands only if both made it
+// (unusedInSomeProgramOnly); the base's verdict on a blanket directive stands only if every runtime that linted the
+// file found it unused too, since a blanket may be used by a rule the base didn't run there. A crash in a walk is the
+// run's crash. A file's notes are those of the programs that linted it, each rule's from the first that ran it, and its
+// readiness the record that reads least ready (worseAdamic). A file is replayed when every program that linted it
+// replayed it, baseShare among them.
 func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint) mergedLint {
 	merged := mergedLint{result: base, lints: lints, baseShare: baseShare}
 	if len(lints) == 0 {
@@ -425,6 +426,10 @@ func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint)
 			if index, seen := byIdentity[identity]; seen {
 				if !slices.Contains(findings[index].runtimes, walked.name) {
 					findings[index].runtimes = append(findings[index].runtimes, walked.name)
+				}
+				// One program found the code parted from its comment, and what it says to do is what keeps the code.
+				if findings[index].diagnostic.Parted == "" && diagnostic.Parted != "" {
+					findings[index].diagnostic = diagnostic
 				}
 				continue
 			}
@@ -521,7 +526,7 @@ func unusedInSomeProgramOnly(diagnostic rule.Diagnostic, runtimes []string, lint
 // of the rules there, so a rule only a runtime ran may be the one the directive silences. Every other finding stands.
 func unusedBlanketSomeRuntimeUsed(diagnostic rule.Diagnostic, lints []runtimeLint) bool {
 	if diagnostic.RuleName != settings.UnusedDisable || diagnostic.SourceFile == nil ||
-		!strings.HasPrefix(diagnostic.Message.Description, program.UnusedBlanketDisableDescription) {
+		diagnostic.Message.Description != program.UnusedBlanketDisableDescription {
 		return false
 	}
 	pathKey := diagnostic.SourceFile.PathKey()

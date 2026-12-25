@@ -165,8 +165,9 @@ func ReportDeadDirectives(
 			description += " The config turns " + strings.Join(off, ", ") +
 				" off for this file, and a rule that is off can never report."
 		}
+		words := ""
 		if len(partedLines) > 0 {
-			description += partedDescription(directive, partedLines)
+			words = partedDescription(directive, partedLines)
 		}
 		var fixes []rule.Fix
 		switch {
@@ -189,6 +190,7 @@ func ReportDeadDirectives(
 			Range:   core.NewTextRange(directive.Position, directive.End),
 			Message: rule.Message{Id: "unusedDisable", Description: description},
 			Fixes:   fixes,
+			Parted:  words,
 		})
 	}
 }
