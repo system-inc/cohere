@@ -400,3 +400,14 @@ func TestDecodeObjectShorthandOptions(test *testing.T) {
 		}
 	}
 }
+
+// An arrow whose parameters aren't written yet has a finding and no fix, since a method needs the list it would keep.
+func TestObjectShorthandOffersNoFixWithoutTheParameters(test *testing.T) {
+	test.Parallel()
+	result := rule_testing.RunGiven(test, ObjectShorthand, objectShorthandFile, "({ key:  => { return value; } });",
+		objectShorthandOf(`["always", {"avoidExplicitReturnArrows": true}]`))
+	rule_testing.ExpectFindings(test, result, "expectedMethodShorthand")
+	if len(result.Diagnostics[0].Fixes) != 0 {
+		test.Errorf("offers a fix without the parameters: %v", result.Diagnostics[0].Fixes)
+	}
+}

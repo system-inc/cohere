@@ -839,6 +839,28 @@ func TestYodaRangeTestRequiresLessThanOperators(test *testing.T) {
 	}
 }
 
+// A comparison with one side not written yet has a finding where the other side is a literal, and flipping it has
+// nothing to put in that place.
+func TestYodaReadsAComparisonNotWrittenYet(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		source  string
+		options string
+	}{
+		{"if ( == 5) {}", `["always"]`},
+		{"if (\n\t== 5) {}", `["always"]`},
+		{"if (5 == ) {}", `["never"]`},
+	} {
+		test.Run(testCase.source, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunGiven(test, Yoda, yodaFile, testCase.source,
+				decodeYodaOptionsForTest(test, testCase.options))
+			rule_testing.ExpectFindings(test, result, "expected")
+		})
+	}
+}
+
 // TestDecodeYodaOptions pins the list shapes the config layer delivers and the ones it must refuse.
 // The second element is where `exceptRange` and `onlyEquality` live, and it used to be dropped by
 // the config layer, so the row reading it is the one that matters.

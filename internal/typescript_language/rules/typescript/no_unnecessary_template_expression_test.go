@@ -1112,3 +1112,10 @@ func TestNoUnnecessaryTemplateExpressionFixes(test *testing.T) {
 		})
 	}
 }
+
+// A string that is an opening quote and nothing more, as the last thing typed in a file.
+func TestNoUnnecessaryTemplateExpressionReadsAStringNotWrittenYet(test *testing.T) {
+	test.Parallel()
+	rule_testing.ExpectFindings(test, rule_testing.RunTyped(test, NoUnnecessaryTemplateExpression,
+		"/repository/source/Templates.ts", "`\n${'"), "noUnnecessaryTemplateExpression")
+}

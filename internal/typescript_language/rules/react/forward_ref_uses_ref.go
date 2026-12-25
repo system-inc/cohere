@@ -351,8 +351,10 @@ func parameterListRange(ruleContext rule.Context, function *ast.Node, parameters
 	// wrong is invisible in the common spelling and shows up only when the source has a space where
 	// most code does not: `forwardRef( a => {})` would otherwise produce `forwardRef(( a, ref) =>
 	// {})`, inserting the opening paren before the space instead of after it.
+	//
+	// A parameter whose name isn't written yet is empty, and the space after it isn't its own.
 	start := parameters[0].Pos()
-	for start < len(text) && isSpaceByte(text[start]) {
+	for start < parameters[0].End() && isSpaceByte(text[start]) {
 		start++
 	}
 

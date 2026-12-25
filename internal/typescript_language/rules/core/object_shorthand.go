@@ -718,6 +718,10 @@ func objectShorthandFunctionToShorthand(ruleContext rule.Context, member *ast.No
 		if arrow == nil || arrow.EqualsGreaterThanToken == nil {
 			return rule.Fix{}, false
 		}
+		// An arrow whose parameters aren't written yet starts at the arrow itself, with no list for the method to keep.
+		if parameterStart >= arrow.EqualsGreaterThanToken.Pos() {
+			return rule.Fix{}, false
+		}
 		// The slice runs to the arrow token's start and the body slice from the body's start, so
 		// the whitespace between them is whatever sat after the arrow rather than before it. That
 		// is what upstream produces: `x: () => { ... }` becomes `x() { ... }`, keeping the space

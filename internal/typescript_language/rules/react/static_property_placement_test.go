@@ -1015,3 +1015,20 @@ func TestStaticPropertyPlacementMergedReceiverDeclaration(test *testing.T) {
 		staticPropertyPlacementDecode(test, `["static public field"]`))
 	rule_testing.ExpectFindings(test, result, "notStaticClassProp")
 }
+
+// A variable declared without a value holds no class, which its placement has to read as no component.
+func TestStaticPropertyPlacementReadsAVariableWithoutAValue(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		"declare const rows: { propTypes: object }[];\nfor (const Row of rows) {\n    Row.propTypes = {};\n}\n",
+		"let Row: { propTypes: object };\nRow = { propTypes: {} };\nRow.propTypes = {};\n",
+		"declare const Row: { propTypes: object };\nRow.propTypes = {};\n",
+	} {
+		test.Run(source, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, StaticPropertyPlacement,
+				staticPropertyPlacementFile, source, DefaultStaticPropertyPlacementOptions()))
+		})
+	}
+}
