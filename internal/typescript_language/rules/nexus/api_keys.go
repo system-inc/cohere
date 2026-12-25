@@ -65,9 +65,9 @@ type apiKey struct {
 }
 
 // apiKeysOf is the keys of the Api a call makes, in order, and none when it makes none.
-func apiKeysOf(typeChecker *checker.Checker, program rule.Program, call *ast.Node) []apiKey {
+func apiKeysOf(callees *apiCallees, call *ast.Node) []apiKey {
 	object := keysObjectOf(call)
-	if object == nil || !isApiMaker(typeChecker, program, call.Expression()) {
+	if object == nil || !callees.isApiMaker(call.Expression()) {
 		return nil
 	}
 	return spelledKeysOf(object, func(string) bool { return true })
@@ -102,25 +102,6 @@ func spelledKeysOf(object *ast.Node, isWanted func(text string) bool) []apiKey {
 		}
 	}
 	return keys
-}
-
-// isApiMaker reports whether a call's callee is Nexus's fromEntity or group, under whatever name the file has it. What
-// counts is what apiModule exports under those names, wherever the function is written, so each alias on the way from
-// the callee is asked before it is followed.
-func isApiMaker(typeChecker *checker.Checker, program rule.Program, callee *ast.Node) bool {
-	symbol := typeChecker.GetSymbolAtLocation(ast.SkipParentheses(callee))
-	for range apiMakerAliasDepth {
-		switch {
-		case symbol == nil:
-			return false
-		case slices.Contains(apiMakers, symbol.Name()) && isDeclaredInModule(program, apiModule, symbol):
-			return true
-		case symbol.Flags()&ast.SymbolFlagsAlias == 0:
-			return false
-		}
-		symbol = checker.CheckerGetImmediateAliasedSymbol(typeChecker, symbol)
-	}
-	return false
 }
 
 // apiFunctionKindOf is what a key holds, by the class of its value, wherever that value was made: `Api.write({ ... })`

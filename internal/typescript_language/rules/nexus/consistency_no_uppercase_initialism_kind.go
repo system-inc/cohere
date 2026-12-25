@@ -45,20 +45,19 @@ var (
 // among them, `CANCEL`, since no other rule reads an object's keys. A key that isn't UpperCamelCase is left to
 // nexus/consistency-require-api-key-name, whose suggestion spells the initialism too, so a key has one finding. A
 // spelling Nexus would refuse as a key (apiKeyPattern) is not suggested.
-func judgeUppercaseInitialismApiKeys(ruleContext rule.Context, program rule.Program, call *ast.Node) {
-	if ruleContext.TypeChecker == nil || program == nil {
+func judgeUppercaseInitialismApiKeys(ruleContext rule.Context, callees *apiCallees, call *ast.Node) {
+	if callees.typeChecker == nil || callees.program == nil {
 		return
 	}
 	object := keysObjectOf(call)
-	if object == nil {
+	if object == nil || !callees.canMakeApi(call.Expression()) {
 		return
 	}
-	// The keys come first and whose call it is after, since that is the checker's to answer and nearly no object has a
-	// key to report.
+	// The keys come before the checker is asked whose call it is, since nearly no object has a key to report.
 	keys := spelledKeysOf(object, func(text string) bool {
 		return word_casing.WordCased(text) != text && file_name_words.IsPascalCase(text)
 	})
-	if len(keys) == 0 || !isApiMaker(ruleContext.TypeChecker, program, call.Expression()) {
+	if len(keys) == 0 || !callees.isApiMaker(call.Expression()) {
 		return
 	}
 	for _, key := range keys {

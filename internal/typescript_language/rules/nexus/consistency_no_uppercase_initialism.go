@@ -167,6 +167,7 @@ var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 			}
 		}
 		kindReads := &uppercaseInitialismKindReads{readAsExternal: map[*ast.Node]bool{}}
+		callees := apiCalleesOf(ruleContext, ruleContext.Program)
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) { judgeUppercaseInitialismFileName(ruleContext, options) },
 			ast.KindIndexedAccessType: func(node *ast.Node) {
@@ -174,7 +175,7 @@ var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 			},
 			ast.KindEndOfFile: func(node *ast.Node) { judgeUppercaseInitialismKinds(ruleContext, kindReads) },
 			ast.KindCallExpression: func(node *ast.Node) {
-				judgeUppercaseInitialismApiKeys(ruleContext, ruleContext.Program, node)
+				judgeUppercaseInitialismApiKeys(ruleContext, callees, node)
 			},
 			ast.KindParameter: func(node *ast.Node) {
 				judgeUppercaseInitialismParameter(ruleContext, node)

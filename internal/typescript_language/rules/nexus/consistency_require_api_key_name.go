@@ -107,9 +107,10 @@ var ConsistencyRequireApiKeyName = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
 			return nil
 		}
+		callees := apiCalleesOf(ruleContext, ruleContext.Program)
 		return rule.Listeners{
 			ast.KindCallExpression: func(node *ast.Node) {
-				keys := apiKeysOf(ruleContext.TypeChecker, ruleContext.Program, node)
+				keys := apiKeysOf(callees, node)
 				for _, key := range keys {
 					message, isMistaken := apiKeyMessage(key.text, keys, func() apiFunctionKind {
 						return apiFunctionKindOf(ruleContext.TypeChecker, ruleContext.Program, key)
