@@ -15,6 +15,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
+// findingPart is how much of what a run said findingPartLines writes out.
+type findingPart string
+
+const (
+	wholeFinding findingPart = "Whole"
+	// findingWithoutEdits is all but what the edits of fixes and suggestions change.
+	findingWithoutEdits findingPart = "WithoutEdits"
+	// findingEdits is the edits, each under its finding's place and message id. It has no message and no note, since
+	// either may name a line.
+	findingEdits findingPart = "Edits"
+)
+
 // shapesClaimBreach says how a rule's findings on a fixture changed when no file's shape did, or nothing when
 // they held.
 //
@@ -35,6 +47,12 @@ import (
 // A rule that compares places across files answers one of the last two differently, whichever way round the
 // fixture had them. Moving the subject does change its bytes, so there the findings are compared moved back, all but
 // a place at the file's very start, where a rule reports on the file as a whole and which no comment moves.
+//
+// A comment on the subject's first line also takes that line from the code on it, and an edit may turn on that alone:
+// one that deletes a statement takes the line break along when nothing else is on the line. So where only edits
+// changed, the subject is run once more with the comment on lines of its own, and its edits are compared again, without
+// the messages, whose line numbers that comment does move. What this lets by is an edit, on a finding that says the
+// same, which turns on how far along the first line something sits against a place in another file.
 //
 // An edit that does move a file's shape proves nothing, since a cached run would judge the subject again. A comment
 // moves a declaration file's, whose shape is its whole text, and reducing a file moves one that holds a doc comment
@@ -111,15 +129,29 @@ func shapesClaimBreach(
 	if !takesAComment(subjectFileName, files[subjectFileName]) {
 		return ""
 	}
-	subjectMoved := maps.Clone(files)
-	oneLine := strings.ReplaceAll(comment, "\n", " ")
-	subjectMoved[subjectFileName] = oneLine + files[subjectFileName]
-	if got := findingLines(run(subjectMoved), oneLine); got != want {
+	runMovedBy := func(comment string) fixtureRun {
+		subjectMoved := maps.Clone(files)
+		subjectMoved[subjectFileName] = comment + files[subjectFileName]
+		return run(subjectMoved)
+	}
+	changed := func(part findingPart, movedRun fixtureRun, movedBy string) string {
+		want, got := findingPartLines(written, "", part), findingPartLines(movedRun, movedBy, part)
+		if got == want {
+			return ""
+		}
 		return fmt.Sprintf("it compares where things sit in this file with where they sit in another: moving this "+
 			"file down by a comment changed what it found.\nas written:\n%s\nwith the comment, moved back:\n%s",
 			want, got)
 	}
-	return ""
+	oneLine := strings.ReplaceAll(comment, "\n", " ")
+	movedAlong := runMovedBy(oneLine)
+	if changed(wholeFinding, movedAlong, oneLine) == "" {
+		return ""
+	}
+	if breach := changed(findingWithoutEdits, movedAlong, oneLine); breach != "" {
+		return breach
+	}
+	return changed(findingEdits, runMovedBy(comment), comment)
 }
 
 // shapesOf is the shape of each file of a run's program, by the name the fixture gives it.
@@ -175,14 +207,22 @@ func takesAComment(name string, source string) bool {
 	return false
 }
 
-// findingLines writes out everything a run said, a line for each finding, edit and note, with every place moved back by
+// findingLines is findingPartLines for everything a run said.
+func findingLines(run fixtureRun, movedBy string) string {
+	return findingPartLines(run, movedBy, wholeFinding)
+}
+
+// findingPartLines writes out what a run said, a line for each finding, edit and note, with every place moved back by
 // the length of movedBy, the comment the judged file was moved down by, but for the file's start, which stays where it
 // is. An edit that rewrites the file from there holds that comment, and is written without it. The fixture's folder is
 // named for its contents, so a message or note naming it is written without it.
-func findingLines(run fixtureRun, movedBy string) string {
+func findingPartLines(run fixtureRun, movedBy string, part findingPart) string {
 	var lines strings.Builder
 	withoutFolder := func(words string) string { return strings.ReplaceAll(words, run.directory+"/", "") }
 	message := func(message rule.Message) string {
+		if part == findingEdits {
+			return message.Id
+		}
 		return message.Id + ": " + withoutFolder(message.Description)
 	}
 	place := func(position int) int {
@@ -192,6 +232,9 @@ func findingLines(run fixtureRun, movedBy string) string {
 		return position - len(movedBy)
 	}
 	edits := func(fixes []rule.Fix) {
+		if part == findingWithoutEdits {
+			return
+		}
 		for _, fix := range fixes {
 			replacement := fix.Text
 			if movedBy != "" && fix.Range.Pos() == 0 {
@@ -210,6 +253,9 @@ func findingLines(run fixtureRun, movedBy string) string {
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(run.result.Notes)) {
+		if part == findingEdits {
+			break
+		}
 		fmt.Fprintf(&lines, "  note %s: %d\n", withoutFolder(noteMovedBack(key, movedBy)), run.result.Notes[key])
 	}
 	if lines.Len() == 0 {

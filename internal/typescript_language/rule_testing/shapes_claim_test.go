@@ -1,11 +1,14 @@
 package rule_testing
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -221,5 +224,142 @@ func TestAFileWhoseShapeTheCheckMovesIsLeftAsWritten(test *testing.T) {
 			}
 			ExpectFindings(test, RunTypedFiles(test, probe, files, "Subject.ts"), "imported")
 		})
+	}
+}
+
+// seenImport is what an import probe goes by: what is so of the import in its own file, and whether it sits further
+// down than the declaration it names does in the other.
+type seenImport struct {
+	line         int
+	hasOwnLine   bool
+	isFurtherOff bool
+}
+
+// saidOfImport is what an import probe says of it. Its edit deletes the import, and the line break after it when
+// takesLineBreak.
+type saidOfImport struct {
+	message           string
+	suggestionMessage string
+	note              string
+	takesLineBreak    bool
+}
+
+// importEditRule reports the judged file's import as say has it, with an edit, as a fix or as a suggestion.
+func importEditRule(isFix bool, say func(seen seenImport) saidOfImport) rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Name:             "probe-import-edit",
+		NeedsTypeChecker: true,
+		TypeReach:        rule.TypeReachShapes,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindImportSpecifier: func(node *ast.Node) {
+					symbol := ruleContext.TypeChecker.GetSymbolAtLocation(node.Name())
+					declaration := ruleContext.TypeChecker.SkipAlias(symbol).Declarations()[0]
+					imported := ast.FindAncestorKind(node, ast.KindImportDeclaration)
+					statement := rule.TokenRange(ruleContext.SourceFile, imported)
+					text := ruleContext.SourceFile.Text()
+					before := text[strings.LastIndex(text[:statement.Pos()], "\n")+1 : statement.Pos()]
+					line, _ := scanner.GetECMALineAndByteOffsetOfPosition(ruleContext.SourceFile, statement.Pos())
+					said := say(seenImport{
+						line:         line + 1,
+						hasOwnLine:   before == "" && strings.HasPrefix(text[statement.End():], "\n"),
+						isFurtherOff: declaration.Pos() < statement.Pos(),
+					})
+					end := statement.End()
+					if said.takesLineBreak {
+						end++
+					}
+					if said.note != "" {
+						ruleContext.RecordNote(said.note)
+					}
+					message := rule.Message{Id: "import", Description: "An import" + said.message}
+					fix := rule.Fix{Range: core.NewTextRange(statement.Pos(), end)}
+					if isFix {
+						ruleContext.ReportRangeWithFixes(statement, message, fix)
+						return
+					}
+					ruleContext.ReportRangeWithSuggestions(statement, message, rule.Suggestion{
+						Message: rule.Message{Id: "delete", Description: "Delete it" + said.suggestionMessage},
+						Fixes:   []rule.Fix{fix},
+					})
+				},
+			}
+		},
+	}
+}
+
+// TestAnEditThatTurnsOnItsOwnLineKeepsItsClaim covers edits that read only the judged file, and change when a comment
+// stands before the first statement on its line, or above it.
+func TestAnEditThatTurnsOnItsOwnLineKeepsItsClaim(test *testing.T) {
+	test.Parallel()
+	onLine := func(seen seenImport) string { return " on line " + strconv.Itoa(seen.line) }
+	for name, say := range map[string]func(seen seenImport) saidOfImport{
+		"it takes its line break along": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: seen.hasOwnLine}
+		},
+		"it does, and the message names its line": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: seen.hasOwnLine, message: onLine(seen)}
+		},
+		"it does, and the suggestion names its line": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: seen.hasOwnLine, suggestionMessage: onLine(seen)}
+		},
+		"it does, and a note names its line": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: seen.hasOwnLine, note: "seen" + onLine(seen)}
+		},
+		"it differs on the file's first line": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: seen.line == 1}
+		},
+	} {
+		for _, isFix := range []bool{true, false} {
+			if breach := breachOf(test, importEditRule(isFix, say), shapesClaimFixture(0, 9)); breach != "" {
+				test.Errorf("%s, as a fix %v: expected no breach, got %q", name, isFix, breach)
+			}
+		}
+	}
+}
+
+// TestARuleComparingPlacesBesideAnEditBreaksItsClaim covers a comparison across files that only the edit shows, and one
+// shown beside an edit that changes for a reason of its own.
+func TestARuleComparingPlacesBesideAnEditBreaksItsClaim(test *testing.T) {
+	test.Parallel()
+	anotherLine := regexp.MustCompile(`on line (?:[02-9]|1[0-9])`)
+	further := func(seen seenImport) string {
+		if seen.isFurtherOff {
+			return " further off"
+		}
+		return ""
+	}
+	for name, say := range map[string]func(seen seenImport) saidOfImport{
+		"the edit": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: !seen.isFurtherOff}
+		},
+		"the message": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: seen.hasOwnLine, message: further(seen)}
+		},
+		"the note": func(seen seenImport) saidOfImport {
+			return saidOfImport{takesLineBreak: seen.hasOwnLine, note: "seen" + further(seen)}
+		},
+	} {
+		for _, isFix := range []bool{true, false} {
+			probe := importEditRule(isFix, func(seen seenImport) saidOfImport {
+				said := say(seen)
+				said.message += " on line " + strconv.Itoa(seen.line)
+				return said
+			})
+			breach := breachOf(test, probe, shapesClaimFixture(0, 9))
+			if !strings.Contains(breach, "compares where things sit") {
+				test.Errorf("%s, as a fix %v: expected moving the subject to change it, got %q", name, isFix, breach)
+			}
+			if anotherLine.MatchString(breach) {
+				test.Errorf("%s, as a fix %v: the breach names another line than the judged file's: %q",
+					name, isFix, breach)
+			}
+		}
+	}
+	suggested := importEditRule(false, func(seen seenImport) saidOfImport {
+		return saidOfImport{takesLineBreak: seen.hasOwnLine, suggestionMessage: further(seen)}
+	})
+	if breach := breachOf(test, suggested, shapesClaimFixture(0, 9)); !strings.Contains(breach, "compares where") {
+		test.Errorf("the suggestion's message: expected moving the subject to change it, got %q", breach)
 	}
 }
