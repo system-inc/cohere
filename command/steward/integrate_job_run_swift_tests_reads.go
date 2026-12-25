@@ -29,9 +29,8 @@ const swiftTestsMessageDepth = 32
 // swiftTestsReads is the input lines of what the Swift tests read of swift_tests_read_paths.Policy, at listing's
 // revision of root's repository:
 //
-//   - each file under swift_tests_read_paths.Policy, outside swift_tests_read_paths.Messages, whose name doesn't end
-//     `.go`, by its object: the word lists and vocabularies the Swift tests compare byte for byte, and no Swift test
-//     reads Go there;
+//   - each of swift_tests_read_paths.PolicyFiles, by its object: the word lists and vocabularies the Swift tests
+//     compare byte for byte, and none that only another language's rules read;
 //   - each entry directly in swift_tests_read_paths.Messages whose name ends `.json`, as RuleMessagesTests lists them,
 //     by its object, but a file swiftTestsMessageReachesNoSwiftRule proves names no Swift rule.
 //
@@ -62,7 +61,7 @@ func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
 			if !strings.Contains(name, "/") && strings.HasSuffix(name, ".json") {
 				messages[entryPath] = object
 			}
-		case mode != git_tree.ModeTree && !strings.HasSuffix(entryPath, ".go"):
+		case mode != git_tree.ModeTree && slices.Contains(swift_tests_read_paths.PolicyFiles, entryPath):
 			inputs = append(inputs, entryPath+" "+object)
 		}
 	}

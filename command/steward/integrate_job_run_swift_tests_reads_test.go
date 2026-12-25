@@ -20,14 +20,15 @@ import (
 const swiftTestsRule = "internal/typescript_language/rules/nexus/alpha.go"
 
 // swiftTestsReadsTree is a tree with every kind of file the Swift tests' key reads of policy, and beside them the
-// kinds it leaves out: a TypeScript rule, its test and its documentation, policy's Go, a message only TypeScript
-// renders, and a messages file below the directory RuleMessagesTests lists.
+// kinds it leaves out: a TypeScript rule, its test and its documentation, policy's Go, a word list no Swift test
+// reads, a message only TypeScript renders, and a messages file below the directory RuleMessagesTests lists.
 var swiftTestsReadsTree = map[string]string{
 	swiftTestsRule: "package nexus\n\nvar Alpha = Rule{\n\tName: \"nexus/alpha\",\n}\n\n" +
 		"func alpha() int { return 1 }\n",
 	"internal/typescript_language/rules/nexus/alpha_test.go": "Rule{Name: \"nexus/fixture\"}\n",
 	"internal/typescript_language/rules/nexus/alpha.md":      "# alpha\n",
 	"policy/Words.txt":                  "alpha\n",
+	"policy/Verbs.txt":                  "add\n",
 	"policy/words.go":                   "package policy\n",
 	"policy/messages/swift.json":        `{"rules": {"Swift": "s", "TypeScript": "nexus/s"}, "messages": {}}`,
 	"policy/messages/escaped.json":      `{"rules": {"\u0053wift": "e"}, "messages": {}}`,
@@ -37,9 +38,9 @@ var swiftTestsReadsTree = map[string]string{
 }
 
 // The Swift tests' key moves with every policy file the Swift tests compare, and holds for what they never read
-// (#51pncv9, #ycqg4sc): a TypeScript rule's code, its name, its tests and documentation, policy's Go, and a message no
-// Swift rule renders. A messages file the key can't prove is TypeScript's alone is keyed: one that fails to parse, or
-// holds a number, a key twice, an escape or the word Swift.
+// (#51pncv9, #ycqg4sc): a TypeScript rule's code, its name, its tests and documentation, policy's Go, a word list only
+// another language's rules read, and a message no Swift rule renders. A messages file the key can't prove is
+// TypeScript's alone is keyed: one that fails to parse, or holds a number, a key twice, an escape or the word Swift.
 func TestTheSwiftTestsKeyMovesWithWhatTheyReadOfPolicy(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, swiftTestsReadsTree)
@@ -75,7 +76,11 @@ func TestTheSwiftTestsKeyMovesWithWhatTheyReadOfPolicy(test *testing.T) {
 		{"a rule source added with a name", "internal/typescript_language/rules/nexus/added.go",
 			func(string) string { return "Rule{Name: \"nexus/added\"}\n" }, false},
 		{"a vocabulary", "policy/Words.txt", func(was string) string { return was + "beta\n" }, true},
-		{"a policy file added", "policy/Shouting.json", func(string) string { return "[]\n" }, true},
+		{"a vocabulary they read, added", "policy/Shouting.json", func(string) string { return "[]\n" }, true},
+		{"a word list only another language reads", "policy/Verbs.txt",
+			func(was string) string { return was + "deduct\n" }, false},
+		{"such a word list added", "policy/NotVerbs.txt", func(string) string { return "add\n" }, false},
+		{"a notice added", "policy/Verbs.NOTICE", func(string) string { return "Public domain.\n" }, false},
 		{"a Swift rule's message", "policy/messages/swift.json",
 			func(was string) string { return strings.Replace(was, `"s"`, `"t"`, 1) }, true},
 		{"a Swift rule spelled by an escape", "policy/messages/escaped.json",

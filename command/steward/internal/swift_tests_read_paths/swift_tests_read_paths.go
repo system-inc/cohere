@@ -17,9 +17,15 @@ const Package = "swift_language"
 var Files = []string{"documentation/contract/testdata", "internal/gitignore/testdata/index",
 	"internal/text_rules/conformance"}
 
-// Policy is the vocabularies and message catalog the Swift tests hold their compiled-in copies to, its messages under
-// Messages.
+// Policy is the vocabularies and message catalog the Swift tests hold their compiled-in copies to: PolicyFiles, and the
+// messages under Messages.
 const (
 	Policy   = "policy"
 	Messages = Policy + "/messages"
 )
+
+// PolicyFiles are the files of Policy, outside Messages, that a Swift test reads, sorted. The rest are for other
+// languages' rules, so a word list added for one runs no Swift test. A Swift test that reads another adds it here, or
+// a change to it alone replays a pass that never read it.
+var PolicyFiles = []string{Policy + "/Abbreviations.json", Policy + "/Brands.json", Policy + "/KeywordTerms.json",
+	Policy + "/NameWords.json", Policy + "/Shouting.json", Policy + "/Words.txt"}
