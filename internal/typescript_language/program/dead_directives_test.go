@@ -239,6 +239,37 @@ func TestDeadDisableFixFindsTheReasonWhereTheParserDoes(test *testing.T) {
 			"/* eslint-disable test-live, test-quiet -- why\n * more */\ndebugger;\n",
 			"/* eslint-disable test-live -- why\n * more */\ndebugger;\n",
 		},
+		// Only the names are rewritten, so every star that opens a line stays (#1wj7gna).
+		{
+			"a star before a reason on a later line",
+			"/* eslint-disable test-live, test-quiet\n   * -- why\n */\ndebugger;\n",
+			"/* eslint-disable test-live\n   * -- why\n */\ndebugger;\n",
+		},
+		{
+			"a star before a reason on a later CRLF line",
+			"/* eslint-disable test-live, test-quiet\r\n * -- why\r\n */\r\ndebugger;\r\n",
+			"/* eslint-disable test-live\r\n * -- why\r\n */\r\ndebugger;\r\n",
+		},
+		{
+			"a star closing a block with no reason",
+			"/* eslint-disable test-live, test-quiet\n *\n */\ndebugger;\n",
+			"/* eslint-disable test-live\n *\n */\ndebugger;\n",
+		},
+		{
+			"names on lines of their own",
+			"/* eslint-disable test-quiet,\n * test-live\n * -- why */\ndebugger;\n",
+			"/* eslint-disable test-live\n *\n * -- why */\ndebugger;\n",
+		},
+		{
+			"a directive that starts on the block's second line",
+			"/*\n * eslint-disable test-live, test-quiet\n * -- why\n */\ndebugger;\n",
+			"/*\n * eslint-disable test-live\n * -- why\n */\ndebugger;\n",
+		},
+		{
+			"a comma after the last name",
+			"// eslint-disable-next-line test-live, test-quiet, -- why\ndebugger;\n",
+			"// eslint-disable-next-line test-live -- why\ndebugger;\n",
+		},
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
 			test.Parallel()
