@@ -1,4 +1,22 @@
 {
     "rule": "no-inline-comments",
+    "firing": {
+        "file": "/repository/source/DirectiveSpellings.ts",
+        "source": "var a = 1; // coherent no-debugger\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 12,
+                "endLine": 1,
+                "endColumn": 35,
+                "messageId": "unexpectedInlineComment",
+                "message": "This comment shares a line with code. A trailing comment is the first thing lost when a line is wrapped, reordered, or moved, because it belongs to a position rather than to a statement, and it pushes the line past whatever width the rest of the file keeps to. Put it on its own line above the code it describes, where it survives the next edit and where a reader looking for it does not have to scan to the right margin."
+            }
+        ]
+    },
+    "clean": {
+        "file": "/repository/source/DirectiveSpellings.ts",
+        "source": "var a = 1; // cohere-enable no-debugger\n"
+    },
     "assertedMessageIds": ["unexpectedInlineComment"]
 }
