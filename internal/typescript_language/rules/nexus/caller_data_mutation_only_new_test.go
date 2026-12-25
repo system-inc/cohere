@@ -216,6 +216,117 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 	})
 }
 
+// Putting something in the value before the call, by a statement that does nothing else, is no reading of it. Whatever
+// uses what such a statement gives, stands after the call or may run at another time is.
+func TestAHelperHandedAValueThatIsFilledFirst(test *testing.T) {
+	test.Parallel()
+
+	in := func(statements string) []string {
+		return []string{callerDataMutationDealing("const kept: EntryInterface[] = []; " + statements)}
+	}
+	table := func(statements string) []string {
+		return []string{
+			"function drop(table: Record<string, number>): number { delete table['a']; return 1; }",
+			"export function counted(names: string[]): unknown { const totals: Record<string, number> = {}; " +
+				statements + " }",
+		}
+	}
+	callerDataMutationRunTurnRows(test, []callerDataMutationTurnRow{
+		{"by a push", in("kept.push(entries[0]!); return turn(kept);"), true},
+		{"by a push in a loop", in("for(const entry of entries) { if(isNew) kept.push(entry); } return turn(kept);"),
+			true},
+		{"by an element", in("kept[0] = entries[0]!; return turn(kept);"), true},
+		{"by an element at the end", in("kept[kept.length] = entries[0]!; return turn(kept);"), true},
+		{"by its length, stepped", in("kept.length++; --kept.length; return turn(kept);"), true},
+		{"by `Object.assign`", in("Object.assign(kept, entries); return turn(kept);"), true},
+		{"in order", in("kept.push(...entries); kept.sort(); return turn(kept);"), true},
+		{"with a cast around it", in("(kept as unknown[]).push(1); return turn(kept);"), true},
+		{"under a name of its own first", in("const made = kept; kept.push(entries[0]!); return turn(made);"), true},
+		{"and the answer taken back and filled again", []string{callerDataMutationDealing(
+			"let kept = [...entries]; kept.pop(); kept = turn(kept); kept.pop(); kept = turn(kept); return kept;",
+		)}, true},
+
+		{"by a push whose answer is kept", in("const size = kept.push(entries[0]!); use(size); return turn(kept);"),
+			false},
+		{"by a push whose answer is handed on", in("use(kept.push(entries[0]!)); return turn(kept);"), false},
+		{"by a push that decides something", in("kept.push(entries[0]!) && use(1); return turn(kept);"), false},
+		{"after the call", in("const next = turn(kept); kept.push(entries[0]!); return next;"), false},
+		{"by a function that may run later", in(
+			"const add = (): void => { kept.push(entries[0]!); }; use(add); return turn(kept);"), false},
+		{"outside a loop the call stands in", in(
+			"kept.push(entries[0]!); for(const entry of entries) use([entry, turn(kept)]); return 1;"), false},
+		{"with itself read whole", in("const other: unknown[] = []; other.push(kept); return [turn(kept), other];"),
+			false},
+		{"with itself put in it", in("(kept as unknown[])[0] = kept; return turn(kept);"), false},
+		{"with a function that reads it", in(
+			"(kept as unknown[]).push(() => kept.length); return turn(kept);"), false},
+		{"with what an element holds", in("kept.push(...entries); kept[0]!.position = 1; return turn(kept);"), false},
+	})
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"by a key", table("totals['a'] = 1; return drop(totals);"), nil},
+		{"by a count", table("for(const name of names) totals[name] = (totals[name] ?? 0) + 1; return drop(totals);"),
+			nil},
+		{"by a count, added to", table("for(const name of names) totals[name]! += 1; return drop(totals);"), nil},
+		{"by a key taken away", table("delete totals['b']; return drop(totals);"), nil},
+		{"by a count that is read", table("const one = totals['a']; use(one); return drop(totals);"),
+			[]string{"table['a']"}},
+	})
+}
+
+// What a function of the file answers is new where each of its answers is made there, and nothing else holds one.
+func TestAHelperHandedWhatAFunctionMakes(test *testing.T) {
+	test.Parallel()
+
+	// from is a function called `fresh` with a body, whose answer `turn` is handed.
+	from := func(statements string) []string {
+		return []string{
+			"const held: number[] = [];", "let last: number[] = [];",
+			"function fresh(given: number[], count: number): number[] { " + statements + " }",
+			"export function dealt(given: number[]): unknown { return turn(fresh(given, 1)); }",
+		}
+	}
+	callerDataMutationRunTurnRows(test, []callerDataMutationTurnRow{
+		{"a literal", from("return [count];"), true},
+		{"a copy of what it's handed", from("return given.slice(count);"), true},
+		{"a list it fills", from(
+			"const made: number[] = []; for(let at = 0; at < count; at += 1) made.push(at); return made;"), true},
+		{"one of two", from("if(count > 1) return []; return count > 0 ? [count] : [...given];"), true},
+		{"an arrow with no braces", []string{
+			"const fresh = (count: number): number[] => [count];", "use(turn(fresh(1)));",
+		}, true},
+		{"what another function makes", []string{
+			"function made(): number[] { return [1]; }", "function fresh(): number[] { return made(); }",
+			"use(turn(fresh()));",
+		}, true},
+
+		{"what it's handed", from("return given;"), false},
+		{"what it's handed, on one way out", from("if(count > 1) return given; return [];"), false},
+		{"what the module holds", from("return count > 1 ? held : [];"), false},
+		{"a list it also keeps", from("const made = [count]; last = made; return made;"), false},
+		{"a list it keeps as it's made", from("return last = [count];"), false},
+		{"a list a function it leaves behind reads", from(
+			"const made = [count]; use(() => made.length); return made;"), false},
+		{"a method that a subclass may change", []string{
+			"export class Shelf { fresh(): number[] { return [1]; } show(): void { use(turn(this.fresh())); } }",
+		}, false},
+	})
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"what the helper itself answers, which the module holds", []string{
+			"const held: number[] = [];",
+			"function drop(items: number[]): number[] { items.pop(); return held; }",
+			"use(drop(drop([1])));",
+		}, []string{"items.pop"}},
+		{"what the helper itself answers, which it makes", []string{
+			"function drop(items: number[]): number[] { items.pop(); return items.slice(); }",
+			"use(drop(drop([1])));",
+		}, nil},
+		{"what the helper itself answers, by another name", []string{
+			"function drop(items: number[]): number[] { const mine = items; mine[0] = mine[1]!; use(mine[0]); return mine; }",
+			"use(drop(drop([1])));",
+		}, nil},
+	})
+}
+
 // The calls that can be seen have to be all there are, every one of them has to hand over something new, and there has
 // to be one from outside.
 func TestEveryCallOfAHelperHasToHandOverSomethingNew(test *testing.T) {
@@ -301,6 +412,17 @@ func TestARecursiveHelperIsJudgedByTheCallsFromOutside(test *testing.T) {
 			"const count = (items: number[], left: number): number[] => { items.push(left); return left > 0 ? other(items, left) : items; };",
 			"const other = (items: number[], left: number): number[] => { count(items, left - 1); return [left]; };",
 			"use(count([], 3));",
+		}, nil},
+		{"two that call each other, the second keeping what it hands on", []string{
+			"let held: number[] = [];",
+			"const odd = (items: number[], left: number): void => { items.push(left); if(left > 0) even([], left - 1); };",
+			"const even = (items: number[], left: number): void => { held = items; odd(items, left - 1); };",
+			"odd([], 3); use(held);",
+		}, []string{"items.push"}},
+		{"it hands itself what it was handed or what the module holds", []string{
+			"const held: number[] = [];",
+			"const fill = (items: number[], left: number): void => { use(left); items.push(left); if(left > 0) fill(left > 1 ? items : held, left - 1); };",
+			"fill([], 3);",
 		}, []string{"items.push"}},
 		{"it hands itself a part of what it was handed", []string{
 			"interface TreeInterface { name: string; child?: TreeInterface }",
@@ -324,8 +446,9 @@ func TestARecursiveHelperIsJudgedByTheCallsFromOutside(test *testing.T) {
 	})
 }
 
-// What else the helper does is held to what a quiet helper is held to, and it has to give back what it changed, itself.
-func TestAHelperThatGivesBackWhatItChanged(test *testing.T) {
+// Only a change to the new value itself is nobody's to see. What the helper gives back, or whether it does, has no part
+// in it. What leaves a helper has rows of its own (caller_data_mutation_leaving_test.go).
+func TestAHelperThatIsOnlyHandedNewValues(test *testing.T) {
 	test.Parallel()
 
 	callerDataMutationRunRows(test, []callerDataMutationRow{
@@ -390,11 +513,11 @@ func TestAHelperThatGivesBackWhatItChanged(test *testing.T) {
 		}, []string{"items.reverse"}},
 		{"it gives back something else", []string{
 			"function drop(items: number[]): number { items.pop(); return items.length; }", "use(drop([1]));",
-		}, []string{"items.pop"}},
+		}, nil},
 		{"it gives back something else on one way out", []string{
 			"function turn(items: number[]): number[] { if(items.length > 9) return []; items.reverse(); return items; }",
 			"use(turn([1]));",
-		}, []string{"items.reverse"}},
+		}, nil},
 		{"handed one new list in two places", []string{
 			"function pair(items: number[], others: number[]): number[] { items.push(...others); return items; }",
 			"const kept = [1, 2];", "use(pair(kept, kept));",
@@ -406,7 +529,7 @@ func TestAHelperThatGivesBackWhatItChanged(test *testing.T) {
 		{"it gives back the other list", []string{
 			"function move(from: number[], into: number[]): number[] { into.push(from.pop() ?? 0); return into; }",
 			"use(move([1], []));",
-		}, []string{"from.pop"}},
+		}, nil},
 	})
 }
 

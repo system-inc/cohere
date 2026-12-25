@@ -1,21 +1,23 @@
 package nexus
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// A helper that changes what it's handed and gives it back, `shuffle(items)`, looks as if it made a second value, so
-// its change is reported where it's written. Where the file keeps the helper to itself and only ever hands it something
-// new, `shuffle([...cards])`, nobody is left to be surprised, and nexus/correctness-no-caller-data-mutation is quiet.
+// Can anybody outside a helper see that it changed what it was handed? Where the file keeps the helper to itself, only
+// ever hands it something new, `shuffle([...cards])`, and the helper lets nobody else have that
+// (callerDataMutationLeaving), nobody is left to be surprised, and nexus/correctness-no-caller-data-mutation is quiet.
+// What else the helper does, and whether it gives the value back, has no part in it.
 //
 // Something new that has a name counts only where nothing else reads the name. In `const kept = [...cards]; const dealt
-// = shuffle(kept); compare(kept, dealt)` the surprise is whole, though nobody's caller is in it.
+// = shuffle(kept); compare(kept, dealt)` the surprise is whole, though nobody's caller is in it. Putting something in
+// it first, `chain.push(folder);`, is no reading.
 
 // callerDataMutationMakers are the default library's methods that give back a new list or object, by the interface that
 // declares them.
@@ -41,7 +43,8 @@ var callerDataMutationGivingBack = map[string]bool{
 	"sort": true, "reverse": true, "fill": true, "copyWithin": true, "set": true, "add": true,
 }
 
-// callerDataMutationOnlyNew asks one question about one helper: is every value its calls hand over new?
+// callerDataMutationOnlyNew asks about one change of one helper: is every value its calls hand over new, and does the
+// helper keep it to itself?
 type callerDataMutationOnlyNew struct {
 	ruleContext rule.Context
 	helpers     *callerDataMutationHelpers
@@ -50,14 +53,17 @@ type callerDataMutationOnlyNew struct {
 	// cycle are the functions that call each other round in a ring with the helper, itself among them. A call from one
 	// of them that hands on what it was handed says nothing, and the calls from outside decide.
 	cycle []*ast.Node
+	// taken are the parameters the ring takes the value by.
+	taken map[*ast.Node]bool
+	// inside are the names that may hold the value within the helper, all of whose uses have been followed.
+	inside map[*ast.Symbol]bool
 }
 
-// callerDataMutationIsOnlyHandedNew says whether a change in a helper that gives back what it changed is only ever made
-// to something new. Only a change to the value itself counts: `items[0].isSeen = true` in a list just made is a change
+// callerDataMutationIsOnlyHandedNew says whether a change in a helper is only ever made to something new that nobody
+// else gets to see. Only a change to the value itself counts: `items[0].isSeen = true` in a list just made is a change
 // to the caller's own card.
 func callerDataMutationIsOnlyHandedNew(
 	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
 	helpers *callerDataMutationHelpers,
 	change callerDataMutationChange,
 ) bool {
@@ -71,9 +77,15 @@ func callerDataMutationIsOnlyHandedNew(
 	if cycle == nil {
 		cycle = []*ast.Node{change.helper}
 	}
-	only := callerDataMutationOnlyNew{ruleContext: ruleContext, helpers: helpers, change: change, cycle: cycle}
-	helpers.onlyHandedNew[change] = only.givesItBack(change, map[callerDataMutationChange]bool{}) &&
-		only.isEveryCallNew() && !helpers.doesMore(ruleContext, markers, change.helper)
+	only := callerDataMutationOnlyNew{
+		ruleContext: ruleContext,
+		helpers:     helpers,
+		change:      change,
+		cycle:       cycle,
+		taken:       map[*ast.Node]bool{},
+		inside:      map[*ast.Symbol]bool{},
+	}
+	helpers.onlyHandedNew[change] = only.isEveryCallNew()
 	return helpers.onlyHandedNew[change]
 }
 
@@ -81,70 +93,6 @@ func callerDataMutationIsOnlyHandedNew(
 // element or a property's object inside it.
 func callerDataMutationIsToTheValueItself(change callerDataMutationChange) bool {
 	return change == callerDataMutationChange{helper: change.helper, position: change.position}
-}
-
-// givesItBack says whether a function of the cycle gives back the value it was handed and changed, wherever it gives
-// back anything.
-//
-// Mutates: asked the recursion keeps each change it has asked about, so a helper that gives back its own answer ends
-func (only callerDataMutationOnlyNew) givesItBack(
-	change callerDataMutationChange,
-	asked map[callerDataMutationChange]bool,
-) bool {
-	if asked[change] {
-		return true
-	}
-	asked[change] = true
-	body := change.helper.Body()
-	if body.Kind != ast.KindBlock {
-		return only.isTheChanged(body, change, asked)
-	}
-	isGiven := false
-	isAnother := ast.ForEachReturnStatement(body, func(statement *ast.Node) bool {
-		given := statement.Expression()
-		isGiven = isGiven || given != nil
-		return given != nil && !only.isTheChanged(given, change, asked)
-	})
-	return isGiven && !isAnother
-}
-
-// isTheChanged says whether an expression is the value a function was handed and changed: by whatever name, or as what
-// another of the cycle gives back of it, `return sortRange(items, low, high)`.
-//
-// Mutates: asked as givesItBack does, whose recursion this is part of
-func (only callerDataMutationOnlyNew) isTheChanged(
-	expression *ast.Node,
-	change callerDataMutationChange,
-	asked map[callerDataMutationChange]bool,
-) bool {
-	value := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
-	if holder := only.givenBackBy(value); holder != nil {
-		return only.isTheChanged(holder, change, asked)
-	}
-	if value.Kind == ast.KindConditionalExpression {
-		conditional := value.AsConditionalExpression()
-		return only.isTheChanged(conditional.WhenTrue, change, asked) &&
-			only.isTheChanged(conditional.WhenFalse, change, asked)
-	}
-	if callee := only.helpers.graph.callee[value]; callee != nil && slices.Contains(only.cycle, callee) {
-		place := slices.IndexFunc(value.Arguments(), func(argument *ast.Node) bool {
-			return only.isTheChanged(argument, change, asked)
-		})
-		return place >= 0 && place < len(callee.Parameters()) &&
-			only.givesItBack(callerDataMutationChange{helper: callee, position: place}, asked)
-	}
-	reached := correctnessNoCallerDataMutationOrigin(
-		only.ruleContext,
-		value,
-		0,
-		"",
-		callerDataMutationNewWalk(only.helpers.program, true),
-	)
-	if reached == nil {
-		return false
-	}
-	given, isRead := only.helpers.changeOf(only.ruleContext, reached)
-	return isRead && given == change
 }
 
 // givenBackBy is what a call of the library's changes and gives back, `items` in `items.sort(byName)` and `notices` in
@@ -158,43 +106,67 @@ func (only callerDataMutationOnlyNew) givenBackBy(value *ast.Node) *ast.Node {
 	return write.holder
 }
 
-// isEveryCallNew says whether every call from outside hands over something new, of which there has to be one, in a file
-// that keeps the helper to itself.
+// isEveryCallNew says whether every call from outside hands over something new, of which there has to be one, and
+// nothing in the ring lets it out. A call within the ring hands on what its own function was handed, so that one's
+// calls are asked about too.
 func (only callerDataMutationOnlyNew) isEveryCallNew() bool {
 	graph := only.helpers.graph
+	if !only.keepsInside(only.change) {
+		return false
+	}
 	isCalled := false
-	seen := map[callerDataMutationChange]bool{only.change: true}
 	pending := []callerDataMutationChange{only.change}
 	for len(pending) > 0 {
 		current := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		if !only.isKeptInFile(current.helper) {
-			return false
-		}
 		for _, call := range graph.callers[current.helper] {
-			isInside := slices.Contains(only.cycle, graph.caller[call])
-			isCalled = isCalled || !isInside
-			for _, handed := range callerDataMutationHandedOver(call, current) {
+			isCalled = isCalled || !slices.Contains(only.cycle, graph.caller[call])
+			everything := callerDataMutationHandedOver(call, current)
+			usual := callerDataMutationParameterOf(current).Initializer()
+			if len(everything) == 0 && usual != nil && !only.isNew(usual, usual, map[*ast.Node]bool{}) {
+				// A call that leaves the argument out hands over the parameter's default.
+				return false
+			}
+			for _, handed := range everything {
 				reached := handed.origin(only.ruleContext, callerDataMutationNewWalk(only.helpers.program, true))
-				if reached == nil {
-					if handed.depth != 0 || !only.isNew(handed.expression, call, map[*ast.Symbol]bool{}) {
+				if reached != nil {
+					outer, isRead := only.helpers.changeOf(only.ruleContext, reached)
+					if !isRead || !slices.Contains(only.cycle, outer.helper) ||
+						!callerDataMutationIsToTheValueItself(outer) {
 						return false
 					}
-					continue
+					if !only.taken[callerDataMutationParameterOf(outer)] {
+						if !only.keepsInside(outer) {
+							return false
+						}
+						pending = append(pending, outer)
+					}
 				}
-				outer, isRead := only.helpers.changeOf(only.ruleContext, reached)
-				if !isRead || !slices.Contains(only.cycle, outer.helper) ||
-					!callerDataMutationIsToTheValueItself(outer) {
+				if handed.depth != 0 || !only.isNew(handed.expression, call, map[*ast.Node]bool{}) {
 					return false
-				}
-				if !seen[outer] {
-					seen[outer] = true
-					pending = append(pending, outer)
 				}
 			}
 		}
 	}
 	return isCalled
+}
+
+// keepsInside says whether a function of the ring lets nobody see what it's handed: the file keeps the function to
+// itself, and the value doesn't leave it. Its parameter is taken to hold something new from then on, which is what
+// isEveryCallNew goes on to ask of each call.
+func (only callerDataMutationOnlyNew) keepsInside(change callerDataMutationChange) bool {
+	if !only.isKeptInFile(change.helper) {
+		return false
+	}
+	only.taken[callerDataMutationParameterOf(change)] = true
+	names, stays := callerDataMutationFollow(only.ruleContext, only.helpers, change)
+	maps.Copy(only.inside, names)
+	return stays
+}
+
+// callerDataMutationParameterOf is the parameter a change is made through.
+func callerDataMutationParameterOf(change callerDataMutationChange) *ast.Node {
+	return change.helper.Parameters()[change.position]
 }
 
 // isKeptInFile says whether every call of a function can be seen here: it's exported in no way, it's no method another
@@ -212,14 +184,15 @@ func (only callerDataMutationOnlyNew) isKeptInFile(function *ast.Node) bool {
 // isNew says whether an expression, handed over by call or given to a name that is, makes its value there, so that
 // nothing else holds it. Anything that can't be told is not new.
 //
-// Mutates: seen the recursion keeps each name it has asked about, so one that takes its own value back ends
-func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node, seen map[*ast.Symbol]bool) bool {
+// Mutates: seen the recursion keeps each name and each function it has asked about, so one that takes its own value
+// back ends
+func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
 	value := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
 	switch value.Kind {
 	case ast.KindArrayLiteralExpression, ast.KindObjectLiteralExpression:
 		return true
 	case ast.KindNewExpression:
-		return only.isCollection(value.Expression())
+		return callerDataMutationIsCollection(only.ruleContext, only.helpers.program, value.Expression())
 	case ast.KindConditionalExpression:
 		conditional := value.AsConditionalExpression()
 		return only.isNew(conditional.WhenTrue, call, seen) && only.isNew(conditional.WhenFalse, call, seen)
@@ -235,22 +208,27 @@ func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node
 	return false
 }
 
-// isCollection says whether a `new` is of one of callerDataMutationCollections, the language's own by who declares it,
-// `new Map(notices)`.
-func (only callerDataMutationOnlyNew) isCollection(class *ast.Node) bool {
+// callerDataMutationIsCollection says whether a `new` is of one of callerDataMutationCollections, the language's own by
+// who declares it, `new Map(notices)`.
+func callerDataMutationIsCollection(ruleContext rule.Context, program rule.Program, class *ast.Node) bool {
 	name := ast.SkipParentheses(class)
 	return name.Kind == ast.KindIdentifier && callerDataMutationCollections[name.Text()] &&
-		rule.IsDeclaredByTheLanguage(only.helpers.program, only.ruleContext.TypeChecker.GetSymbolAtLocation(name))
+		rule.IsDeclaredByTheLanguage(program, ruleContext.TypeChecker.GetSymbolAtLocation(name))
 }
 
-// isResultNew says whether what a call gives back is new: the helper's own answer where what it's handed is, a list or
+// callerDataMutationIsStructuredClone says whether a called name is the host's own `structuredClone`.
+func callerDataMutationIsStructuredClone(ruleContext rule.Context, callee *ast.Node) bool {
+	return callee.Text() == "structuredClone" &&
+		rule.IsDeclaredOnlyInDeclarationFiles(ruleContext.TypeChecker.GetSymbolAtLocation(callee))
+}
+
+// isResultNew says whether what a call gives back is new: what a function of the file answers where that is, a list or
 // an object the library makes, or one it changes and gives back.
 //
 // Mutates: seen as isNew does, whose recursion this is part of
-func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.Node, seen map[*ast.Symbol]bool) bool {
-	if only.helpers.graph.callee[result] == only.change.helper {
-		handed := callerDataMutationHandedOver(result, only.change)
-		return len(handed) == 1 && handed[0].depth == 0 && only.isNew(handed[0].expression, result, seen)
+func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
+	if function := only.helpers.graph.callee[result]; function != nil {
+		return only.isAnswerNew(function, seen)
 	}
 	if holder := only.givenBackBy(result); holder != nil {
 		return only.isNew(holder, call, seen)
@@ -260,28 +238,53 @@ func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.No
 	case ast.KindPropertyAccessExpression:
 		return correctnessNoCallerDataMutationIsWriter(only.ruleContext, callee.Name(), callerDataMutationMakers)
 	case ast.KindIdentifier:
-		return callee.Text() == "structuredClone" &&
-			rule.IsDeclaredOnlyInDeclarationFiles(only.ruleContext.TypeChecker.GetSymbolAtLocation(callee))
+		return callerDataMutationIsStructuredClone(only.ruleContext, callee)
 	}
 	return false
 }
 
-// isNameNew says whether a name holds something new that only call reads: every value it's ever given is new, call runs
-// once for each time it's made, and no other mention could show the change. One that takes the answer back, `deck =
-// shuffle(deck)`, may be read afterwards, since what it holds then is the answer.
+// isAnswerNew says whether every answer of a function is new, `freshDeck()`. What the helper itself was handed counts,
+// since each of its calls is asked for something new, and what any other function was handed doesn't.
 //
 // Mutates: seen as isNew does, whose recursion this is part of
-func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, seen map[*ast.Symbol]bool) bool {
-	symbol := reference.ReadSymbol(only.ruleContext.TypeChecker, name)
-	if seen[symbol] {
+func (only callerDataMutationOnlyNew) isAnswerNew(function *ast.Node, seen map[*ast.Node]bool) bool {
+	if seen[function] {
 		return true
 	}
+	seen[function] = true
+	if !callerDataMutationRunsAsWritten(function) || ast.GetFunctionFlags(function) != ast.FunctionFlagsNormal {
+		return false
+	}
+	body := function.Body()
+	if body.Kind != ast.KindBlock {
+		return only.isNew(body, body, seen)
+	}
+	isGiven := false
+	isAnother := ast.ForEachReturnStatement(body, func(statement *ast.Node) bool {
+		given := statement.Expression()
+		isGiven = isGiven || given != nil
+		return given != nil && !only.isNew(given, given, seen)
+	})
+	return isGiven && !isAnother
+}
+
+// isNameNew says whether a name holds something new that only call reads: every value it's ever given is new, call runs
+// once for each time it's made, and no other mention could show the change. One that takes the answer back, `deck =
+// shuffle(deck)`, may be read afterwards, since what it holds then is the answer. Within the helper every use of what
+// it's handed has been followed, so there only the values are asked about.
+//
+// Mutates: seen as isNew does, whose recursion this is part of
+func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
+	symbol := reference.ReadSymbol(only.ruleContext.TypeChecker, name)
 	declarations := rule.DeclarationsIn(only.ruleContext.SourceFile, symbol)
 	if len(declarations) != 1 {
 		return false
 	}
-	seen[symbol] = true
 	variable := declarations[0]
+	if only.taken[variable] || seen[variable] {
+		return true
+	}
+	seen[variable] = true
 	// What `...rest` takes is a new list, or a new object.
 	isMade := variable.Kind == ast.KindBindingElement && variable.AsBindingElement().DotDotDotToken != nil
 	if isMade {
@@ -289,7 +292,7 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 	}
 	if variable.Kind != ast.KindVariableDeclaration ||
 		ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport != 0 ||
-		!callerDataMutationRunsOncePerMaking(variable, call) {
+		!only.inside[symbol] && !callerDataMutationRunsOncePerMaking(variable, call) {
 		return false
 	}
 	if initializer := variable.Initializer(); initializer != nil && !isMade {
@@ -306,24 +309,27 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 		}
 		isMade = true
 	}
-	return isMade && !slices.ContainsFunc(
+	return isMade && (only.inside[symbol] || !slices.ContainsFunc(
 		callerDataMutationMentionsOf(only.ruleContext, symbol),
 		func(mention *ast.Node) bool { return mention != name && !only.isHarmless(mention, call, symbol) },
-	)
+	))
 }
 
 // isHarmless says whether a mention of a name, other than the one call hands over, can't show anybody the change: it
-// writes the name, it reads a number off it on the way into call, `sortRange(copy, 0, copy.length - 1)`, or call's
-// answer is what the name holds by then.
+// writes the name, it reads a number off it on the way into call, `sortRange(copy, 0, copy.length - 1)`, it only puts
+// something in the value before call, or call's answer is what the name holds by then.
 func (only callerDataMutationOnlyNew) isHarmless(mention *ast.Node, call *ast.Node, symbol *ast.Symbol) bool {
 	if type_checking.AssignedValue(mention) != nil {
 		return true
 	}
-	if ast.IsNodeDescendantOf(mention, call) {
-		return mention.Parent.Kind == ast.KindPropertyAccessExpression && type_checking.IsTypeFlagSet(
-			only.ruleContext.TypeChecker.GetTypeAtLocation(mention.Parent),
-			checker.TypeFlagsPrimitive,
-		)
+	// A function that stands between the two may run at any time.
+	if ast.GetContainingFunction(mention) == ast.GetContainingFunction(call) {
+		if ast.IsNodeDescendantOf(mention, call) {
+			return only.isPrimitiveRead(mention)
+		}
+		if only.isFilling(mention, call, symbol) {
+			return true
+		}
 	}
 	if !only.isTakenBack(call, symbol) {
 		return false
@@ -336,6 +342,56 @@ func (only callerDataMutationOnlyNew) isHarmless(mention *ast.Node, call *ast.No
 	}
 	earlier := callerDataMutationOutermost(mention).Parent
 	return only.helpers.graph.callee[earlier] == only.change.helper && only.isTakenBack(earlier, symbol)
+}
+
+// isPrimitiveRead says whether a mention only reads a number, a word or the like off the value, which no later change
+// shows in.
+func (only callerDataMutationOnlyNew) isPrimitiveRead(mention *ast.Node) bool {
+	read := mention.Parent
+	return (read.Kind == ast.KindPropertyAccessExpression || read.Kind == ast.KindElementAccessExpression) &&
+		read.Expression() == mention && callerDataMutationIsPrimitive(only.ruleContext.TypeChecker, read)
+}
+
+// isFilling says whether a mention stands in a statement that does nothing but put something in the value, and that is
+// done before call: `chain.push(folder);`, `totals[key] = (totals[key] ?? 0) + 1;`. Where what the statement gives is
+// used, `const size = chain.push(folder);`, the value has been read.
+func (only callerDataMutationOnlyNew) isFilling(mention *ast.Node, call *ast.Node, symbol *ast.Symbol) bool {
+	statement := ast.FindAncestorKind(mention, ast.KindExpressionStatement)
+	if statement == nil || statement.End() > call.Pos() {
+		return false
+	}
+	filled := only.filledBy(ast.SkipParentheses(statement.Expression()))
+	return filled != nil && reference.ReadSymbol(only.ruleContext.TypeChecker, filled) == symbol &&
+		(filled == mention || only.isPrimitiveRead(mention))
+}
+
+// filledBy is the name whose value an expression changes and does nothing else with, nil where it does anything else.
+func (only callerDataMutationOnlyNew) filledBy(expression *ast.Node) *ast.Node {
+	changing := expression
+	switch expression.Kind {
+	case ast.KindBinaryExpression:
+		if !ast.IsAssignmentOperator(expression.AsBinaryExpression().OperatorToken.Kind) {
+			return nil
+		}
+		changing = expression.AsBinaryExpression().Left
+	case ast.KindPrefixUnaryExpression:
+		changing = expression.AsPrefixUnaryExpression().Operand
+	case ast.KindPostfixUnaryExpression:
+		changing = expression.AsPostfixUnaryExpression().Operand
+	case ast.KindDeleteExpression:
+		changing = expression.Expression()
+	}
+	write, isWritten := callerDataMutationWriteAt(
+		ast.SkipOuterExpressions(changing, ast.OEKParentheses|ast.OEKAssertions),
+	)
+	if !isWritten || !write.isMade(only.ruleContext) {
+		return nil
+	}
+	filled := ast.SkipOuterExpressions(write.holder, ast.OEKParentheses|ast.OEKAssertions)
+	if filled.Kind != ast.KindIdentifier {
+		return nil
+	}
+	return filled
 }
 
 // isTakenBack says whether what a call gives back is assigned to the variable that was handed over.
