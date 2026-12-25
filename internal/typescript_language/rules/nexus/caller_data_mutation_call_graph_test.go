@@ -13,7 +13,7 @@ import (
 // callerDataMutationGraphProbe reports what a call graph holds of the subject file, a finding for each call, `outer
 // calls inner`, where `the module` is the top level, and one for each function handed on or exported.
 func callerDataMutationGraphProbe(
-	graphOf func(ruleContext rule.Context) *callerDataMutationCallGraph,
+	graphOf func(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph,
 ) rule.Rule[rule.NoOptions] {
 	return rule.Rule[rule.NoOptions]{
 		Name:             "test/caller-data-mutation-graph",
@@ -21,7 +21,7 @@ func callerDataMutationGraphProbe(
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			return rule.Listeners{
 				ast.KindSourceFile: func(node *ast.Node) {
-					graph := graphOf(ruleContext)
+					graph := graphOf(ruleContext, ruleContext.Program)
 					for call, callee := range graph.callee {
 						caller := "the module"
 						if graph.caller[call] != nil {
@@ -112,7 +112,7 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 		}, nil, []string{"tidy calls strip"}},
 	} {
 		for graphName, asked := range map[string]struct {
-			graphOf func(ruleContext rule.Context) *callerDataMutationCallGraph
+			graphOf func(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph
 			want    []string
 		}{
 			"declarations": {callerDataMutationCallGraphOf, testCase.declared},

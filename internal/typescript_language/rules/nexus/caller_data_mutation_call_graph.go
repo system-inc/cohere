@@ -15,6 +15,7 @@ import (
 // doesn't hold belongs to the one it holds around it, since a callback handed to `map` runs inside that function's
 // call.
 type callerDataMutationCallGraph struct {
+	program rule.Program
 	// holds says whether a node is a function of this graph.
 	holds func(node *ast.Node) bool
 	// calls are each function's calls of another function of the file, or of itself.
@@ -31,7 +32,7 @@ type callerDataMutationCallGraph struct {
 	escapes  map[*ast.Node]bool
 	exported map[*ast.Node]bool
 	// listed are those a list or a record of the file's own holds, `const steps = [visit]`
-	// (callerDataMutationIsInKeptRecord). They're called there too, and by nobody outside the file.
+	// (isInKeptRecord). They're called there too, and by nobody outside the file.
 	listed map[*ast.Node]bool
 	// private are the `private` methods by their names, and named those of them that something takes out of an object
 	// by its name and not by a dot (recordNamed).
@@ -41,20 +42,20 @@ type callerDataMutationCallGraph struct {
 
 // callerDataMutationCallGraphOf is the file's calls between its function and method declarations, built on its first
 // ask and kept for the file. It is the one an accumulator's recursion is read from.
-func callerDataMutationCallGraphOf(ruleContext rule.Context) *callerDataMutationCallGraph {
+func callerDataMutationCallGraphOf(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/call-graph",
 		func() *callerDataMutationCallGraph {
-			return callerDataMutationBuildCallGraph(ruleContext, callerDataMutationIsNamedFunction)
+			return callerDataMutationBuildCallGraph(ruleContext, program, callerDataMutationIsNamedFunction)
 		})
 }
 
 // callerDataMutationHelperGraphOf is the file's calls between everything a helper is written as: a function, a method,
 // or a `const` that holds an arrow or a function expression. It is a graph of its own, since an arrow in the first
 // one would take over the calls written inside it, and let a recursion own an accumulator it doesn't own today.
-func callerDataMutationHelperGraphOf(ruleContext rule.Context) *callerDataMutationCallGraph {
+func callerDataMutationHelperGraphOf(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helper-graph",
 		func() *callerDataMutationCallGraph {
-			return callerDataMutationBuildCallGraph(ruleContext, callerDataMutationIsHelper)
+			return callerDataMutationBuildCallGraph(ruleContext, program, callerDataMutationIsHelper)
 		})
 }
 
@@ -115,9 +116,11 @@ func callerDataMutationIsReferenceName(node *ast.Node) bool {
 // is declared under is asked of the checker, so most identifiers cost a map lookup.
 func callerDataMutationBuildCallGraph(
 	ruleContext rule.Context,
+	program rule.Program,
 	holds func(node *ast.Node) bool,
 ) *callerDataMutationCallGraph {
 	graph := &callerDataMutationCallGraph{
+		program:  program,
 		holds:    holds,
 		calls:    map[*ast.Node][]*ast.Node{},
 		callee:   map[*ast.Node]*ast.Node{},
@@ -222,7 +225,7 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 		graph.recordCall(around, function, enclosing)
 	case isClass && (around.Kind == ast.KindPropertyAccessExpression || around.Kind == ast.KindBinaryExpression &&
 		around.AsBinaryExpression().OperatorToken.Kind == ast.KindInstanceOfKeyword):
-	case callerDataMutationIsInKeptRecord(ruleContext, referring):
+	case graph.isInKeptRecord(ruleContext, referring):
 		graph.listed[function] = true
 	default:
 		graph.escapes[function] = true
@@ -303,11 +306,11 @@ func (graph *callerDataMutationCallGraph) isKeptInFile(ruleContext rule.Context,
 		(function.Name() == nil || callerDataMutationIsReferenceName(function.Name()))
 }
 
-// callerDataMutationIsInKeptRecord says whether a function, or a name for one, stands in a list or a record that the
-// file keeps to itself, `const steps = { pay(order) { ... }, ship }`: a `const` that isn't exported, each mention of
-// which stands before a dot or a bracket, in a `for...of`, or in a call of the language's, `Object.values(steps)`. Its
-// calls are all in the file then, and which of them runs what isn't followed.
-func callerDataMutationIsInKeptRecord(ruleContext rule.Context, held *ast.Node) bool {
+// isInKeptRecord says whether a function, or a name for one, stands in a list or a record that the file keeps to
+// itself, `const steps = { pay(order) { ... }, ship }`: a `const` that isn't exported, each mention of which stands
+// before a dot or a bracket, in a `for...of`, or in a call of the language's, `Object.values(steps)`. Its calls are all
+// in the file then, and which of them runs what isn't followed.
+func (graph *callerDataMutationCallGraph) isInKeptRecord(ruleContext rule.Context, held *ast.Node) bool {
 	holder := callerDataMutationOutermost(held).Parent
 	if holder.Kind == ast.KindPropertyAssignment || holder.Kind == ast.KindShorthandPropertyAssignment {
 		holder = holder.Parent
@@ -318,7 +321,7 @@ func callerDataMutationIsInKeptRecord(ruleContext rule.Context, held *ast.Node) 
 	variable := callerDataMutationOutermost(holder).Parent
 	if variable.Kind != ast.KindVariableDeclaration || variable.Name().Kind != ast.KindIdentifier {
 		// A list in a list, or a record in a record.
-		return callerDataMutationIsInKeptRecord(ruleContext, holder)
+		return graph.isInKeptRecord(ruleContext, holder)
 	}
 	if !ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) || variable.Parent.Flags&ast.NodeFlagsConst == 0 ||
 		ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport != 0 {
@@ -336,7 +339,7 @@ func callerDataMutationIsInKeptRecord(ruleContext rule.Context, held *ast.Node) 
 				callee = callee.Name()
 			}
 			return !rule.IsLanguageLibraryComputation(
-				ruleContext.Program,
+				graph.program,
 				ruleContext.TypeChecker.GetSymbolAtLocation(callee),
 			)
 		}
