@@ -1285,3 +1285,21 @@ func TestNoUnusedVariablesAutofixRemovalWritesUpstreamsEdit(test *testing.T) {
 		test.Fatalf("the default gives %+v, want one finding with one suggestion and no fix", result.Diagnostics)
 	}
 }
+
+// TestNoUnusedVariablesOffersToDeleteAnImportOnTheFirstLine covers the import that opens a file beside another. The
+// suggestion takes the import's line break along, which rests on the judged file alone, so the harness that holds the
+// rule to TypeReachShapes has nothing to say of it.
+func TestNoUnusedVariablesOffersToDeleteAnImportOnTheFirstLine(test *testing.T) {
+	test.Parallel()
+	const importLine = "import { value } from './Helper';\n"
+	result := rule_testing.RunTypedFiles(test, NoUnusedVariables, map[string]string{
+		"Helper.ts":  "export const value = 3;\n",
+		"Subject.ts": importLine + "export {};\n",
+	}, "Subject.ts")
+	rule_testing.ExpectFindings(test, result, "noUnusedVars")
+	suggestions := result.Diagnostics[0].Suggestions
+	if len(suggestions) != 1 || len(suggestions[0].Fixes) != 1 ||
+		suggestions[0].Fixes[0].Range.Pos() != 0 || suggestions[0].Fixes[0].Range.End() != len(importLine) {
+		test.Errorf("suggestions %+v, want one that deletes the import and its line break", suggestions)
+	}
+}
