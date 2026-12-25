@@ -491,10 +491,11 @@ type standardStreamsDirectiveCase struct {
 }
 
 // standardStreamsDirectiveCases are a next-line and a line directive naming each of StandardStreamsConsoleRules, in
-// cohere's spelling and ESLint's, and one naming it among others, each declined. Beside them are the directives that
-// cover nothing of the console's: one naming an unrelated rule, one on the line above a line directive's reach, one
-// two lines above the call, one trailing the call's own line, and a blanket one, which silences every rule and so
-// says nothing about the console; each keeps its fix.
+// cohere's spelling and ESLint's, one naming it among others, and two over several lines, each declined. Beside them
+// are the directives that cover nothing of the console's: one over several lines beside the call on its last, one
+// naming an unrelated rule, one on the line above a line directive's reach, one two lines above the call, one trailing
+// the call's own line, and a blanket one, which silences every rule and so says nothing about the console; each keeps
+// its fix.
 func standardStreamsDirectiveCases() []standardStreamsDirectiveCase {
 	cases := []standardStreamsDirectiveCase{}
 	for _, consoleRule := range StandardStreamsConsoleRules {
@@ -516,6 +517,14 @@ func standardStreamsDirectiveCases() []standardStreamsDirectiveCase {
 		standardStreamsDirectiveCase{"a next-line directive naming a console rule among others",
 			"// cohere-disable-next-line no-debugger, base/consistency-no-console -- this is the logger\n" +
 				"    console.error(envelope);", true},
+		standardStreamsDirectiveCase{"a next-line directive over several lines",
+			"/* cohere-disable-next-line no-console --\n     * this is the logger */\n    console.error(envelope);",
+			true},
+		standardStreamsDirectiveCase{"a next-line directive that starts on its comment's second line",
+			"/*\n     * cohere-disable-next-line no-console -- this is the logger\n     */\n    console.error(envelope);",
+			true},
+		standardStreamsDirectiveCase{"a next-line directive over several lines, beside the call on its last",
+			"/* cohere-disable-next-line no-console --\n     * the line after */ console.error(envelope);", false},
 		standardStreamsDirectiveCase{"a next-line directive naming an unrelated rule",
 			"// eslint-disable-next-line no-debugger -- unrelated\n    console.error(envelope);", false},
 		standardStreamsDirectiveCase{"a line directive naming an unrelated rule",

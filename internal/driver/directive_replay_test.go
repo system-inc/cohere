@@ -50,6 +50,9 @@ func TestADirectiveFileReplaysAndCountsItsDirectivesAsAColdRunDoes(test *testing
 	)
 	// A directive naming a rule that ran and found nothing is dead, whether that rule was walked or replayed.
 	fixture.write("source/Dead.ts", "// cohere-disable-next-line no-debugger -- left behind\nexport const dead = 1;\n")
+	// A directive over several lines silences the line after its last, walked or replayed.
+	fixture.write("source/Long.ts", "export const long = 1;\n/* cohere-disable-next-line no-debugger --\n"+
+		" * the stop is wanted here */\ndebugger;\n/*\n * cohere-disable-next-line no-debugger -- so is this one */\ndebugger;\n")
 	fixture.commit()
 
 	accounting := regexp.MustCompile(
@@ -98,6 +101,10 @@ func TestADirectiveFileReplaysAndCountsItsDirectivesAsAColdRunDoes(test *testing
 	unrelated := compare("an unrelated edit")
 	withheld("an unrelated edit", "source/Use.ts")
 	withheld("an unrelated edit", "source/Other.ts")
+	withheld("an unrelated edit", "source/Long.ts")
+	if strings.Contains(unrelated, "Long.ts") {
+		test.Fatalf("Long.ts's directives keep both its lines, and the run speaks of the file:\n%s", unrelated)
+	}
 	if !strings.Contains(unrelated, "files replayed from cache") {
 		test.Fatalf("nothing replayed after an unrelated edit:\n%s", unrelated)
 	}

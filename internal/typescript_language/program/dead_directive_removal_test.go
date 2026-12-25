@@ -150,6 +150,11 @@ func TestADeadDirectiveTakesItsLineAlong(test *testing.T) {
 			"a();\nb();\n"},
 		{"a block over several lines", "a();\n/* eslint-disable\n * test-quiet\n * -- stale\n */\nb();\n",
 			"a();\nb();\n", ""},
+		{"one for the next line over several lines",
+			"a();\n/* eslint-disable-next-line test-quiet --\n * stale\n */\nb();\n", "a();\nb();\n", ""},
+		{"one for the next line over several lines, with CRLF line endings",
+			"a();\r\n/* eslint-disable-next-line test-quiet --\r\n * stale */\r\nb();\r\n", "a();\r\nb();\r\n",
+			"a();\nb();\n"},
 		{"a block that names no rule", "a();\n/* eslint-disable */\nb();\n", "a();\nb();\n", ""},
 		{"two apart", dead + "a();\n" + dead + "b();\n", "a();\nb();\n", ""},
 		{"beside code that ends without a semicolon", "const a = b\n/* eslint-disable test-quiet */\nconst c = d;\n",
@@ -177,6 +182,9 @@ func TestADeadDirectiveLeavesTheOneAboveItsLine(test *testing.T) {
 	const words = "// eslint-disable-next-line test-quiet -- TODO\n"
 	const every = "// eslint-disable-next-line\n"
 	const unjudged = "// eslint-disable-next-line plugin/not-selected\n"
+	const longEvery = "/* eslint-disable-next-line --\n * why */\n"
+	const longUnjudged = "/* eslint-disable-next-line plugin/not-selected --\n * why\n */\n"
+	const longDead = "/* eslint-disable-next-line test-quiet --\n * stale */\n"
 	expectDeadRemovals(test, []deadRemoval{
 		{"two dead", "a();\n" + dead + dead + "b();\n", "a();\nb();\n", ""},
 		{"three dead", "a();\n" + dead + dead + dead + "b();\n", "a();\nb();\n", ""},
@@ -197,6 +205,17 @@ func TestADeadDirectiveLeavesTheOneAboveItsLine(test *testing.T) {
 		{"one for its own line above", "a(); // eslint-disable-line plugin/not-selected\n" + dead + "b();\n",
 			"a(); // eslint-disable-line plugin/not-selected\nb();\n", ""},
 		{"a dead one after code", "a(); " + dead + dead + "b();\n", "a(); \n\nb();\n", "a();\n\nb();\n"},
+		{"a live one over several lines", "a();\n" + longEvery + words + "debugger;\n", "a();\n\ndebugger;\n", ""},
+		{"a live one over several lines, over two dead", "a();\n" + longEvery + words + dead + "debugger;\n",
+			"a();\n\n\ndebugger;\n", "a();\n\ndebugger;\n"},
+		{"one over several lines whose rule didn't run", "a();\n" + longUnjudged + dead + "b();\n",
+			"a();\n" + longUnjudged + "\nb();\n", ""},
+		{"a dead one over several lines that names no rule", "a();\n" + longEvery + dead + "debugger;\n",
+			"a();\ndebugger;\n", ""},
+		{"one that stays over a dead one over several lines", "a();\n" + unjudged + longDead + "b();\n",
+			"a();\n" + unjudged + "\n\nb();\n", "a();\n" + unjudged + "\nb();\n"},
+		{"one over several lines over a blank line", "a();\n" + longUnjudged + "\n" + dead + "b();\n",
+			"a();\n" + longUnjudged + "\nb();\n", ""},
 		{"a live one below", dead + "// eslint-disable-next-line test-live\ndebugger;\n",
 			"// eslint-disable-next-line test-live\ndebugger;\n", ""},
 	})
@@ -259,12 +278,54 @@ func TestADeadDirectiveInJsxTakesItsBracesAlong(test *testing.T) {
 			open + "        {/* eslint-disable-next-line plugin/not-selected */}\n        { }\n        <b />\n" + end,
 			open + "        {/* eslint-disable-next-line plugin/not-selected */}\n" +
 				"        {}\n        <b />\n" + end},
+		{"one over several lines that stays above",
+			open + "        {/* eslint-disable-next-line plugin/not-selected --\n            why */}\n" + dead +
+				"        <b />\n" + end,
+			open + "        {/* eslint-disable-next-line plugin/not-selected --\n            why */}\n        { }\n" +
+				"        <b />\n" + end,
+			open + "        {/* eslint-disable-next-line plugin/not-selected --\n            why */}\n        {}\n" +
+				"        <b />\n" + end},
 		{"braces that are an attribute's value", "const view = (\n    <p\n        id=\n        " +
 			"{/* eslint-disable test-quiet */}\n    />\n);\n", "const view = (\n    <p\n        id=\n        { }\n" +
 			"    />\n);\n", "const view = <p id={} />;\n"},
 		{"braces that are an object", "const view = <p />;\nconst empty =\n{/* eslint-disable test-quiet */}\n;\n",
 			"const view = <p />;\nconst empty =\n{ }\n;\n", "const view = <p />;\nconst empty = {};\n"},
 	})
+}
+
+// A directive over several lines that silences the line below it is no finding, and the fix leaves every byte of the
+// file, the code it keeps among them (#zwnbytr).
+func TestALiveDirectiveOverSeveralLinesStaysWithItsCode(test *testing.T) {
+	test.Parallel()
+	const next = "eslint-disable-next-line test-live"
+	for _, fixture := range []struct{ name, source string }{
+		{"its reason runs on to a second line", "/* " + next + " --\n * the stop is wanted here */\ndebugger;\n"},
+		{"it starts on the second line", "/*\n   " + next + " */\ndebugger;\n"},
+		{"it starts on the second line, after a star", "/*\n * " + next + " */\ndebugger;\n"},
+		{"over three lines", "/* " + next + " --\n * the stop\n * is wanted here */\ndebugger;\n"},
+		{"with CRLF line endings", "/* " + next + " --\r\n * the stop is wanted here */\r\ndebugger;\r\n"},
+		{"code after it on its last line", "/* " + next + " --\n * why */ a();\ndebugger;\n"},
+		{"in JSX braces", "const view = (\n    <p>\n        {/* " + next + " --\n            why */}\n" +
+			"        {(() => { debugger; })()}\n    </p>\n);\n"},
+	} {
+		test.Run(fixture.name, func(test *testing.T) {
+			test.Parallel()
+			root := test.TempDir()
+			if findings := lintDeadRemoval(test, root, fixture.source); len(findings) != 0 {
+				test.Errorf("%v reported, want none", diagnosticKeys(findings))
+			}
+			fixed, fixTextError := edit.FixText(filepath.Join(root, deadRemovalFile(fixture.source)), fixture.source,
+				func(_, text string) ([]edit.Proposal, error) {
+					return edit.ProposalsFrom(lintDeadRemoval(test, root, text)), nil
+				}, 0)
+			if fixTextError != nil {
+				test.Fatal(fixTextError)
+			}
+			if fixed.Text != fixture.source {
+				test.Errorf("fixed text\n got %q\nwant %q", fixed.Text, fixture.source)
+			}
+		})
+	}
 }
 
 // TypeScript's own directives reach past blank lines and line comments, so they silence the same line whether one is

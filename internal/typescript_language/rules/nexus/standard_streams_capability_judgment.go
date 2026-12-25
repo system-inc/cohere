@@ -65,9 +65,9 @@ func (judgment *standardStreamsCapabilityJudgment) report(node *ast.Node, callee
 }
 
 // isUnderConsoleDirective says whether a disable directive naming one of StandardStreamsConsoleRules covers the line
-// a call starts on: a next-line directive on the line above it, or a line directive on its own line, in any spelling
-// the suppression index honors, read as it reads them (directives.ParseDisable). A blanket directive names no rule,
-// and it silences this rule's finding as well, so it is no statement about the console.
+// a call starts on: a next-line directive that ends on the line above it, or a line directive on its own line, in any
+// spelling the suppression index honors, read as it reads them (directives.ParseDisable). A blanket directive names no
+// rule, and it silences this rule's finding as well, so it is no statement about the console.
 func (judgment *standardStreamsCapabilityJudgment) isUnderConsoleDirective(call *ast.Node) bool {
 	ruleContext := judgment.log.ruleContext
 	callLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(
@@ -83,7 +83,7 @@ func (judgment *standardStreamsCapabilityJudgment) isUnderConsoleDirective(call 
 		if !isDisable {
 			continue
 		}
-		covers := (disable.Scope == directives.ScopeNextLine && comment.StartLine+1 == callLine) ||
+		covers := (disable.Scope == directives.ScopeNextLine && comment.EndLine+1 == callLine) ||
 			(disable.Scope == directives.ScopeSameLine && comment.StartLine == callLine)
 		if !covers {
 			continue

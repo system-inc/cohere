@@ -93,8 +93,10 @@ func Build(sourceText string) *Index {
 
 		switch parsed.Kind {
 		case KindNextLine:
-			parsed.StartLine = parsed.Line + 1
-			parsed.EndLine = parsed.Line + 1
+			// The line after the one the comment ends on, as ESLint counts it, so one written over several lines
+			// silences the code below it.
+			parsed.StartLine = lineOf(comment.end) + 1
+			parsed.EndLine = parsed.StartLine
 		case KindSameLine:
 			parsed.StartLine = parsed.Line
 			parsed.EndLine = parsed.Line
