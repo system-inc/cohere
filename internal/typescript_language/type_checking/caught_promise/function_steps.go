@@ -31,10 +31,7 @@ func (steps *functionSteps) areCaught(statements []*ast.Node) bool {
 func (steps *functionSteps) isCaught(statement *ast.Node) bool {
 	switch statement.Kind {
 	case ast.KindTryStatement:
-		if statement.AsTryStatement().CatchClause != nil {
-			steps.holdsCaught = true
-			return steps.judgment.isTryCaught(statement.AsTryStatement())
-		}
+		return steps.isTryCaught(statement.AsTryStatement())
 	case ast.KindBlock:
 		return steps.areCaught(statement.Statements())
 	case ast.KindLabeledStatement:
@@ -62,6 +59,26 @@ func (steps *functionSteps) isCaught(statement *ast.Node) bool {
 	return steps.isPlain(statement)
 }
 
+// isTryCaught is isCaught of a `try`. Its `catch` hears of all that fails in it but a promise that nothing there waits
+// for. No one hears of what fails in the `catch` or the `finally`, so their statements are steps like the function's
+// own, and may hold a `try` in turn. So are those of a `try` with no `catch`.
+func (steps *functionSteps) isTryCaught(try *ast.TryStatement) bool {
+	if clause := try.CatchClause; clause == nil {
+		if !steps.isCaught(try.TryBlock) {
+			return false
+		}
+	} else {
+		steps.holdsCaught = true
+		if findsInOwnCode(try.TryBlock, steps.judgment.handsOnPromise) ||
+			steps.judgment.makesLoosePromise(try.TryBlock, letGo) ||
+			!steps.isPlain(clause.AsCatchClause().VariableDeclaration) ||
+			!steps.isCaught(clause.AsCatchClause().Block) {
+			return false
+		}
+	}
+	return try.FinallyBlock == nil || steps.isCaught(try.FinallyBlock)
+}
+
 // isSwitchCaught is isCaught of a `switch`.
 func (steps *functionSteps) isSwitchCaught(choice *ast.SwitchStatement) bool {
 	return steps.isPlain(choice.Expression) &&
@@ -72,7 +89,8 @@ func (steps *functionSteps) isSwitchCaught(choice *ast.SwitchStatement) bool {
 }
 
 // isPlain is whether code, a statement with no `try` to catch for it or a part of another's head, lets nothing out. It
-// may wait for a promise that is caught itself. code is nil for a part left out, as each may be in `for (;;)`.
+// may wait for a promise that is caught itself. code is nil for a part left out, as each may be in `for (;;)` and the
+// name is in `catch {}`.
 func (steps *functionSteps) isPlain(code *ast.Node) bool {
 	if code == nil {
 		return true
