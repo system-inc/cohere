@@ -40,6 +40,7 @@ func TestAKeptPromiseTheNextAwaitTakesIn(test *testing.T) {
 		"in a function written there":   `const twice = async () => { const answer = load(); show(''); await answer; }; await twice();`,
 		"by let":                        `let answer = load(); await answer;`,
 		"in a case":                     `switch (text) { case 'a': const answer = load(); show(''); await answer; break; }`,
+		"with a file that closes later": `const answer = load(); await using file = open(); show(file); await answer;`,
 		"a race with nothing kept":      `await Promise.race([load(), new Promise((done) => { show(done); })]);`,
 	} {
 		programs[name] = insideATry(body)
@@ -89,7 +90,9 @@ judge(() => write(load()));`,
 		"awaited by one of two":       `const answer = load(); show(ready ? await answer : '');`,
 		"awaited if there is a job":   `declare const job: { run(given: string): void } | undefined; const answer = load(); job?.run(await answer);`,
 		"after a loop that waits":     `const answer = load(); for await (const line of lines) { show(line); } await answer;`,
-		"after a file that closes":    `const answer = load(); await using file = open(); show(file); await answer;`,
+		"after a block's file closes": `const answer = load(); { await using file = open(); show(file); } await answer;`,
+		"after a loop's file closes":  `const answer = load(); for (await using file = open(); !ready; ) { show(file); } await answer;`,
+		"after a file is waited for":  `declare function opening(): Promise<AsyncDisposable>; const answer = load(); await using file = await opening(); show(file); await answer;`,
 		"after a try of its own":      `const answer = load(); try { await save('slow'); } finally { show(''); } await answer;`,
 		"taken apart":                 `const { length } = loose(); show(length); await save('a');`,
 		"kept in a loop's head":       `for (const answer = load(); ready; ) { await answer; }`,

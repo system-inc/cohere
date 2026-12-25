@@ -17,7 +17,8 @@ type keptPromise struct {
 	variable *ast.Symbol
 }
 
-// waitsOrLeaves is whether the function may stop at node, to wait for something or for good.
+// waitsOrLeaves is whether the function may stop at node, to wait for something or for good. `await using file = open()`
+// waits as the block it stands in ends, to close the file (isPassed).
 func waitsOrLeaves(node *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindAwaitExpression, ast.KindYieldExpression, ast.KindReturnStatement, ast.KindThrowStatement,
@@ -31,11 +32,22 @@ func waitsOrLeaves(node *ast.Node) bool {
 	return false
 }
 
+// isPassed is whether the function goes on past statement without waiting or leaving, to the one beside it. What an
+// `await using` opens there closes only after the last of them, and so after any `await` among them. In a block of its
+// own, or a loop's head, it has closed before the next one runs.
+func isPassed(statement *ast.Node) bool {
+	if !ast.IsVariableStatement(statement) {
+		return !findsInOwnCode(statement, waitsOrLeaves)
+	}
+	list := statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList()
+	return !slices.ContainsFunc(list.Declarations.Nodes, func(declaration *ast.Node) bool {
+		return findsInOwnCode(declaration, waitsOrLeaves)
+	})
+}
+
 // nextIn is what the first of statements that waits or leaves does with the promise.
 func (kept keptPromise) nextIn(statements []*ast.Node) taking {
-	at := slices.IndexFunc(statements, func(statement *ast.Node) bool {
-		return findsInOwnCode(statement, waitsOrLeaves)
-	})
+	at := slices.IndexFunc(statements, func(statement *ast.Node) bool { return !isPassed(statement) })
 	if at < 0 {
 		return letGo
 	}
