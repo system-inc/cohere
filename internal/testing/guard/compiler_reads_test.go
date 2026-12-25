@@ -444,6 +444,7 @@ var unreadPackages = map[string]unreadPackage{
 	"github.com/system-inc/cohere/internal/text_rules/replaced_words":  {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/shouting":        {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/sql_text":        {why: "words"},
+	"github.com/system-inc/cohere/internal/text_rules/verb_words":      {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/warning_comment": {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/word_casing":     {why: "words"},
 	"github.com/system-inc/cohere/modules/unicode_properties":          {why: "letters"},

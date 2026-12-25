@@ -1,0 +1,58 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-api-key-name"
+    },
+    "phrases": {
+        "consequence": "A function's name and address are worked out from this key, so every caller reads it."
+    },
+    "messages": {
+        "requireUpperCamelCase": {
+            "text": "`{{name}}` is a key of an Api, so it is written `{{suggestedName}}`, each word opening with a capital and nothing between them. <<consequence>>"
+        },
+        "requireUpperCamelCaseUnspelled": {
+            "text": "`{{name}}` is a key of an Api, so each of its words opens with a capital, with nothing between them, as in `CheckOut`. <<consequence>>"
+        },
+        "requireUpperCamelCaseRenamed": {
+            "text": "`{{name}}` is a key of an Api, so each of its words opens with a capital, with nothing between them, and it is named for what you get or what the function does: `{{suggestedName}}`. <<consequence>>"
+        },
+        "noTwoFunctions": {
+            "text": "`{{name}}` is two functions in one: the word `{{word}}` joins them. Give each its own key, as `Assign` and `Unassign` are two. <<consequence>>"
+        },
+        "requireNameOfWhatIsRead": {
+            "text": "`{{name}}` holds a read, and a read is named for what you get. Is it `{{suggestedName}}`? `Read` and `List` are whole names, for the thing itself and for many of it. <<consequence>>"
+        },
+        "requireNameOfWhatIsReadUnnamed": {
+            "text": "`{{name}}` holds a read, so it is named for the thing you get, as in `Newest`. `Read` and `List` are whole names, for the thing itself and for many of it. <<consequence>>"
+        },
+        "requireNameOfWhatIsReadTaken": {
+            "text": "`{{name}}` holds a read, and a read is named for what you get, which here is `{{suggestedName}}`. This Api already has that key, so give this one a name that says how the two differ. <<consequence>>"
+        },
+        "requireVerb": {
+            "text": "`{{name}}` holds a write, and its first word says what something is and not what the function does. Open it with a verb, as in `Create` or `Cancel`. <<consequence>>"
+        },
+        "requireVerbApart": {
+            "text": "`{{name}}` holds a write, and its first word is the name of a thing. What the function does is two words: `{{suggestedName}}`. <<consequence>>"
+        },
+        "requirePlainVerb": {
+            "text": "`{{name}}` holds a write, so its verb is in the plain form: `{{suggestedName}}`. <<consequence>>"
+        },
+        "requirePlainVerbUnnamed": {
+            "text": "`{{name}}` holds a write, and its first word is no verb in its plain form. Open it with one, as in `Create` or `Cancel`. <<consequence>>"
+        },
+        "requireVerbFirstAlone": {
+            "text": "`{{name}}` holds a write, so it opens with what the function does: `{{suggestedName}}`. <<consequence>>"
+        },
+        "requireVerbFirst": {
+            "text": "`{{name}}` holds a write, and its first word is no verb in its plain form. If `{{lastVerb}}` is what the function does, write `{{lastVerbName}}`. If `{{firstVerb}}` is, write `{{firstVerbName}}`. <<consequence>>"
+        },
+        "requireSpelledVerb": {
+            "text": "`{{name}}` holds a write, and its first word is no word we know. Did you mean `{{suggestedName}}`? <<consequence>>"
+        },
+        "requireSpelledVerbUnnamed": {
+            "text": "`{{name}}` holds a write, and its first word is no word we know. Open it with a verb, as in `Create` or `Cancel`. <<consequence>>"
+        },
+        "requireSpelledVerbEither": {
+            "text": "`{{name}}` holds a write, and its first word is no word we know. Did you mean `{{suggestedName}}` or `{{otherName}}`? <<consequence>>"
+        }
+    }
+}
