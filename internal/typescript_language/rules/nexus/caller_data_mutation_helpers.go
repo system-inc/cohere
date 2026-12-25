@@ -428,10 +428,11 @@ func callerDataMutationHandedMessage(helper *ast.Node, reached *callerDataMutati
 }
 
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
-// the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a
-// name taken from a pattern, a cast, a choice between two, what a Map or `Object.values` gives back, a copy made by a
-// call or by `new`, and what an object literal holds or spreads. The write in the helper would be reported if nothing
-// were quiet, so a way left out here is a change nobody hears of. Empty for an expression that is none of these.
+// the ways a write isn't followed on its own: a cast, a choice between two, what a Map or `Object.values` gives back, a
+// copy made by a call or by `new`, and what an object literal holds or spreads. The write in the helper would be
+// reported if nothing were quiet, so a way left out here is a change nobody hears of. Empty for an expression that is
+// none of these. A callback's element, `members.forEach((member) => strip(member))`, and what a pattern takes are
+// names, which correctnessNoCallerDataMutationOrigin follows.
 func callerDataMutationHandedSource(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -456,8 +457,6 @@ func callerDataMutationHandedSource(
 		return callerDataMutationCollectedFrom(program, ruleContext.TypeChecker, expression, depth)
 	case ast.KindObjectLiteralExpression:
 		return callerDataMutationPutUnder(ruleContext.TypeChecker, expression, depth, property)
-	case ast.KindIdentifier:
-		return callerDataMutationTakenFrom(ruleContext, program, expression, depth, property)
 	}
 	return nil
 }
@@ -667,41 +666,15 @@ var callerDataMutationElementCallbacks = map[string][]int{
 	"sort": {0, 1}, "toSorted": {0, 1},
 }
 
-// callerDataMutationTakenFrom is what a callback's parameter, or a name in a pattern there, takes its value from. An
-// element of an array pattern lies one deeper in what is taken apart. What `...rest` takes is new, and only what lies
-// inside it is shared, until a property of it is given something else. Whether the name is written again is its asker's
-// to know (callerDataMutationWalk). A name in a variable's pattern is callerDataMutationUnpatterned's.
-func callerDataMutationTakenFrom(
-	ruleContext rule.Context,
-	program rule.Program,
-	name *ast.Node,
-	depth int,
-	property string,
-) []callerDataMutationHanded {
-	symbol := reference.ReadSymbol(ruleContext.TypeChecker, name)
-	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-		if declaration.Kind == ast.KindBindingElement && declaration.AsBindingElement().DotDotDotToken != nil &&
-			(depth == 0 && property == "" ||
-				correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property)) {
-			continue
-		}
-		holder, taken, _ := callerDataMutationPatternHolder(declaration, depth, property)
-		if holder.Kind != ast.KindParameter {
-			continue
-		}
-		if collection := callerDataMutationElementsHandedTo(
-			program,
-			ruleContext.TypeChecker,
-			holder,
-		); collection != nil {
-			return []callerDataMutationHanded{callerDataMutationPartOf(collection, taken+1, "")}
-		}
-		if hook := callerDataMutationStateUpdated(ruleContext, holder); hook != nil {
-			// The state is the first of the two that `useState` gives back.
-			return []callerDataMutationHanded{callerDataMutationPartOf(hook, taken+1, "")}
-		}
+// callerDataMutationTakenFrom is what a callback's parameter takes an element of: the collection its method goes
+// through, or for the function a state's setter is handed, the pair `useState` gives back, whose first is the state.
+// Nil for any other parameter.
+func callerDataMutationTakenFrom(ruleContext rule.Context, program rule.Program, parameter *ast.Node) *ast.Node {
+	collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, parameter)
+	if collection != nil {
+		return collection
 	}
-	return nil
+	return callerDataMutationStateUpdated(ruleContext, parameter)
 }
 
 // callerDataMutationElementsHandedTo is the collection whose elements a callback's parameter takes, nil for any other
