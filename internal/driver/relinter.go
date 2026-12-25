@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/comment_guard"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -208,6 +209,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 	 * core while each half of it finished in seconds (#xn1k1gz).
 	 */
 	fileCache := rule.NewFileCache()
+	commentGuard := comment_guard.For(sourceFile)
 
 	// What a rule may ask about other rules, answered from this file's resolution as the walk answers it, so a rule
 	// whose trust hangs on a guard judges the rewritten text as it judged the text before.
@@ -231,7 +233,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 				if directives.Suppresses(diagnostic.RuleName, diagnostic.Range.Pos()) {
 					return
 				}
-				diagnostics = append(diagnostics, diagnostic)
+				diagnostics = append(diagnostics, commentGuard.Judge(diagnostic))
 			},
 		}
 

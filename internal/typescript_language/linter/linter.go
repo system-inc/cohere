@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
+	"github.com/system-inc/cohere/internal/typescript_language/comment_guard"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -49,6 +50,7 @@ func LintFile(
 	// One cache per file, shared by the file's rules, as the walk gives them: a rule that derives from the
 	// file through rule.Cached finds one here too.
 	fileCache := rule.NewFileCache()
+	commentGuard := comment_guard.For(sourceFile)
 	for _, subject := range rules {
 		currentRule := subject
 		context := rule.Context{
@@ -62,7 +64,7 @@ func LintFile(
 				if diagnostic.SourceFile == nil {
 					diagnostic.SourceFile = sourceFile
 				}
-				diagnostics = append(diagnostics, diagnostic)
+				diagnostics = append(diagnostics, commentGuard.Judge(diagnostic))
 			},
 		}
 
