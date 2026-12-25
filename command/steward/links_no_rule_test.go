@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,13 +22,21 @@ var stewardUnlinked = []string{
 	"github.com/system-inc/cohere/internal/typescript_language/registry",
 }
 
+// stewardUnlinkedFormatter is the formatter and the package every printer is written with, which steward's build must
+// not link, the gates below them apart (tree_tests). steward asks only which kinds of file cohere formats, and
+// formatted_extensions answers that with no printer, so a change to one reruns none of steward's tests (#qkw99sf).
+var stewardUnlinkedFormatter = []string{
+	"github.com/system-inc/cohere/internal/format/native",
+	"github.com/system-inc/cohere/internal/format/printing",
+}
+
 // stewardUnlinkedGuards is the guards' own package, which steward's build must not link either, those below it apart.
 // steward's tests build steward and record the folder of every package it is built from (build_inputs.Record), and a
 // folder's stat moves with any file added to it. So with the guards linked, a test file added among them, about nine in
 // four days, reran every shard of steward's tests, 1,100 CPU seconds, for nothing steward does (#hym6h87).
 const stewardUnlinkedGuards = "github.com/system-inc/cohere/internal/testing/guard"
 
-func TestStewardsBuildLinksNoRuleNoSetAndNoGuard(test *testing.T) {
+func TestStewardsBuildLinksNoRuleNoSetNoPrinterAndNoGuard(test *testing.T) {
 	test.Parallel()
 	root, rootError := repository.Root()
 	if rootError != nil {
@@ -46,6 +55,10 @@ func TestStewardsBuildLinksNoRuleNoSetAndNoGuard(test *testing.T) {
 		if each.ImportPath == stewardUnlinkedGuards {
 			test.Errorf("steward's build links %s, so a test file added there reruns every shard of steward's tests: "+
 				"reach what steward needs through a package of its own, as guard_overlay is", each.ImportPath)
+		}
+		if slices.Contains(stewardUnlinkedFormatter, each.ImportPath) {
+			test.Errorf("steward's build links %s, so a change to a printer reruns every shard of steward's tests: "+
+				"ask formatted_extensions which files cohere formats", each.ImportPath)
 		}
 		for _, unlinked := range stewardUnlinked {
 			if each.ImportPath == unlinked || strings.HasPrefix(each.ImportPath, unlinked+"/") {
