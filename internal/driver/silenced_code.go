@@ -62,9 +62,6 @@ func (silenced *silencedCode) in(
 	fileName string, sourceFile *ast.SourceFile, layout *moved_code.Layout,
 ) []program.SilencedFinding {
 	walked := silenced.walked[filepath.Clean(fileName)]
-	if walked.Text == sourceFile.Text() {
-		return walked.Findings
-	}
 	silenced.mutex.Lock()
 	asked, isAsked := silenced.asked[[2]string{filepath.Clean(fileName), sourceFile.Text()}]
 	silenced.mutex.Unlock()

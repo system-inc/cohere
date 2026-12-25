@@ -52,7 +52,7 @@ func PartedByFormatting(
 			gone = append(gone, finding)
 		}
 	}
-	if len(gone) > 0 && !before.IsSameCode(formatted) {
+	if len(gone) > 0 {
 		return gone
 	}
 	return parted

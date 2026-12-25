@@ -105,7 +105,7 @@ func sampleLintCache() *program.LintCache {
 				// A file whose directive silenced a cacheable rule's finding: the entry keeps which, so a replay
 				// marks the directive applied.
 				Directives: true,
-				Withheld:   []program.LintCacheWithheld{{RuleName: "no-empty", Directive: 1}},
+				Withheld:   []program.LintCacheWithheld{{RuleName: "no-empty", Directive: 1, Position: 7}},
 			},
 		},
 	}

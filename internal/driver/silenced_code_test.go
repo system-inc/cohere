@@ -47,7 +47,7 @@ func TestFormattingIsHeldOnlyForCodeItParts(test *testing.T) {
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			silenced := newSilencedCode(map[string]program.SilencedCode{"/repository/Code.ts": {
+			silenced := newSilencedCode(map[string]program.SilencedCode{"/repository/./Code.ts": {
 				Text:     walked,
 				Findings: []program.SilencedFinding{inBlock(walked, "test-typed"), inBlock(walked, "test-plain")},
 			}}, map[string]bool{"test-typed": true})
@@ -77,6 +77,22 @@ func TestFormattingIsHeldOnlyForCodeItParts(test *testing.T) {
 				test.Errorf("it should name %s alone: %s", names, held.Holds[0].Words)
 			}
 		})
+	}
+}
+
+// TestAFileOfNoProgramIsFormatted: a save of one has no silencedCode to ask, and a run without formatting no transform.
+func TestAFileOfNoProgramIsFormatted(test *testing.T) {
+	test.Parallel()
+	var none *silencedCode
+	none.keep("/repository/Code.css", "a{}", nil)
+	formatted, holdingError := none.holding(func(string, string, *ast.SourceFile) (string, error) {
+		return "a {}", nil
+	})("/repository/Code.css", "a{}", nil)
+	if formatted != "a {}" || holdingError != nil {
+		test.Errorf("got %q and %v, want the formatter's own answer", formatted, holdingError)
+	}
+	if none.holding(nil) != nil {
+		test.Error("where nothing is formatted there is nothing to hold")
 	}
 }
 

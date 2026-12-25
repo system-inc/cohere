@@ -192,6 +192,53 @@ func TestAFileWhoseCommentsKeepTheirCodeIsFormatted(test *testing.T) {
 			if got != row.want || strings.Contains(output, silencedCodeSays) {
 				test.Errorf("wrote\n%s\nwant\n%s\n%s", got, row.want, output)
 			}
+			head := partedCodeSetup + partedCodeHelpers
+			saved, errors, _ := runCohereWithStdin(test, inProcessRun{}, root, head+row.source, "--fix", "--format",
+				"--stdin-filepath", "Probe.ts")
+			if saved != head+row.want || strings.Contains(errors, silencedCodeSays) {
+				test.Errorf("a save wrote\n%s\nwant\n%s\n%s", saved, head+row.want, errors)
+			}
 		})
+	}
+}
+
+// TestFormattingIsHeldWhereTheGuardHoldsAFix settles a file again, without the fix that would leave a type error
+// (typeGuard). A comment in it keeps its code then too, and one whose code stays holds nothing.
+func TestFormattingIsHeldWhereTheGuardHoldsAFix(test *testing.T) {
+	test.Parallel()
+	const next = "// cohere-disable-next-line prefer-const -- kept on purpose\n"
+	const block = next + "if(Date.now() > 1) { let kept = 1; Date.now() + kept; }\n"
+	for _, row := range []struct{ name, source, want string }{
+		{"the code would move", block + guardedOwns, block + guardedOwns},
+		{"only code beside it moves, which a rule fixes", next + "let kept = 1; export interface TakerInterface { " +
+			"take(value: string): void }\nexport const used = kept;\n" + guardedOwns,
+			next + "let kept = 1;\nexport interface TakerInterface {\n    take: (value: string) => void;\n}\n" +
+				"export const used = kept;\n" + guardedOwnsFormatted},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := writeGuardedProject(test, map[string]string{"Owns.ts": row.source})
+			output, _ := runCohereInProcess(test, root)
+			if written := readForTest(test, filepath.Join(root, "Owns.ts")); written != row.want {
+				test.Errorf("wrote\n%s\nwant\n%s\n%s", written, row.want, output)
+			}
+			isHeld := row.source == row.want
+			if strings.Contains(output, silencedCodeSays) != isHeld || !strings.Contains(output, "not fixed: ") {
+				test.Errorf("want the fix held, and the formatting held: %t\n%s", isHeld, output)
+			}
+		})
+	}
+}
+
+// TestAFileLeftUnformattedFailsTheRun counts what is said of it as a finding, in each run, where nothing else is wrong.
+func TestAFileLeftUnformattedFailsTheRun(test *testing.T) {
+	test.Parallel()
+	root := writeGuardedProject(test, map[string]string{"Code.ts": "// cohere-disable-next-line prefer-const -- a\n" +
+		"if(Date.now() > 1) { let kept = 1; Date.now() + kept; }\n"})
+	for _, arguments := range [][]string{nil, nil, {"--no-fix"}, {"--no-cache"}} {
+		output, code := runCohereInProcess(test, root, arguments...)
+		if code != 1 || !strings.Contains(output, " 1 finding ") || strings.Count(output, silencedCodeSays) != 1 {
+			test.Errorf("a run with %v exited %d, want 1 and one finding:\n%s", arguments, code, output)
+		}
 	}
 }
