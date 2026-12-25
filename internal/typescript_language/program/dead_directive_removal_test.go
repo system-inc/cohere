@@ -221,6 +221,18 @@ func TestADeadDirectiveInJsxTakesItsBracesAlong(test *testing.T) {
 		{"two between texts", open + "        one\n" + dead + dead + "        two\n" + end,
 			open + "        one\n        { }\n        { }\n        two\n" + end,
 			open + "        one\n        {}\n        {}\n        two\n" + end},
+		{"braces over several lines that share one with an element", open + "        <i /> {\n" +
+			"            // eslint-disable-next-line test-quiet\n        }\n        <b />\n" + end,
+			open + "        <i /> {\n        }\n        <b />\n" + end,
+			open + "        <i /> {}\n        <b />\n" + end},
+		{"a no-break space before the braces",
+			open + "        <i />\n        \u00a0{/* eslint-disable test-quiet */}\n        <b />\n" + end,
+			open + "        <i />\n        \u00a0{ }\n        <b />\n" + end,
+			open + "        <i />\n        \u00a0{}\n        <b />\n" + end},
+		{"a no-break space after the braces",
+			open + "        <i />\n        {/* eslint-disable test-quiet */}\u00a0\n        <b />\n" + end,
+			open + "        <i />\n        { }\u00a0\n        <b />\n" + end,
+			open + "        <i />\n        {}\u00a0\n        <b />\n" + end},
 		{"the only child", open + dead + end, open + end, "const view = <p></p>;\n"},
 		{"in a fragment", "const view = (\n    <>\n" + dead + "        <b />\n        <i />\n    </>\n);\n",
 			"const view = (\n    <>\n        <b />\n        <i />\n    </>\n);\n", ""},
@@ -280,6 +292,14 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 			"// @ts-ignore\n/* eslint-disable test-quiet */ // words\n" + bad, "", "@ts-ignore", 1},
 		{"an unused ignore over a dead block whose last line has code",
 			"// @ts-ignore\n/* eslint-disable\n test-quiet */ " + bad, "", "@ts-ignore", 1},
+		{"an unused ignore over two dead blocks on one line",
+			"// @ts-ignore\n/* eslint-disable test-quiet */ " + deadBlock + bad, "", "@ts-ignore", 1},
+		{"an unused ignore over a dead block and one over several lines",
+			"// @ts-ignore\n/* eslint-disable test-quiet */ /* eslint-disable\n test-quiet */\n" + bad, "",
+			"@ts-ignore", 1},
+		{"an ignored error beside two dead blocks",
+			"// @ts-ignore\n/* eslint-disable test-quiet */ /* eslint-disable test-quiet */ " + bad,
+			"// @ts-ignore\n    " + bad, "", 0},
 		{"an ignored error beside a dead block", "// @ts-ignore\n/* eslint-disable test-quiet */ " + bad,
 			"// @ts-ignore\n  " + bad, "", 0},
 		{"an unused ignore past code", "// @ts-ignore\nexport const b = 1;\n" + deadBlock + bad,
@@ -327,8 +347,13 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 			}
 			says := "It has no fix, since without it the `" + fixture.blockedBy + "` above would silence type errors " +
 				"in the code below."
-			if len(left) != 1 || len(left[0].Fixes) != 0 || !strings.HasSuffix(left[0].Message.Description, says) {
-				test.Errorf("left after the fix: %+v, want one finding with no fix that says %q", left, says)
+			if len(left) == 0 {
+				test.Error("nothing is left after the fix, want a finding with none")
+			}
+			for _, finding := range left {
+				if len(finding.Fixes) != 0 || !strings.HasSuffix(finding.Message.Description, says) {
+					test.Errorf("left after the fix: %+v, want a finding with no fix that says %q", finding, says)
+				}
 			}
 		})
 	}

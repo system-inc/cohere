@@ -10,6 +10,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
+// jsxBlanks is the characters that show as nothing in JSX text around a line break.
+const jsxBlanks = " \t\r\n"
+
 // deadDirectiveRemoval works out how each directive of a file that keeps no name is taken out. One alone on its line
 // takes the line along, so no blank line stays where it was, unless that would make another comment silence a line it
 // doesn't silence now. A directive is asked about after every one above it.
@@ -62,16 +65,16 @@ func (removal *deadDirectiveRemoval) fixOf(directiveIndex int) (fixes []rule.Fix
 // typeScriptDirectiveFreed is the `@ts-ignore` or `@ts-expect-error` that would silence the type errors of the code
 // below once source[start:end] is taken out, or "". TypeScript looks for one upward from the error, past blank lines
 // and lines that open with `//` and no others, so a block comment is what keeps one above it from reaching the code.
+// Comments that share the block's lines don't count as keeping it, since they may be taken out in the same pass.
 func (removal *deadDirectiveRemoval) typeScriptDirectiveFreed(start int, end int) string {
 	source := removal.sourceFile.Text()
 	taken := source[start:end]
 	lineStart := strings.LastIndexByte(source[:start], '\n') + 1
 	after, _, _ := strings.Cut(source[end:], "\n")
-	after = strings.TrimLeft(after, " \t\r")
 	switch {
-	case strings.HasPrefix(taken, "//") || strings.TrimLeft(source[lineStart:start], " \t") != "":
+	case strings.HasPrefix(taken, "//") || !holdsOnlyComments(source[lineStart:start]):
 		return ""
-	case after != "" && !strings.HasPrefix(after, "//") && !strings.Contains(taken, "\n"):
+	case !holdsOnlyComments(after) && !strings.Contains(taken, "\n"):
 		// The code beside the block is on the line the directive reaches already.
 		return ""
 	}
@@ -95,8 +98,28 @@ func (removal *deadDirectiveRemoval) typeScriptDirectiveFreed(start int, end int
 	return ""
 }
 
+// holdsOnlyComments is whether part of a line has nothing but comments and blanks in it, the last comment closed there
+// or not.
+func holdsOnlyComments(line string) bool {
+	rest := line
+	for {
+		rest = strings.TrimLeft(rest, " \t\r")
+		if rest == "" || strings.HasPrefix(rest, "//") {
+			return true
+		}
+		comment, isBlock := strings.CutPrefix(rest, "/*")
+		if !isBlock {
+			return false
+		}
+		_, rest, _ = strings.Cut(comment, "*/")
+	}
+}
+
 // withBraces is the comment from start to end with the braces that hold it and nothing else, where it is a child of a
-// JSX element and what is around the braces reads the same without them, or the comment alone.
+// JSX element, the braces are alone on their lines, and what is around them reads the same without them, or the comment
+// alone.
+//
+// Alone is by JSX's own blanks, a space, a tab and a line ending. Any other, a no-break space say, is text on the page.
 //
 // Two texts with only such braces between them are two, `one` and `two` on lines of their own showing as `onetwo`.
 // Without the braces they are one text, whose line break shows as a space.
@@ -121,7 +144,7 @@ func (removal *deadDirectiveRemoval) withBraces(start int, end int) (int, int) {
 	showsText := func(from int, step int) bool {
 		for index := from; index >= 0 && index < len(children); index += step {
 			child := children[index]
-			isBlank := child.Kind == ast.KindJsxText && strings.Trim(source[child.Pos():child.End()], " \t\r\n") == ""
+			isBlank := child.Kind == ast.KindJsxText && strings.Trim(source[child.Pos():child.End()], jsxBlanks) == ""
 			if !isEmptyJsxExpression(child) && !isBlank {
 				return child.Kind == ast.KindJsxText
 			}
@@ -131,7 +154,13 @@ func (removal *deadDirectiveRemoval) withBraces(start int, end int) (int, int) {
 	if showsText(place-1, -1) && showsText(place+1, 1) {
 		return start, end
 	}
-	return len(before) - 1, len(source) - len(after) + 1
+	bracesStart, bracesEnd := len(before)-1, len(source)-len(after)+1
+	lineStart := strings.LastIndexByte(source[:bracesStart], '\n') + 1
+	rest, _, _ := strings.Cut(source[bracesEnd:], "\n")
+	if strings.Trim(source[lineStart:bracesStart]+rest, jsxBlanks) != "" {
+		return start, end
+	}
+	return bracesStart, bracesEnd
 }
 
 // emptyJsxChildAround is the braces with no expression in them, a child of a JSX element or fragment, that position is
