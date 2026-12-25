@@ -7,8 +7,7 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
-
-	"github.com/system-inc/cohere/internal/go_language/package_walk"
+	"golang.org/x/tools/go/packages"
 )
 
 // moduleFileNames are the files of a module's own directory, by their slash paths below it, that go reads of a main
@@ -138,6 +137,11 @@ func (graph moduleGraph) matchedDirectories(workspace string, patterns []string)
 	return matched
 }
 
+// placeFinder is a finder of other places in the build, which has asked the disk nothing yet.
+func (graph moduleGraph) placeFinder() *placeFinder {
+	return &placeFinder{modules: graph.folders, folders: map[string]bool{}, ends: map[string]bool{}}
+}
+
 // addReplacements adds the directory and the go.mod of each module replaces name by a directory, from directory when it
 // is relative. One replaced by a version is the module cache's.
 func (graph *moduleGraph) addReplacements(directory string, replaces []*modfile.Replace) {
@@ -151,59 +155,6 @@ func (graph *moduleGraph) addReplacements(directory string, replaces []*modfile.
 	}
 }
 
-// otherPlace is where a module go didn't find a package in would hold it, as far as the folders to it are there.
-type otherPlace struct {
-	// module is the module's directory.
-	module string
-
-	// folders are the ones there now on the way from the module's directory to the package's place. The last of them
-	// is the place itself, the one whose go.mod ends the module, or the one the next is missing from, and the module's
-	// directory is among them only where it's that last.
-	folders []string
-
-	// unseen is the missing folder where the entries of the last of folders wouldn't tell of its making, since go's
-	// walk leaves out its name (package_walk.Skips), and empty otherwise.
-	unseen string
-}
-
-// otherPlaces are where else in the build importPath, found in the module owner, could come to be: in each other
-// module read from a folder whose path begins it. go looks for a package in the modules whose path begins its import
-// path, the main ones and those they require first, and refuses one two of them hold, `ambiguous import: found package
-// ... in multiple modules`, or takes the only one it finds first, so a first Go file saved in one of these changes what
-// an import of it means though no file or folder of a listed package moves (#xsfay35). It counts a folder below a
-// module as the module's only where no go.mod is in it or between the two, so the way there ends at one (go1.27.4's
-// cmd/go/internal/modload/import.go, importFromModules and dirInModule).
-func (graph moduleGraph) otherPlaces(importPath string, owner string) []otherPlace {
-	var places []otherPlace
-	for _, module := range graph.folders {
-		below, begins := strings.CutPrefix(importPath, module.path)
-		if !begins || module.path == owner || below != "" && !strings.HasPrefix(below, "/") {
-			continue
-		}
-		place := otherPlace{module: module.directory}
-		reached := module.directory
-		for element := range strings.SplitSeq(strings.TrimPrefix(below, "/"), "/") {
-			next := filepath.Join(reached, element)
-			if element == "" || !isFolder(next) {
-				if package_walk.Skips(element) {
-					place.unseen = next
-				}
-				break
-			}
-			reached = next
-			place.folders = append(place.folders, reached)
-			if exists(filepath.Join(reached, "go.mod")) {
-				break
-			}
-		}
-		if reached == module.directory {
-			place.folders = append(place.folders, reached)
-		}
-		places = append(places, place)
-	}
-	return places
-}
-
 // foldersBetween are the folders between directory, a package's, and moduleRoot, its module's directory, neither of the
 // two among them. A go.mod made in one takes the package out of the module, though nothing of the package moves, and
 // go's walk enters none below a folder it leaves out by name, as testdata, so both the kept listing and the inputs
@@ -214,6 +165,12 @@ func foldersBetween(moduleRoot string, directory string) []string {
 		folders = append(folders, each)
 	}
 	return folders
+}
+
+// readFromFolder reports whether go reads module from a folder that can move, a main module's or one that replaces it,
+// where every other is the module cache's, which never rewrites a version.
+func readFromFolder(module *packages.Module) bool {
+	return module.Version == "" || module.Replace != nil && module.Replace.Version == ""
 }
 
 // isFolder reports whether path is a directory, or a link to one.

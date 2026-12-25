@@ -246,12 +246,50 @@ func TestTheWayToAnotherPlaceEndsWhereGoStopsLooking(test *testing.T) {
 		{"example.com/letters/b/c", "example.com/other", ""},
 	} {
 		var got []string
-		for _, place := range graph.otherPlaces(each.importPath, each.owner) {
+		for _, place := range graph.placeFinder().otherPlaces(each.importPath, each.owner) {
 			got = append(got, fmt.Sprintf("%s%s%s", place.module, place.folders, place.unseen))
 		}
 		found := strings.ReplaceAll(strings.Join(got, " "), root+string(filepath.Separator), "")
 		if found != each.want {
 			test.Errorf("%s in %s could come to be at\n%s\nwant\n%s", each.importPath, each.owner, found, each.want)
 		}
+	}
+}
+
+// A finder asks the disk about a folder once, so what one gathering says of it is one answer, and the next gathering's
+// finder asks again, so a folder or a go.mod made between the two is seen (#07sw42x).
+func TestAPlaceFinderAsksOnceAndTheNextAsksAgain(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeListingFiles(test, root, map[string]string{"module/b/README.md": "B.\n"})
+	graph := moduleGraph{folders: []folderModule{{path: "example.com/a", directory: filepath.Join(root, "module")}}}
+	placesOf := func(finder *placeFinder) string {
+		var said []string
+		for _, place := range finder.otherPlaces("example.com/a/b/c", "example.com/other") {
+			for _, folder := range place.folders {
+				said = append(said, filepath.ToSlash(strings.TrimPrefix(folder, root+string(filepath.Separator))))
+			}
+		}
+		return strings.Join(said, " ")
+	}
+	first := graph.placeFinder()
+	if got := placesOf(first); got != "module/b" {
+		test.Fatalf("before c is made the places are %q, want module/b", got)
+	}
+	written("module/b/c/README.md", "C.\n")(test, root)
+	if got := placesOf(first); got != "module/b" {
+		test.Errorf("the same finder, once c is made, says %q, want its first answer", got)
+	}
+	second := graph.placeFinder()
+	if got := placesOf(second); got != "module/b module/b/c" {
+		test.Errorf("the next finder says %q, want c's folder too", got)
+	}
+	written("module/b/go.mod", "module example.com/made\n")(test, root)
+	if got := placesOf(second); got != "module/b module/b/c" {
+		test.Errorf("the same finder, once a go.mod ends the module at b, says %q, want its first answer", got)
+	}
+	if got := placesOf(graph.placeFinder()); got != "module/b" {
+		test.Errorf("the next finder says %q, want the way to end at b", got)
 	}
 }

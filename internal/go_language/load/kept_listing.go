@@ -274,6 +274,7 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 	roots := []string{workspace}
 	directories := map[string]bool{}
 	graph := readModuleGraph(workspace, goEnvironment.reported)
+	finder := graph.placeFinder()
 	moduleFiles := setOf(workspaceModuleFiles(workspace), graph.files)
 	// A module with no package yet, or none this build holds, is walked too, so the first file added to it moves the
 	// fingerprint (#ybe1md5).
@@ -286,7 +287,7 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 		module := listedPackage.Module
 		if module != nil {
 			// One in the module cache too, since a module read from a folder can come to hold its import path as well.
-			for _, place := range graph.otherPlaces(listedPackage.ImportPath, module.Path) {
+			for _, place := range finder.otherPlaces(listedPackage.ImportPath, module.Path) {
 				for _, folder := range place.folders {
 					directories[folder] = true
 				}
@@ -296,7 +297,7 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 				}
 			}
 		}
-		versioned := module != nil && module.Version != "" && (module.Replace == nil || module.Replace.Version != "")
+		versioned := module != nil && !readFromFolder(module)
 		immutable := isUnder(listedPackage.Directory, []string{moduleCache}) && versioned ||
 			isUnder(listedPackage.Directory, []string{toolchainRoot}) && module == nil
 		if listedPackage.Directory == "" || immutable {
