@@ -21,12 +21,12 @@ const defaultMaximumLineCount = 4
 // honors, since a rule package that imported the formatter would be rebuilt with it. Every other comment a tool reads
 // is asked of its reader (isDirectiveComment).
 //
-// Editors fold code between a `#region` and an `#endregion` in line comments alone. Prettier reads its word only as a
-// whole comment, and TSLint only at a comment's start, where a block has a star. A `biome-ignore` is not here, because
-// Biome reads every line of a block, so one goes on working there.
+// Editors fold code between a `#region` and an `#endregion` in line comments alone, and TSLint reads its word only at a
+// comment's start, where a block has a star. Two are not here. A `biome-ignore` goes on working in a block, because
+// Biome reads every line of one. A `prettier-ignore` is an ordinary comment to cohere's formatter (#ft27ahs).
 var prefixesReadElsewhere = []string{
 	"cohere-format-ignore", "istanbul ", "c8 ", "v8 ", "#__PURE__", "global ", "globals ", "exported ",
-	"#region", "#endregion", "prettier-ignore", "tslint:",
+	"#region", "#endregion", "tslint:",
 }
 
 const consistencyNoLongLineCommentId = "longLineComment"
