@@ -15,14 +15,15 @@ import (
 // a rule that learns to keep it needs another rule in its place here, since a fix that keeps it holds nothing.
 
 const (
-	// commentedDebugger is a finding of the walk whose fix deletes the comment.
+	// commentedDebugger is a finding whose fix deletes the comment, in a run that doesn't format: the formatter moves
+	// the comment out of the statement.
 	commentedDebugger = "export function stop(): void {\n    debugger /* why */;\n}\n"
-	// commentedTernary has a finding whose fix keeps the comment, and over what it writes, `!! /* why */ count`, one
-	// whose fix deletes it. So only a pass over text a fix already changed meets that one.
+	// commentedCoercion is one the formatter leaves as it is.
+	commentedCoercion = "export function isSet(count: number): boolean {\n    return !!(/* why */ count);\n}\n"
+	// commentedTernary has a finding whose fix keeps the comment and writes commentedCoercion, so only a pass over text
+	// a fix already changed meets the one whose fix deletes it.
 	commentedTernary = "export function isSet(count: number): boolean {\n" +
-		"    return ! /* why */ count ? false : true;\n}\n"
-	// commentedTernaryFixed is what the first of them leaves.
-	commentedTernaryFixed = "export function isSet(count: number): boolean {\n    return !! /* why */ count;\n}\n"
+		"    return !(/* why */ count) ? false : true;\n}\n"
 
 	heldForItsComment = "not fixed: the fix would delete the comment `/* why */`"
 )
@@ -40,19 +41,19 @@ func commentsProject(test *testing.T, text string) string {
 
 func TestARunWithFixesKeepsACommentAndSaysWhy(test *testing.T) {
 	test.Parallel()
-	for name, row := range map[string]struct{ text, fixed string }{
-		"a fix of the walk":                      {commentedDebugger, commentedDebugger},
-		"a fix met after another fix has landed": {commentedTernary, commentedTernaryFixed},
+	for name, text := range map[string]string{
+		"a fix of the walk":                      commentedCoercion,
+		"a fix met after another fix has landed": commentedTernary,
 	} {
 		for _, arguments := range [][]string{
 			{"--no-format"}, {"--no-format", "--no-cache"}, {"--no-format", "--verbose"}, {"--fix"},
 		} {
 			test.Run(name+" "+strings.Join(append([]string{"cohere"}, arguments...), " "), func(test *testing.T) {
 				test.Parallel()
-				root := commentsProject(test, row.text)
+				root := commentsProject(test, text)
 				output, exitCode := runCohereInProcess(test, root, arguments...)
-				if got := readForTest(test, filepath.Join(root, "Source.ts")); got != row.fixed {
-					test.Errorf("the run left\n%s\nwant\n%s", got, row.fixed)
+				if got := readForTest(test, filepath.Join(root, "Source.ts")); got != commentedCoercion {
+					test.Errorf("the run left\n%s\nwant\n%s", got, commentedCoercion)
 				}
 				if said := strings.Count(output, heldForItsComment); said != 1 {
 					test.Errorf("the run says why the fix is held %d times, want once", said)
@@ -90,18 +91,18 @@ func TestACheckCountsAFixHeldForItsComment(test *testing.T) {
 // An editor's save keeps the comment too, in the text it hands over and in what a first fix makes of it.
 func TestASaveKeepsAComment(test *testing.T) {
 	test.Parallel()
-	for name, row := range map[string]struct{ text, fixed string }{
-		"a fix of the walk":                      {commentedDebugger, commentedDebugger},
-		"a fix met after another fix has landed": {commentedTernary, commentedTernaryFixed},
+	for name, text := range map[string]string{
+		"a fix of the walk":                      commentedCoercion,
+		"a fix met after another fix has landed": commentedTernary,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			root := commentsProject(test, settledText)
-			saved, said, exitCode := runCohereWithStdin(test, inProcessRun{}, root, row.text,
+			saved, said, exitCode := runCohereWithStdin(test, inProcessRun{}, root, text,
 				"--fix", "--stdin-filepath", "Source.ts")
-			if saved != row.fixed || exitCode != 0 {
+			if saved != commentedCoercion || exitCode != 0 {
 				test.Errorf("exit %d, and the save is answered with\n%s\nwant\n%s\nit said:\n%s",
-					exitCode, saved, row.fixed, said)
+					exitCode, saved, commentedCoercion, said)
 			}
 		})
 	}

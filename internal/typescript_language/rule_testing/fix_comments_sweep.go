@@ -10,6 +10,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -73,7 +76,7 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 			write(row)
 			return
 		}
-		for _, place := range placesIn(source, fixes) {
+		for _, place := range placesIn(result.SourceFile, fixes) {
 			for _, isLine := range []bool{false, true} {
 				words, written := sweptBlock, " "+sweptBlock+" "
 				if isLine {
@@ -181,13 +184,27 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 	return outcome, "", ""
 }
 
-// placesIn is every offset where a comment may stand between two tokens of what fixes change, in order. An offset in the
-// middle of a string is among them, and is no gap once tried.
-func placesIn(source string, fixes []rule.Fix) []int {
+// placesIn is every offset where a comment may stand between two tokens of what fixes change in sourceFile, in order.
+// An offset in the middle of a sign, such as `=>`, is among them, and is no gap once tried.
+func placesIn(sourceFile *ast.SourceFile, fixes []rule.Fix) []int {
+	source := sourceFile.Text()
 	isName := func(character byte) bool {
 		return character == '_' || character == '$' || character >= 0x80 ||
 			character >= '0' && character <= '9' || character >= 'a' && character <= 'z' ||
 			character >= 'A' && character <= 'Z'
+	}
+	texts := textsOf(sourceFile)
+	isInText := func(place int) bool {
+		_, isInside := slices.BinarySearchFunc(texts, place, func(text core.TextRange, place int) int {
+			switch {
+			case text.End() <= place:
+				return -1
+			case text.Pos() >= place:
+				return 1
+			}
+			return 0
+		})
+		return isInside
 	}
 	var places []int
 	for _, fix := range fixes {
@@ -204,11 +221,33 @@ func placesIn(source string, fixes []rule.Fix) []int {
 		for place := start; place <= end; place++ {
 			isInName := place > 0 && place < len(source) && isName(source[place-1]) && isName(source[place])
 			isAfterSpace := place > 0 && strings.ContainsRune(" \t\r\n", rune(source[place-1]))
-			if !isInName && !isAfterSpace {
+			if !isInName && !isAfterSpace && !isInText(place) {
 				places = append(places, place)
 			}
 		}
 	}
 	slices.Sort(places)
 	return slices.Compact(places)
+}
+
+// textsOf is each string, template part, pattern and JSX text of sourceFile, in source order. No comment stands inside
+// one, and a long one has more offsets than all the gaps of its file.
+func textsOf(sourceFile *ast.SourceFile) []core.TextRange {
+	var texts []core.TextRange
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		switch node.Kind {
+		case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral, ast.KindTemplateHead,
+			ast.KindTemplateMiddle, ast.KindTemplateTail, ast.KindRegularExpressionLiteral, ast.KindJsxText:
+			start := node.Pos()
+			if node.Kind != ast.KindJsxText {
+				start = scanner.SkipTrivia(sourceFile.Text(), node.Pos())
+			}
+			texts = append(texts, core.NewTextRange(start, node.End()))
+		}
+		return node.ForEachChild(visit)
+	}
+	sourceFile.AsNode().ForEachChild(visit)
+	slices.SortFunc(texts, func(first core.TextRange, second core.TextRange) int { return first.Pos() - second.Pos() })
+	return texts
 }
