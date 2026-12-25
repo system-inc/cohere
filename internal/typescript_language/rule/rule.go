@@ -40,6 +40,10 @@ type Message struct {
 type Fix struct {
 	Range core.TextRange
 	Text  string
+
+	// ByteOrderMark is what the fix does to the file's byte order mark. The mark is no part of the text the ranges
+	// count in, so a fix that changes it edits nothing else: its Range is the start of the file and its Text empty.
+	ByteOrderMark ByteOrderMarkEdit
 }
 
 // Suggestion is a fix that must not be applied automatically.

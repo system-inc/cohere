@@ -136,7 +136,9 @@ func (file restatedSettings) current() string {
 // would leave the comma before it, which JSON's other readers refuse. It is measured on what the file holds as it is
 // asked, so each round of fixes asks it and one after the round that made it finds nothing to take out.
 func (file restatedSettings) repair() (edit.Proposal, bool) {
-	text, entries := file.current(), map[string][]string{}
+	// The offsets count from after a byte order mark, as every proposal's do.
+	text, _ := rule.CutByteOrderMark(file.current())
+	entries := map[string][]string{}
 	for _, restated := range file.rules {
 		if restated.HasRow {
 			entries["rules"] = append(entries["rules"], restated.Name)

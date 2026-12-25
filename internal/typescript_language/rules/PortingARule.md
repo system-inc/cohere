@@ -2187,18 +2187,14 @@ So when an oracle reports fewer cases than the corpus contains, find out which o
 why before treating the remainder as the measurement. `linted N of M` with `M > N` is a
 result about the harness, not about the rule.
 
-**And a rule can report zero because the substrate removed what it asks about.**
-`unicode-bom` asks whether a file starts with a byte order mark. Every source file in a
-real run is read through the vendored virtual filesystem, and that read strips a leading
-mark before any rule sees the text; the vendored compiler's own test asserts exactly
-that. So the rule was offered every file, registered a listener on every file, and
-reported zero, and a seeded tree holding a genuinely marked file reported zero too.
-
-Its author probed with two controls — a file whose first bytes on disk are `ef bb bf`
-arrives three bytes shorter, an unmarked control of the same length is unchanged, and a
-mark written mid-file survives — which localizes the removal to position zero, the only
-position the rule asks about. Registered rather than abandoned, because the port is
-correct against upstream and the missing piece is one line elsewhere.
+**And a rule can report zero because the substrate removed what it asks about.** A rule
+that looks for a byte order mark in `SourceFile.Text()` is offered every file, registers a
+listener on every file, and reports zero, even on a tree seeded with a marked file. The
+compiler's reader drops the mark before any rule sees the text, and its own test asserts
+exactly that. `unicode-bom` asks `rule.Context.ByteOrderMark` instead, which holds what the
+run saw in the bytes it read, and its fix changes the mark by its own kind of edit
+(`rule.InsertByteOrderMark`, `rule.RemoveByteOrderMark`), since no range of the text can
+name it.
 
 The general shape: **when a rule reports zero on a tree, ask whether it could report
 anything.** Seed the violation and re-run. A rule that stays silent on a seeded tree is

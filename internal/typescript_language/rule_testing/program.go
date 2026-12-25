@@ -572,10 +572,11 @@ func runTypedFilesOnce(
 	var diagnostics []rule.Diagnostic
 	notes := map[string]int{}
 	ruleContext := rule.Context{
-		SourceFile:  sourceFile,
-		Program:     rule.ViewProgram(graph.Program, sourceFile, bound.Traits),
-		TypeChecker: fileChecker,
-		FileCache:   rule.NewFileCache(),
+		SourceFile:    sourceFile,
+		ByteOrderMark: graph.ByteOrderMarkOf(sourceFile),
+		Program:       rule.ViewProgram(graph.Program, sourceFile, bound.Traits),
+		TypeChecker:   fileChecker,
+		FileCache:     rule.NewFileCache(),
 		Report: func(diagnostic rule.Diagnostic) {
 			diagnostic.RuleName = bound.Name
 			if diagnostic.SourceFile == nil {
@@ -598,10 +599,11 @@ func runTypedFilesOnce(
 	expectMessagesInWholeCharacters(test, diagnostics)
 	return fixtureRun{
 		result: Result{
-			Diagnostics: diagnostics,
-			SourceFile:  sourceFile,
-			Notes:       notes,
-			capture:     captured,
+			Diagnostics:   diagnostics,
+			SourceFile:    sourceFile,
+			ByteOrderMark: graph.ByteOrderMarkOf(sourceFile),
+			Notes:         notes,
+			capture:       captured,
 		},
 		traits:    bound.Traits,
 		graph:     graph,

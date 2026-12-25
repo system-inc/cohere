@@ -147,7 +147,10 @@ func (asked *relinter) selectionFor(fileName string, resolution settings.Resolve
 // checker was present, and not on later ones. The run asks it again in its next round, over one program
 // that holds what every file's passes made (settleFixes), where a program per pass per file would be
 // precisely the cost this tool exists to remove.
-func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal, error) {
+//
+// contents is all the file would hold. The rules are handed it as the walk hands them a file, the text without its byte
+// order mark and the mark beside it, so what they propose is measured as the walk's proposals are.
+func (asked *relinter) proposals(fileName string, contents string) ([]edit.Proposal, error) {
 	// No rules propose nothing, and need no graph to say so: `--format-only` has neither.
 	if len(asked.rules) == 0 {
 		return nil, nil
@@ -157,6 +160,11 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 		rooted = "/" + rooted
 	}
 	rooted = tspath.NormalizePath(rooted)
+	text, isMarked := rule.CutByteOrderMark(contents)
+	byteOrderMark := rule.ByteOrderMarkNone
+	if isMarked {
+		byteOrderMark = rule.ByteOrderMarkUtf8
+	}
 
 	// The kind the program parsed the file as: an Adamic `.a` name is read as `.ts`, as the program reads it
 	// (#6mhafvb). Unknown, which the bare name gives, is a parser panic.
@@ -218,11 +226,12 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 	for _, subject := range selection.applicable {
 		currentRule := subject
 		context := rule.Context{
-			SourceFile:   sourceFile,
-			Program:      rule.ViewProgram(asked.graph.Program, sourceFile, currentRule.Traits),
-			FileCache:    fileCache,
-			RuleSettings: ruleSettings,
-			Asking:       &currentRule.Traits,
+			SourceFile:    sourceFile,
+			ByteOrderMark: byteOrderMark,
+			Program:       rule.ViewProgram(asked.graph.Program, sourceFile, currentRule.Traits),
+			FileCache:     fileCache,
+			RuleSettings:  ruleSettings,
+			Asking:        &currentRule.Traits,
 			Report: func(diagnostic rule.Diagnostic) {
 				diagnostic.RuleName = currentRule.Name
 				if diagnostic.SourceFile == nil {

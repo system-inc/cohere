@@ -39,11 +39,14 @@ func (fileSystem *MemoryFileSystem) FileExists(fileName tspath.RootedFilePath) b
 // ReadFile answers as the disk does: a file's bytes decoded the way the real filesystem decodes them, so a
 // fixture's byte order mark or UTF-16 reaches the compiler as it would from a file.
 func (fileSystem *MemoryFileSystem) ReadFile(fileName tspath.RootedFilePath) (string, bool) {
+	contents, exists := fileSystem.readBytes(fileName)
+	return decodeLikeDisk(contents), exists
+}
+
+// readBytes is the file's bytes as they were given, for byteOrderMarkFileSystem.
+func (fileSystem *MemoryFileSystem) readBytes(fileName tspath.RootedFilePath) (string, bool) {
 	contents, exists := fileSystem.files[path.Clean(fileName.AsString())]
-	if !exists {
-		return "", false
-	}
-	return decodeLikeDisk(contents), true
+	return contents, exists
 }
 
 func (fileSystem *MemoryFileSystem) WriteFile(tspath.RootedFilePath, string) error {

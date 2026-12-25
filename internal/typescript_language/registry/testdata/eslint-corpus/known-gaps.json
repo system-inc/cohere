@@ -1428,11 +1428,6 @@
         "ad363534e979": "extra",
         "fc8b033fb877": "extra"
     },
-    "unicode-bom": {
-        "0e42ef14ca94": "extra",
-        "19885cb5c7bb": "missing",
-        "cd1ccacafa34": "missing"
-    },
     "use-isnan": {
         "16c6306c95be": "suggestion",
         "20c125109256": "suggestion",

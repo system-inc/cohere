@@ -55,6 +55,10 @@ type LintCacheFinding struct {
 }
 
 // LintCacheEdit is one replacement a finding proposes, over the file's text as it was judged.
+//
+// One that puts a byte order mark in, or takes it out, edits no text. It is the replacement that would do it if the
+// mark stood just before the text's first byte: Start is beforeText, End too for a mark put in and 0 for one taken
+// out, and Text is the mark or nothing. No edit of the text starts before it, so no other reads as one of these.
 type LintCacheEdit struct {
 	Start int32
 	End   int32
@@ -88,10 +92,21 @@ func cachedFinding(diagnostic rule.Diagnostic) LintCacheFinding {
 	return finding
 }
 
+// beforeText is where an edit of the byte order mark starts (LintCacheEdit).
+const beforeText = -1
+
 // cachedEdits is fixes as an entry keeps them, nil when there are none.
 func cachedEdits(fixes []rule.Fix) []LintCacheEdit {
 	var edits []LintCacheEdit
 	for _, fix := range fixes {
+		switch fix.ByteOrderMark {
+		case rule.ByteOrderMarkInserted:
+			edits = append(edits, LintCacheEdit{Start: beforeText, End: beforeText, Text: rule.ByteOrderMarkText})
+			continue
+		case rule.ByteOrderMarkRemoved:
+			edits = append(edits, LintCacheEdit{Start: beforeText})
+			continue
+		}
 		edits = append(edits, LintCacheEdit{
 			Start: int32(fix.Range.Pos()),
 			End:   int32(fix.Range.End()),
@@ -123,6 +138,14 @@ func (finding LintCacheFinding) diagnostic(sourceFile *ast.SourceFile) rule.Diag
 func proposedFixes(edits []LintCacheEdit) []rule.Fix {
 	var fixes []rule.Fix
 	for _, edit := range edits {
+		if edit.Start == beforeText {
+			if edit.Text == "" {
+				fixes = append(fixes, rule.RemoveByteOrderMark())
+			} else {
+				fixes = append(fixes, rule.InsertByteOrderMark())
+			}
+			continue
+		}
 		fixes = append(fixes, rule.Fix{Range: core.NewTextRange(int(edit.Start), int(edit.End)), Text: edit.Text})
 	}
 	return fixes

@@ -68,7 +68,7 @@ func recordCase(test *testing.T, result Result, outcome string, fixedSource stri
 	record := capture.Record{
 		Rule:        result.capture.rule,
 		File:        result.capture.file,
-		Source:      result.SourceFile.Text(),
+		Source:      result.Contents(),
 		OtherFiles:  result.capture.otherFiles,
 		Outcome:     outcome,
 		FixedSource: fixedSource,

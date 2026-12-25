@@ -1,6 +1,8 @@
 package driver
 
 import (
+	"slices"
+
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -22,20 +24,32 @@ type findingSuggestion struct {
 	Edits []contract.Edit `json:"edits"`
 }
 
+// byteOrderMarkLength is a byte order mark's length in UTF-8.
+const byteOrderMarkLength = len(rule.ByteOrderMarkText)
+
 // ruleSuggestions is what a TypeScript rule offered beside diagnostic, in the rule's order.
 func ruleSuggestions(diagnostic rule.Diagnostic) []findingSuggestion {
 	suggestions := make([]findingSuggestion, 0, len(diagnostic.Suggestions))
 	path, _, _ := diagnostic.Location()
 	for _, offered := range diagnostic.Suggestions {
-		edits := make([]contract.Edit, 0, len(offered.Fixes))
+		var markEdits []contract.Edit
+		var edits []contract.Edit
 		for _, fix := range offered.Fixes {
-			edits = append(edits, contract.Edit{Start: fix.Range.Pos(), End: fix.Range.End(), Text: fix.Text})
+			switch fix.ByteOrderMark {
+			case rule.ByteOrderMarkInserted:
+				markEdits = append(markEdits, contract.Edit{Text: rule.ByteOrderMarkText})
+			case rule.ByteOrderMarkRemoved:
+				markEdits = append(markEdits, contract.Edit{End: byteOrderMarkLength})
+			default:
+				edits = append(edits, contract.Edit{Start: fix.Range.Pos(), End: fix.Range.End(), Text: fix.Text})
+			}
 		}
 		suggestions = append(suggestions, findingSuggestion{
 			MessageId: offered.Message.Id,
 			Message:   singleLineDescription(offered.Message.Description),
 			// The compiler's reader drops a mark (program.StartsWithByteOrderMark).
-			Edits: editsFromFirstByte(path, true, edits),
+			// An edit of the mark itself is already counted from the file's first byte.
+			Edits: slices.Insert(editsFromFirstByte(path, true, edits), 0, markEdits...),
 		})
 	}
 	return suggestions
@@ -53,9 +67,6 @@ func contractSuggestions(record *contractFindingRecord, dropsByteOrderMark bool)
 	}
 	return suggestions
 }
-
-// byteOrderMarkLength is a byte order mark's length in UTF-8.
-const byteOrderMarkLength = 3
 
 // editsFromFirstByte is edits, measured by a reader of the file at path, as every reader of `--json` applies them: into
 // the file's own bytes, counted from the first. A reader that drops a leading byte order mark (dropsByteOrderMark)

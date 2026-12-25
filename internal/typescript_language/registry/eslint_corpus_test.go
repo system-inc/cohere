@@ -525,14 +525,14 @@ func corpusVerdict(
 			test.Errorf("row %s: reading ESLint's output %s: %v", row.key(), row.Output, decodeError)
 			return "harness"
 		}
-		// A null output is ESLint fixing nothing, so the row as cohere read it is what a fix must leave
-		wanted := code
+		// A null output is ESLint fixing nothing, so the row as it is written is what a fix must leave
+		wanted := row.Code
 		if esLintOutput != nil {
-			wanted = corpusWithoutMark(*esLintOutput, firstLineEnd)
+			wanted = *esLintOutput
 		}
 		fixed := corpusFixedSource(result)
 		switch {
-		case fixed == code && fixed != wanted:
+		case fixed == row.Code && fixed != wanted:
 			return "unfixed"
 		case fixed != wanted:
 			return "fix"
@@ -545,7 +545,7 @@ func corpusVerdict(
 	return "agree"
 }
 
-// corpusWithoutMark is one of ESLint's outputs as cohere's text would hold it: a row that began with a byte
+// corpusWithoutMark is a suggestion's output as cohere's text would hold it: a row that began with a byte
 // order mark is compared without it, since the compiler's reader drops it. firstLineEnd is below zero for a
 // row without one.
 func corpusWithoutMark(output string, firstLineEnd int) string {
@@ -561,7 +561,7 @@ func corpusWithoutMark(output string, firstLineEnd int) string {
 // apply fixes ESLint's row never saw. The text is returned unchanged where the fix pass could not start,
 // for a row whose text the compiler's parser refuses, as cohere would leave such a file.
 func corpusFixedSource(result rule_testing.Result) string {
-	text := result.SourceFile.Text()
+	text := result.Contents()
 	proposed := false
 	// Two passes: the first applies the row's fixes and the second, proposing nothing, is how FixText
 	// learns the file settled, since a budget spent while fixes still landed discards them all.

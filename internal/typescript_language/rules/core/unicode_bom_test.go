@@ -2,13 +2,14 @@ package core
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"maps"
+	"path"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
-	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -109,10 +110,8 @@ func TestUnicodeBomStaysSilent(test *testing.T) {
 // TestUnicodeBomReportsAtPositionZero pins where the finding points.
 //
 // Upstream overrides the location explicitly, to line 1 column 0, for both arms. Nothing in a
-// message-id fixture can see this, and getting it wrong is easy in a specific way: the source file
-// node's own range begins after the mark, measured at position 3 on a marked file, so reporting the
-// node would point at the first real token in exactly the case where the mark is what is being
-// complained about.
+// message-id fixture can see this, and getting it wrong is easy: reporting the source file node would
+// cover the whole file where the mark is all that is being complained about.
 func TestUnicodeBomReportsAtPositionZero(test *testing.T) {
 	test.Parallel()
 
@@ -276,70 +275,69 @@ func TestUnicodeBomOnAnEmptyFile(test *testing.T) {
 	})
 }
 
-// TestUnicodeBomCannotSeeAMarkThroughTheRealReadPath is the test that says why this rule is
-// registered and not enabled, and it is the only test in this file that is about cohere rather than
-// about the rule.
-//
-// Every other fixture here parses a Go string, which is not the path a real run takes. A real run
-// reads each file through `osvfs`, and that read removes a leading byte order mark, so the rule's
-// subject is gone before any listener fires. This asserts the stripping directly, with two controls
-// so that a "no mark" reading cannot be an artifact of the probe: an unmarked file of the same
-// length must come back unchanged, and a mark written in the middle of a file must survive.
-//
-// If this test starts failing because the mark now survives the read, that is the signal that the
-// rule can be enabled: run `EnableRule.ts 'unicode-bom' --layer universal`, drop the entry from
-// `deliberatelyNotEnabled`, and update the rule's doc comment. Nothing else about the port changes.
-func TestUnicodeBomCannotSeeAMarkThroughTheRealReadPath(test *testing.T) {
+// A UTF-16 file's mark says how to read it, so neither setting speaks of it.
+func TestUnicodeBomLeavesAUtf16FileAlone(test *testing.T) {
 	test.Parallel()
 
-	directory := test.TempDir()
+	files := map[string]string{"/repository/Wide.ts": "\xff\xfev\x00a\x00r\x00 \x00a\x00;\x00"}
+	for _, options := range []string{"\"always\"", "\"never\""} {
+		test.Run(options, func(test *testing.T) {
+			test.Parallel()
+			if got := unicodeBomFindingsOn(test, files, options); len(got) != 0 {
+				test.Fatalf("a UTF-16 file reported %v", got)
+			}
+		})
+	}
+}
 
-	marked := filepath.Join(directory, "Marked.ts")
-	unmarked := filepath.Join(directory, "Unmarked.ts")
-	middle := filepath.Join(directory, "Middle.ts")
+// The mark comes from the bytes a program read, since the text it holds has none. Two controls show that what is seen
+// is the mark at the first byte: a file with none, and one with the mark in its middle.
+func TestUnicodeBomSeesTheMarkOfAFileAProgramRead(test *testing.T) {
+	test.Parallel()
 
-	markBytes := []byte{0xef, 0xbb, 0xbf}
-	if writeError := os.WriteFile(
-		marked,
-		append(append([]byte{}, markBytes...), []byte("export const a = 1;\n")...),
-		0o644,
-	); writeError != nil {
-		test.Fatal(writeError)
+	files := map[string]string{
+		"/repository/Marked.ts":   "\ufeffexport const a = 1;\n",
+		"/repository/Unmarked.ts": "export const b = 2;\n",
+		"/repository/Middle.ts":   "export const c = 3;\ufeff\n",
 	}
-	if writeError := os.WriteFile(unmarked, []byte("export const b = 2;\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
+	for options, want := range map[string][]string{
+		"\"never\"":  {"Marked.ts unexpected"},
+		"\"always\"": {"Middle.ts expected", "Unmarked.ts expected"},
+	} {
+		test.Run(options, func(test *testing.T) {
+			test.Parallel()
+			if got := unicodeBomFindingsOn(test, files, options); !slices.Equal(got, want) {
+				test.Fatalf("reported %v, want %v", got, want)
+			}
+		})
 	}
-	if writeError := os.WriteFile(
-		middle,
-		append([]byte("export const c = 3;"), append(append([]byte{}, markBytes...), '\n')...),
-		0o644,
-	); writeError != nil {
-		test.Fatal(writeError)
-	}
+}
 
-	read := func(path string) string {
-		test.Helper()
-		text, wasRead := osvfs.FS().ReadFile(tspath.RootedFilePath(path))
-		if !wasRead {
-			test.Fatalf("could not read %s", path)
-		}
-		return text
+// unicodeBomFindingsOn is what the rule reports on each of files, by absolute path, through a program that read them:
+// the file's name and the message's id, sorted.
+func unicodeBomFindingsOn(test *testing.T, files map[string]string, options string) []string {
+	test.Helper()
+	held := maps.Clone(files)
+	held["/repository/tsconfig.json"] = `{"compilerOptions":{"noEmit":true,"types":[]},"include":["*.ts"]}`
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: "/repository/tsconfig.json",
+		CurrentDirectory:      "/repository",
+		FileSystem:            program.NewMemoryFileSystem(held),
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
 	}
-
-	if strings.HasPrefix(read(marked), unicodeBomMark) {
-		test.Fatalf("the leading mark now survives the real read path, so unicode-bom can be enabled; " +
-			"see the doc comment on the rule for what to change")
+	var findings []string
+	for _, sourceFile := range graph.ProjectFiles() {
+		listeners := UnicodeBom.Run(rule.Context{
+			SourceFile:    sourceFile,
+			ByteOrderMark: graph.ByteOrderMarkOf(sourceFile),
+			Report: func(diagnostic rule.Diagnostic) {
+				findings = append(findings, path.Base(sourceFile.FileName().AsString())+" "+diagnostic.Message.Id)
+			},
+		}, decodedUnicodeBomOptions(test, options))
+		listeners[ast.KindSourceFile](sourceFile.AsNode())
 	}
-
-	// The controls. Without these, the assertion above is satisfied by any broken read at all.
-	if got := read(unmarked); got != "export const b = 2;\n" {
-		test.Fatalf(
-			"the unmarked control came back changed, so the probe above is not measuring what it claims: %q",
-			got,
-		)
-	}
-	if got := read(middle); !strings.Contains(got, unicodeBomMark) {
-		test.Fatalf("a mark in the MIDDLE of a file was stripped too, so the removal is not specific to "+
-			"position zero and the reasoning recorded on the rule is wrong: %q", got)
-	}
+	slices.Sort(findings)
+	return findings
 }
