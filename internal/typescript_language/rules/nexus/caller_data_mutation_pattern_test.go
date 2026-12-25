@@ -505,8 +505,8 @@ func TestAPartACallbacksPatternTakesIsJudgedAsItsDottedForm(test *testing.T) {
 	})
 }
 
-// A default in the function's head stands in for a caller who hands over nothing, so a write to what one did hand over is
-// reported. In the body, a name with a default may be the new list, and is quiet.
+// A default in the function's head stands in for a caller who hands over nothing, so a write to what one did hand over
+// is reported. In the body, a name with a default may be the new list, and is quiet.
 func TestADefaultInAFunctionsHeadIsStillTheCallers(test *testing.T) {
 	test.Parallel()
 
