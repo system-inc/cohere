@@ -784,8 +784,7 @@ func (lister *inProcessLister) locate(importPath string) (string, *packages.Modu
 			return "", nil, fmt.Sprintf("%s could be in %s, which has no directory", importPath, each.Path)
 		}
 		directory := filepath.Join(each.Dir, filepath.FromSlash(strings.TrimPrefix(importPath[len(each.Path):], "/")))
-		local := each.Version == "" || each.Replace != nil && each.Replace.Version == ""
-		if local && nestedModule(each.Dir, directory) {
+		if readFromFolder(each) && nestedModule(each.Dir, directory) {
 			continue
 		}
 		candidates = append(candidates, directory)

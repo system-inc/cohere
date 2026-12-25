@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/package_walk"
 )
@@ -166,6 +167,35 @@ type otherPlace struct {
 	unseen string
 }
 
+// placeFinder finds where else in the build packages could come to be (otherPlaces), each folder asked of the disk
+// once, since many packages lie on the way through the same few (#07sw42x). It holds what it was told, so one serves a
+// single gathering of what a listing or a load read and is dropped with it: never kept for the next, nor for the check
+// that a kept listing still stands, whose fingerprint reads the folders themselves.
+type placeFinder struct {
+	modules []folderModule
+
+	// folders are the answers of isFolder, and ends whether a folder holds a go.mod, by path.
+	folders map[string]bool
+	ends    map[string]bool
+}
+
+// placeFinder is one that has asked the disk nothing yet.
+func (graph moduleGraph) placeFinder() *placeFinder {
+	return &placeFinder{modules: graph.folders, folders: map[string]bool{}, ends: map[string]bool{}}
+}
+
+// asked is answers' answer for path, asked of ask the first time.
+//
+// Mutates: answers gains path's
+func asked(answers map[string]bool, path string, ask func(path string) bool) bool {
+	answer, known := answers[path]
+	if !known {
+		answer = ask(path)
+		answers[path] = answer
+	}
+	return answer
+}
+
 // otherPlaces are where else in the build importPath, found in the module owner, could come to be: in each other
 // module read from a folder whose path begins it. go looks for a package in the modules whose path begins its import
 // path, the main ones and those they require first, and refuses one two of them hold, `ambiguous import: found package
@@ -173,9 +203,9 @@ type otherPlace struct {
 // an import of it means though no file or folder of a listed package moves (#xsfay35). It counts a folder below a
 // module as the module's only where no go.mod is in it or between the two, so the way there ends at one (go1.27.4's
 // cmd/go/internal/modload/import.go, importFromModules and dirInModule).
-func (graph moduleGraph) otherPlaces(importPath string, owner string) []otherPlace {
+func (finder *placeFinder) otherPlaces(importPath string, owner string) []otherPlace {
 	var places []otherPlace
-	for _, module := range graph.folders {
+	for _, module := range finder.modules {
 		below, begins := strings.CutPrefix(importPath, module.path)
 		if !begins || module.path == owner || below != "" && !strings.HasPrefix(below, "/") {
 			continue
@@ -184,7 +214,7 @@ func (graph moduleGraph) otherPlaces(importPath string, owner string) []otherPla
 		reached := module.directory
 		for element := range strings.SplitSeq(strings.TrimPrefix(below, "/"), "/") {
 			next := filepath.Join(reached, element)
-			if element == "" || !isFolder(next) {
+			if element == "" || !asked(finder.folders, next, isFolder) {
 				if package_walk.Skips(element) {
 					place.unseen = next
 				}
@@ -192,7 +222,7 @@ func (graph moduleGraph) otherPlaces(importPath string, owner string) []otherPla
 			}
 			reached = next
 			place.folders = append(place.folders, reached)
-			if exists(filepath.Join(reached, "go.mod")) {
+			if asked(finder.ends, reached, holdsGoMod) {
 				break
 			}
 		}
@@ -214,6 +244,17 @@ func foldersBetween(moduleRoot string, directory string) []string {
 		folders = append(folders, each)
 	}
 	return folders
+}
+
+// readFromFolder reports whether go reads module from a folder that can move, a main module's or one that replaces it,
+// where every other is the module cache's, which never rewrites a version.
+func readFromFolder(module *packages.Module) bool {
+	return module.Version == "" || module.Replace != nil && module.Replace.Version == ""
+}
+
+// holdsGoMod reports whether directory holds a go.mod, which starts a module there.
+func holdsGoMod(directory string) bool {
+	return exists(filepath.Join(directory, "go.mod"))
 }
 
 // isFolder reports whether path is a directory, or a link to one.

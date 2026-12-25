@@ -69,13 +69,13 @@ func (set *inputSet) addModuleGraph(graph moduleGraph, reported reportedEnvironm
 }
 
 // addOtherPlaces names the folders on the way to each other place in the build that the package at importPath, found in
-// module, could come to be (moduleGraph.otherPlaces). The driver keeps when a folder's entries last changed, so the
+// module, could come to be (placeFinder.otherPlaces). The driver keeps when a folder's entries last changed, so the
 // last of them tells of any folder made in it, one go's walk leaves out by name among them (otherPlace.unseen). The
 // standard library's packages have no module, and go looks for one nowhere else.
 //
 // Mutates: otherModules gains the directory of each module that could come to hold it
 func (set *inputSet) addOtherPlaces(
-	graph moduleGraph,
+	finder *placeFinder,
 	importPath string,
 	module *packages.Module,
 	otherModules map[string]bool,
@@ -83,7 +83,7 @@ func (set *inputSet) addOtherPlaces(
 	if module == nil {
 		return
 	}
-	for _, place := range graph.otherPlaces(importPath, module.Path) {
+	for _, place := range finder.otherPlaces(importPath, module.Path) {
 		otherModules[place.module] = true
 		for _, folder := range place.folders {
 			set.directories[folder] = true

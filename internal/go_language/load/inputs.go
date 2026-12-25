@@ -27,7 +27,7 @@ type Inputs struct {
 	// Directories are the directories whose listing decides which packages or files exist: every directory under a
 	// module root, or a local replacement's, that `./...` could reach, each package directory and embedded directory
 	// among them, each folder between a package and its module's root (foldersBetween), and each on the way to another
-	// place in the build a package could come to be (moduleGraph.otherPlaces). A directory outside them, of the
+	// place in the build a package could come to be (placeFinder.otherPlaces). A directory outside them, of the
 	// standard library or the module cache, is the toolchain's or a pinned version's, which `VERSION`, go.mod and
 	// go.sum stand for. None is above a module root, nor in the build cache, nor a directory whose name starts with `.`
 	// or below one, such as the root's `.cache`: the run, or the driver around it, writes there, and a listing that
@@ -75,6 +75,7 @@ func collectInputs(
 	otherModules := map[string]bool{}
 	packageDirectories := map[string]bool{}
 	graph := readModuleGraph(workspace, reported)
+	finder := graph.placeFinder()
 	packages.Visit(roots, nil, func(visited *packages.Package) {
 		for _, file := range slices.Concat(visited.GoFiles, visited.CompiledGoFiles, visited.OtherFiles,
 			visited.EmbedFiles, visited.IgnoredFiles) {
@@ -82,7 +83,7 @@ func collectInputs(
 		}
 		if visited.Dir != "" {
 			packageDirectories[filepath.Clean(visited.Dir)] = true
-			if visited.Module != nil && visited.Module.Dir != "" {
+			if visited.Module != nil && visited.Module.Dir != "" && readFromFolder(visited.Module) {
 				for _, folder := range foldersBetween(visited.Module.Dir, visited.Dir) {
 					packageDirectories[folder] = true
 				}
@@ -98,7 +99,7 @@ func collectInputs(
 			}
 		}
 		set.addModule(workspace, visited.Module, moduleRoots, localReplacements)
-		set.addOtherPlaces(graph, visited.PkgPath, visited.Module, otherModules)
+		set.addOtherPlaces(finder, visited.PkgPath, visited.Module, otherModules)
 	})
 	for _, file := range census {
 		set.files[filepath.Clean(file)] = true
