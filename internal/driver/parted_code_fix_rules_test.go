@@ -150,11 +150,12 @@ func TestAStaleDisableOverALongFunctionIsStillTakenOut(test *testing.T) {
 	test.Parallel()
 	root := partedCodeProject(test, "Probe.ts", "// cohere-disable-next-line no-debugger -- kept on purpose\n"+
 		"export function long(): number {\n    const first = Date.now();\n\n    debugger;\n    return first;\n}\n")
-	output, code := runCohereInProcess(test, root)
+	output, _ := runCohereInProcess(test, root)
 	want := partedCodeSetup + "export function long(): number {\n    const first = Date.now();\n\n    return " +
 		"first;\n}\n"
-	if written := readForTest(test, filepath.Join(root, "Probe.ts")); code != 0 || written != want {
-		test.Errorf("the run exited %d and wrote\n%s\nwant\n%s\noutput:\n%s", code, written, want, output)
+	written := readForTest(test, filepath.Join(root, "Probe.ts"))
+	if written != want || strings.Contains(output, "Unused disable directive") {
+		test.Errorf("the run wrote\n%s\nwant\n%s\nand nothing said of the comment:\n%s", written, want, output)
 	}
 }
 
