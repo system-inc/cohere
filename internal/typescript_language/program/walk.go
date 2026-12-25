@@ -72,6 +72,9 @@ type Result struct {
 	// per rule rather than summed, because the findings cache stores a file's notes beside its findings
 	// and a refresh re-walks only some of a file's rules: a total could not be split back apart.
 	Notes map[string]RuleNotes
+
+	// Silenced is what comments for one line silenced, by file name, for the files that have any.
+	Silenced map[string]SilencedCode
 }
 
 // ResultForFiles is result as it describes the walked files keep accepts, by file name: their findings, a finding about
@@ -86,6 +89,7 @@ func ResultForFiles(result Result, keep func(fileName string) bool) Result {
 		}
 	}
 	kept.Notes = keepFiles(result.Notes, keep)
+	kept.Silenced = keepFiles(result.Silenced, keep)
 	kept.Adamic = keepFiles(result.Adamic, keep)
 	kept.ReplayedFiles = keepFiles(result.ReplayedFiles, keep)
 	kept.FilesReplayed = len(kept.ReplayedFiles)

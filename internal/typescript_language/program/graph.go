@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -920,6 +921,7 @@ func (graph *Graph) walkOnce(
 	fileCrashes := []FileCrash{}
 	ruleCrashesAll := []RuleCrash{}
 	notes := map[string]RuleNotes{}
+	silencedCode := map[string]SilencedCode{}
 	var adamic map[string]*AdamicRecord
 	if graph.Readiness != nil {
 		adamic = map[string]*AdamicRecord{}
@@ -1011,6 +1013,7 @@ func (graph *Graph) walkOnce(
 			localCrashes := []FileCrash{}
 			localRuleCrashes := []RuleCrash{}
 			localNotes := map[string]RuleNotes{}
+			localSilenced := map[string]SilencedCode{}
 			localAdamic := map[string]*AdamicRecord{}
 			localForeign := 0
 
@@ -1321,6 +1324,11 @@ func (graph *Graph) walkOnce(
 					localNodes += visited
 				}
 				localSuppressed.add(silenced)
+				if len(silenced.onOneLine) > 0 {
+					localSilenced[sourceFile.FileName().AsString()] = SilencedCode{
+						Text: sourceFile.Text(), Findings: silenced.onOneLine,
+					}
+				}
 				// What the walk measured, and for a replayed file what the cache replayed for the rest. A replayed
 				// part that is nil leaves the whole unmeasured.
 				walkedRecord := fileAdamic.record()
@@ -1460,6 +1468,7 @@ func (graph *Graph) walkOnce(
 			configurationFailures = append(configurationFailures, localFailures...)
 			fileCrashes = append(fileCrashes, localCrashes...)
 			ruleCrashesAll = append(ruleCrashesAll, localRuleCrashes...)
+			maps.Copy(silencedCode, localSilenced)
 			for fileName, fileNotes := range localNotes {
 				notes[fileName] = fileNotes
 			}
@@ -1526,6 +1535,7 @@ func (graph *Graph) walkOnce(
 
 		FilesOnForeignCheckers: filesOnForeignCheckers,
 		Notes:                  notes,
+		Silenced:               silencedCode,
 		Adamic:                 adamic,
 		Coverage: Coverage{
 			FilesInProgram: len(graph.Program.GetSourceFiles()),
