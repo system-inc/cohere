@@ -168,6 +168,13 @@ func jsxCurlyBracePresenceIsValidSetting(value jsxCurlyBracePresenceSetting) boo
 // defect in upstream and it is reproduced rather than corrected, because the corpus asserts it:
 // case I35 requires `<App>{"foo 'bar'"}</App>` to report.
 //
+// # Words that would read as a comment keep their braces, which upstream does only for `/*`
+//
+// Bare, `{'// words'}` is text that `react/jsx-no-comment-textnodes` reports, so unwrapping it writes what that rule
+// refuses, and the braces are how an author shows such words on purpose. That rule's own test decides, whether or not
+// it is on, so the two can't disagree. Upstream declines a string holding `/*` anywhere and nothing else: it unwraps
+// `//` in a string or a template, and `/*` in a template. In an attribute no such text is refused, so its braces go.
+//
 // # The attribute fixer chooses its quote character from the raw text
 //
 // A repaired attribute is wrapped in double quotes, unless the raw source between the quotes already
@@ -400,6 +407,11 @@ func jsxCurlyBracePresenceLintUnnecessary(
 
 	parent := container.Parent
 	inAttribute := parent != nil && parent.Kind == ast.KindJsxAttribute
+
+	if !inAttribute && ast.IsStringLiteralLike(expression) &&
+		jsxNoCommentTextnodesLooksLikeAComment(expression.Text()) {
+		return
+	}
 
 	switch {
 	case expression.Kind == ast.KindStringLiteral:

@@ -23,3 +23,10 @@ Prettier does not add or strip JSX curly braces around string literals, so there
 ## What fixing looks like
 
 Auto-fixable. `eslint --fix` rewrites these, so the cleanup is a command plus a review of the diff.
+
+## Where cohere differs from upstream
+
+Braces stay around a string or a template that would read as a comment without them, such as `{'// words'}`. Bare,
+those words are what `react/jsx-no-comment-textnodes` reports, and the braces are how
+you show them on purpose. The original keeps the braces only around a string that holds `/*`. A web address, such as
+`{'https://example.com'}`, doesn't read as a comment, so its braces still go, and so do those of an attribute.
