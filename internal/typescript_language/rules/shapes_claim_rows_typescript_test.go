@@ -348,6 +348,54 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 				"export declare function write(): SafeWrite;\n",
 		},
 	},
+	// A call that catches everything itself has words of its own while it has no answer, which may come from another
+	// file.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n// The orders.\n" +
+				"export declare function load(/* when */ hour?: number): Promise<void>;\n",
+			"Caller.ts": "import { load } from './Shop';\n" +
+				"const pay = async () => { try { return await load(); } catch { return undefined; } };\n" +
+				"export const begin = () => { pay(); };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\nexport declare function load(hour?: number): Promise<string>;\n",
+		},
+	},
+	// Whether a test is Node's own is read through the file that hands it on.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"node.d.ts": "declare module 'node:test' {\n" +
+				"\texport function test(name: string, run: () => void): Promise<void>;\n}\n",
+			"Checks.ts": "export const shop = 'corner';\n// What every check runs with.\nexport { test } from 'node:test';\n",
+			"Caller.ts": "import { test } from './Checks';\ntest('a', () => {});\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Checks.ts": "export const shop = 'corner';\n" +
+				"export declare function test(name: string, run: () => void): Promise<void>;\n",
+		},
+	},
+	// So is whether the `exit` a file of tests calls is Node's.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"node.d.ts": "declare module 'node:test' {\n" +
+				"\texport function test(name: string, run: () => void): Promise<void>;\n}\n" +
+				"declare namespace NodeJS {\n\tinterface Process {\n\t\texit(code?: number): never;\n\t}\n}\n" +
+				"declare var process: NodeJS.Process;\ndeclare module 'node:process' {\n\texport = process;\n}\n",
+			"Leave.ts": "export const shop = 'corner';\n// How every program ends.\nexport { exit } from 'node:process';\n",
+			"Caller.ts": "import { test } from 'node:test';\nimport { exit } from './Leave';\n" +
+				"test('a', () => {});\nexit();\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Leave.ts": "export const shop = 'corner';\nexport declare function exit(): void;\n",
+		},
+	},
 	// Whether the callback lands in a rest parameter is read off the parameter's dots.
 	{
 		rule: "@typescript-eslint/no-misused-promises",

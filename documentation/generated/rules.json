@@ -1599,6 +1599,7 @@
             },
             "messageIds": [
                 "floating",
+                "floatingCaught",
                 "floatingPromiseArray",
                 "floatingPromiseArrayVoid",
                 "floatingUselessRejectionHandler",

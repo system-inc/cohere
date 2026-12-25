@@ -21,7 +21,8 @@ declare namespace NodeJS {
 }
 declare var domain: NodeJS.Domain;
 declare var process: NodeJS.Process;
-declare module 'jobs' { export interface Process { exit(): never } export const worker: Process }
+declare module 'node:process' { export = process }
+declare module 'jobs' { export interface Process { exit(): never } export const worker: Process; export function exit(): never }
 declare module 'react' {
 	export function useCallback<Callback extends Function>(callback: Callback, dependencies: unknown[]): Callback;
 	const React: { useCallback: typeof useCallback };
@@ -120,6 +121,7 @@ func TestNothingGetsOutOfWhatCatchesItself(test *testing.T) {
 		"a .catch that ends it":            `judge(() => save(text).catch(() => process.exit(1)));`,
 		"a .catch that ends it, in braces": `judge(() => save(text).catch((error) => { show(error); process.exit(1); }));`,
 		"a .finally that ends it":          `judge(() => save(text).catch(show).finally(() => process.exit()));`,
+		"a catch that ends by an import":   `import { exit as leave } from 'node:process'; judge(async () => { try { await save(text); } catch { leave(1); } });`,
 		"a handler that says why, short":   `judge(() => save(text).catch(() => undefined /* tried again in a second */));`,
 		"one that says why ahead":          `judge(() => save(text).catch(() => /* tried again in a second */ void 0));`,
 		"one that says why, and returns":   `judge(() => save(text).catch(() => { return; /* tried again in a second */ }));`,
@@ -238,6 +240,7 @@ judge(async () => { try { await save(text); } catch { program.exit(1); } });`,
 		"a process of ours": `const process = { exit(code: number): never { throw new Error(String(code)); } };
 judge(async () => { try { await save(text); } catch { process.exit(1); } });`,
 		"a process of a library's":  `import { worker } from 'jobs'; judge(async () => { try { await save(text); } catch { worker.exit(); } });`,
+		"another package's exit":    `import { exit } from 'jobs'; judge(async () => { try { await save(text); } catch { exit(); } });`,
 		"an exit of Node's domain":  `judge(async () => { try { await save(text); } catch { domain.exit(); } });`,
 		"another way out of Node's": `judge(async () => { try { await save(text); } catch { process.fail(); } });`,
 		"a Node's exit we add to": `declare global { namespace NodeJS { interface Process { exit(reason: string): never } } }
