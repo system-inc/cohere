@@ -568,11 +568,12 @@ var raceGated = []raceEntry{
 		"several goroutines"},
 	{
 		directory: "internal/typescript_language/rules/nexus",
-		reason: "TestProgramCachesAskedAtOnceAnswerAsTheyDoAlone asks five caches the rules keep of a whole " +
-			"program, which a walk's workers share, from sixteen goroutines each (program_caches_at_once_test.go, " +
-			"#c1krx1y). Its -race run is the whole package, about 17 s on a house Mac: the package keeps six more " +
-			"caches so, and its other tests, running beside each other, raced in each of the six with its lock " +
-			"taken out, in every run of three (J-m8z8d6b)",
+		run:       "^TestProgramCachesAskedAtOnceAnswerAsTheyDoAlone$",
+		reason: "TestProgramCachesAskedAtOnceAnswerAsTheyDoAlone asks every cache the rules keep of a whole program, " +
+			"which a walk's workers share, from sixteen goroutines each (program_caches_at_once_test.go, #c1krx1y). " +
+			"It runs that test alone, which was red with each cache's lock taken out by itself (#156dqzk). The " +
+			"package's others start no goroutine, and TestEveryCacheTheRulesKeepHasARow refuses a cache that " +
+			"test doesn't ask",
 	},
 	{
 		directory: "internal/typescript_language/rules/typescript",
