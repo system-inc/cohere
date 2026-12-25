@@ -348,6 +348,22 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 				"export declare function write(): SafeWrite;\n",
 		},
 	},
+	// A call that catches everything itself has words of its own while it has no answer, which may come from another
+	// file.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n// The orders.\n" +
+				"export declare function load(/* when */ hour?: number): Promise<void>;\n",
+			"Caller.ts": "import { load } from './Shop';\n" +
+				"const pay = async () => { try { return await load(); } catch { return undefined; } };\n" +
+				"export const begin = () => { pay(); };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\nexport declare function load(hour?: number): Promise<string>;\n",
+		},
+	},
 	// Whether a test is Node's own is read through the file that hands it on.
 	{
 		rule: "@typescript-eslint/no-floating-promises",

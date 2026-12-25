@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
@@ -106,16 +108,8 @@ func buildFloatingVoidMessage() rule.Message {
 // `RuleListeners` became `Listeners`, `RuleMessage` became `Message`, `RuleSuggestion{FixesArr:}`
 // became `Suggestion{Fixes:}`, and the four `RuleFix*` builders became their `ctx.` equivalents,
 // which trim to the token exactly as upstream's do. A line-by-line diff against the fetched file
-// shows those renames, the two declared flags below, the nil guard, and the one question asked before
+// shows those renames, the two declared flags below, the nil guard, and the two questions asked before
 // a report (unwaitedCalls), and nothing else: no predicate, no traversal, no message text.
-//
-// # Deliberate divergence: a call that needs nobody to wait for it
-//
-//	valid: test('a price', async () => {});   // node:test's own, at the top of a file
-//
-// Upstream reports it, and Node's runner waits for it and reports its failure. Upstream's algorithm is left as it is,
-// and asked first. Only a statement it would report is then asked about as a whole (unwaitedCalls.losesNothing,
-// #qfr228d), so what it says of any other is untouched.
 //
 // It reaches for `type_checking.UnionTypeParts`, `IsPromiseLike`, `GetCallSignatures`, `Some` and
 // `TypeMatchesSomeSpecifier` because that is what upstream reaches for, and this note is why a
@@ -129,6 +123,18 @@ func buildFloatingVoidMessage() rule.Message {
 // refusal is itself the proof, so oxlint cannot serve as ground truth here and tsgolint's own test
 // file is the corpus instead: seventy-two clean cases, ninety-seven reporting a hundred and
 // forty-six findings, and two hundred and thirty-two exact suggestion outputs.
+//
+// # Deliberate divergence: two kinds of call that upstream reports
+//
+//	valid:   test('a price', async () => {});   // node:test's own, at the top of a file
+//	invalid: pay();                             // floatingCaught, where pay catches everything itself
+//
+// Node's runner waits for the first and reports its failure, so it's quiet (unwaitedCalls.losesNothing). The second is
+// reported in words of its own, since a `.catch` there would hear nothing (unwaitedCallWords). They offer `void`, so a
+// project that sets ignoreVoid to false gets upstream's.
+//
+// Upstream's algorithm is left as it is, and asked first. Only a statement it would report is then asked about as a
+// whole (#qfr228d), so what it says of any other is untouched.
 //
 // # The option surface is five keys, and a captured inventory said none
 //
@@ -275,8 +281,8 @@ func buildFloatingVoidMessage() rule.Message {
 // no cheap syntactic filter before the checker: the first thing the descent does on most inputs is
 // ask for a type. `isPromiseArray` runs before `isPromiseLike` and walks union parts asking for
 // apparent types, so a statement whose expression is not a promise still costs one type read. That
-// is upstream's ordering and it is kept. Whether nobody needs to wait for a call is asked only of a statement about to
-// be reported.
+// is upstream's ordering and it is kept. Whether anything is lost by a call is asked only of a statement about to be
+// reported.
 var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 	Name: "@typescript-eslint/no-floating-promises",
 
@@ -597,8 +603,26 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 				if !isUnhandled {
 					return
 				}
-				// Not upstream's, and asked last, of the statement as a whole: some calls need nobody to wait for them.
-				if (unwaitedCalls{ruleContext: ruleContext}).losesNothing(node) {
+				// Not upstream's, and asked last, of the statement as a whole. Some calls need nobody to wait for them,
+				// and one that catches everything itself has words of its own. They offer `void`, so they're for where
+				// it's taken for an answer.
+				calls := unwaitedCalls{ruleContext: ruleContext}
+				if calls.losesNothing(node) {
+					return
+				}
+				if *settings.IgnoreVoid && calls.isCaughtInside(node) {
+					words := unwaitedCallWords{ruleContext: ruleContext, statement: node}
+					suggestions := []rule.Suggestion{{
+						Message: buildFloatingFixVoidMessage(),
+						Fixes:   []rule.Fix{ruleContext.InsertBefore(expression, "void ")},
+					}}
+					if words.canBeAwaited() {
+						suggestions = slices.Insert(suggestions, 0, rule.Suggestion{
+							Message: buildFloatingFixAwaitMessage(),
+							Fixes:   []rule.Fix{ruleContext.InsertBefore(expression, "await ")},
+						})
+					}
+					ruleContext.ReportNodeWithSuggestions(node, words.message(), suggestions...)
 					return
 				}
 				if promiseArray {

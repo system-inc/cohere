@@ -14,6 +14,8 @@
 package caught_promise
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -40,12 +42,17 @@ const (
 // fails no more quietly there than in a callback that isn't `async`. `JSON.parse` and `new URL` are the two whose whole
 // point is to throw on what they're given, so those are not.
 func FateOf(ruleContext rule.Context, given *ast.Node) Fate {
+	return newPromiseJudgment(ruleContext).fateOf(given)
+}
+
+// FateOfCall is what is seen to become of every failure of the promise call gives, a call of a function by its name or
+// where it's written, and of each promise made for what call hands over: `load(save())` makes two.
+func FateOfCall(ruleContext rule.Context, call *ast.Node) Fate {
 	judgment := newPromiseJudgment(ruleContext)
-	switch {
-	case !judgment.isFunctionCaught(judgment.functionOf(given), atItsEnd):
+	if slices.ContainsFunc(call.Arguments(), func(argument *ast.Node) bool {
+		return judgment.makesLoosePromise(argument, letGo)
+	}) {
 		return GetsOut
-	case judgment.isUnheard:
-		return Unheard
 	}
-	return Caught
+	return judgment.fateOf(call.Expression())
 }

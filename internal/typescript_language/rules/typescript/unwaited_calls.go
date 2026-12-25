@@ -6,10 +6,11 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/caught_promise"
 )
 
-// unwaitedCalls tells which calls that stand as a statement, with nothing to wait for their promise, lose nothing by
-// it. no-floating-promises asks before it reports one (#qfr228d).
+// unwaitedCalls tells of a call that stands as a statement, with nothing to wait for its promise, whether anything is
+// lost by it. no-floating-promises asks before it reports one (#qfr228d).
 type unwaitedCalls struct {
 	ruleContext rule.Context
 }
@@ -21,6 +22,15 @@ func (calls unwaitedCalls) losesNothing(statement *ast.Node) bool {
 		return false
 	}
 	return calls.isWaitedForByNode(call, type_checking.GetParentFunctionNode(call))
+}
+
+// isCaughtInside is whether statement is a call of a function that is seen to catch every failure itself and to have no
+// answer, so that neither a `.catch` nor what it gives back is what's missing.
+func (calls unwaitedCalls) isCaughtInside(statement *ast.Node) bool {
+	call := ast.SkipParentheses(statement.Expression())
+	return ast.IsCallExpression(call) &&
+		caught_promise.FateOfCall(calls.ruleContext, call) == caught_promise.Caught &&
+		caught_promise.HasNothingToTell(calls.ruleContext, call.Expression())
 }
 
 // isWaitedForByNode is whether call is a test of `node:test` where the runner waits for it by itself and reports its
