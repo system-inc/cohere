@@ -158,22 +158,27 @@ With `const copy = [...list]; sort(copy); return copy;` it's silent.
 
 ### Which functions are helpers
 
-- A function, or a `const` that holds an arrow, that isn't exported, however its export is spelled. So is one written
-  inside another function.
+- A function that isn't exported, however its export is spelled. So is one written inside another function, and an arrow
+  or a function expression that a `const` holds, in parentheses, with `as` or with `satisfies` as well,
+  `const mark = ((member) => { ... }) satisfies MarkType`.
 - A `private` or a `#` method that the file only calls by a dot. One that's also reached by `hand['add']` or
   `const { add } = this` isn't. What another file does with `hand['add'](cards)` can't be seen, so `private` is taken at
   its word there. Nor is a call seen that goes round `private` by a cast, `(hand as unknown as AdderType).add(cards)`.
-- The constructor of a class that isn't exported, judged at each `new`.
+- The constructor of a class that isn't exported, judged at each `new`. The class may be one that a `const` holds,
+  `const Stack = class { ... }`.
+
+One with overloads is a helper like any other, and its implementation speaks for all of them: what it does and gives
+back counts, and what a signature alone says doesn't. So `MutatedType` goes on the implementation's parameter.
 
 A method of the language's that runs a helper, `members.forEach(strip)`, `map`, `filter`, `find` and their kin, `sort`
 and `reduce`, is a call of it, judged as if the call were written there. It hands over the elements, and `reduce` what it
 starts from: `names.reduce(count, {})` is quiet, and `names.reduce(count, kept)` is reported where `kept` is a parameter.
 
 One that's handed on anywhere else, `listen(strip)`, can be called with anybody's data and is judged where it writes. So
-are a method written in an object that others can reach, an arrow kept in a `let` or a class property, a method with a
-decorator, and a component that its own file shows by JSX, since React hands it its properties. A function in a list or a
-record that the file keeps to itself, `const steps = [addTax, addShipping]`, is quiet: nobody else calls it, and its calls
-can't be followed.
+are a method written in an object that others can reach, an arrow or a class kept in a `let` or a class property, a
+class that another extends, a method or a class with a decorator, and a component that its own file shows by JSX, since
+React hands it its properties. A function in a list or a record that the file keeps to itself,
+`const steps = [addTax, addShipping]`, is quiet: nobody else calls it, and its calls can't be followed.
 
 ### What still belongs to the caller
 
@@ -281,8 +286,8 @@ calls are judged.
 `MutatedType` (below) goes on the parameter of the function that makes the call, `member: MutatedType<MemberType>` in
 `toPublicProfile`, or in the type of the pattern that takes the value. That answers for every call and every write of that
 parameter, a copy that still shares something with it among them: `const top = cards.slice(0, 3); see(top);` keeps its
-copy, and `cards` is marked. On the helper's own parameter it says more: every call of that helper is silent. A helper needs none
-otherwise. Each quiet write is counted in `--coverage` under its helper.
+copy, and `cards` is marked. On the helper's own parameter it says more: every call of that helper is silent. A helper
+needs none otherwise. Each quiet write is counted in `--coverage` under its helper.
 
 `takeLine(words)` uses up a list line by line and gives an answer besides. It's quiet over a list the calling function
 made, and where that function was handed `words` itself, `words: MutatedType<string[]>` says that it uses them up:
@@ -331,6 +336,9 @@ So are these, where the data is somebody else's and the rule doesn't see it:
 - a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced`, `with`, `flat`, `new Set` or
   `new Map`, `members.toSorted()[0].name = ''`, or through `values` or `entries`,
   `for(const member of table.values()) member.name = ''`. Only what is handed to a helper is followed there;
+- a direct write to a value that is one of two, `const own = lines ?? []; own.push('')`, whichever side of the `??` the
+  caller's list stands on, and the same with `||` or a conditional, in a helper too. Handed to a helper, `end(own)`,
+  it's followed;
 - a name that may also hold something new, whichever it holds at the call, and one written by a pattern, by a loop's head,
   by `??=` or by `&&=`, `lines &&= expand(lines)`;
 - a value that comes from very many names written from each other, sixty in one loop, which may be followed only in part;
