@@ -112,6 +112,11 @@ func TestConsistencyNoBooleanOutcomeReadsAFlagByItsWords(test *testing.T) {
 			outcome: []string{"booleanOutcome success: boolean;"},
 		},
 		{
+			name:    "a use case is no hook",
+			source:  `export interface UseCaseResult { success: boolean; error?: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
 			name:    "a user is no hook",
 			source:  `export interface UserResult { success: boolean; error?: string }`,
 			outcome: []string{"booleanOutcome success: boolean;"},
@@ -324,6 +329,18 @@ export const outputs = [answer({ isSuccessful: Schema.boolean().optional() })];`
 func TestConsistencyNoBooleanOutcomeReadsOutputsAndReturnTypes(test *testing.T) {
 	test.Parallel()
 	runBooleanOutcomeCases(test, []booleanOutcomeCase{
+		{
+			name:    "a return type's isError beside a message",
+			source:  `export declare function save(): Promise<{ isError: boolean; message?: string }>;`,
+			outcome: []string{"booleanOutcome isError: boolean;"},
+		},
+		{
+			name: "an output schema's isError beside a message",
+			source: `export const SaveOutputSchema = Schema.output({
+    isError: Schema.boolean(), message: Schema.string(),
+});`,
+			outcome: []string{"booleanOutcome isError: Schema.boolean()"},
+		},
 		{
 			name:    "a return type whose every field may be missing",
 			source:  `export declare function save(): { success?: boolean; error?: string };`,

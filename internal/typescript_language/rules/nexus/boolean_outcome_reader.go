@@ -87,7 +87,7 @@ func booleanOutcomeOf(program rule.Program, fields *schemaFieldReader, shape *as
 		}
 		return &booleanOutcome{flag: flags[0], isLone: true, place: place}
 	}
-	flag := booleanOutcomeFlagWithCompanion(flags, held)
+	flag := booleanOutcomeFlagWithCompanion(flags, held, place)
 	if flag == nil {
 		return nil
 	}
@@ -119,12 +119,17 @@ func booleanOutcomeOf(program rule.Program, fields *schemaFieldReader, shape *as
 
 // booleanOutcomeFlagWithCompanion is the first of a shape's flags that has a companion among the fields it is written
 // with, and nil when none has. One that says error, `isError`, has only a companion that says why: beside a message, a
-// value or data it says how to draw or read what they hold.
-func booleanOutcomeFlagWithCompanion(flags []*ast.Node, held []booleanOutcomeField) *ast.Node {
+// value or data it says how to draw or read what they hold. In a shape that is all something answers it says how that
+// went, so there it has every companion.
+func booleanOutcomeFlagWithCompanion(
+	flags []*ast.Node,
+	held []booleanOutcomeField,
+	place booleanOutcomePlace,
+) *ast.Node {
 	for _, flag := range flags {
-		isErrorFlag := isErrorFlagName(booleanOutcomeMemberName(flag))
+		needsError := !place.isWholeResult && isErrorFlagName(booleanOutcomeMemberName(flag))
 		if slices.ContainsFunc(held, func(field booleanOutcomeField) bool {
-			return field.isOwn && field.isCompanion() && (!isErrorFlag || isErrorCompanionName(field.name))
+			return field.isOwn && field.isCompanion() && (!needsError || isErrorCompanionName(field.name))
 		}) {
 			return flag
 		}

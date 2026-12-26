@@ -124,8 +124,9 @@ func booleanOutcomeNameKindOf(name string, roleWords map[string]bool) booleanOut
 }
 
 // isHookAnswerName reports a type's name that opens with the word Use and goes on, `UseUploadResult`, which is what a
-// React hook answers or the hook's own type. `UserResult` opens with another word.
+// React hook answers or the hook's own type. `UserResult` opens with another word, and `UseCaseResult` is a use case's.
 func isHookAnswerName(name string) bool {
 	words := file_name_words.WordsOf(name)
-	return len(words) > 1 && words[0] == "Use" && !booleanOutcomeTypeRoleWords[strings.ToLower(words[1])]
+	return len(words) > 1 && words[0] == "Use" && words[1] != "Case" &&
+		!booleanOutcomeTypeRoleWords[strings.ToLower(words[1])]
 }

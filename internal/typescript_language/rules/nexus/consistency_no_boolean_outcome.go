@@ -113,7 +113,8 @@ func suggestedOutcomeName(place booleanOutcomePlace) string {
 // error or errors, or what an error or a failure tells, `errorMessage`, `failureReason`, `errorCode`. A field that
 // holds a function or a boolean is no companion, since `clearError` and `showErrors` hold nothing that came back.
 // isError and wasError need one that says what went wrong: beside a message, a value, a result or data they say how to
-// draw or read what those hold, as a toast's or a text field's does. Only a bare `boolean` is a flag: a literal
+// draw or read what those hold, as a toast's or a text field's does. Where the shape is all something answers they say
+// how that went, and take any companion. Only a bare `boolean` is a flag: a literal
 // `success: true` is an arm of a union that is told apart already.
 //
 // # Where it looks
@@ -140,8 +141,9 @@ func suggestedOutcomeName(place booleanOutcomePlace) string {
 // A type whose name ends in Result or Outcome says what it is, so this isn't asked of it. A name ending in State,
 // Properties or Props says the shape is what something is now, or what to render. Each name is read before its
 // Interface, Type or OutputSchema. What a React hook answers is state too, read each time its component renders: a
-// function named as one (react.IsHookName), and a type whose name opens with Use, `UseUploadResult`. A type whose every
-// field may be left out is a change to something or a filter for it, unless its name says Result or Outcome.
+// function named as one (react.IsHookName), and a type whose name opens with Use, `UseUploadResult`, but for a use
+// case's. A type whose every field may be left out is a change to something or a filter for it, unless its name says
+// Result or Outcome.
 //
 // A declaration carrying TanStack Query's field names is the shape Structure's older read and write hooks keep for
 // their callers, so its naming is not decided here; that skip retires when those hooks leave. isSuccess and isError
