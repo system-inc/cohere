@@ -139,6 +139,7 @@ import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/Object
 export function boolean(): BooleanSchema { return new BooleanSchema(); }
 export declare function literal<const Value extends LiteralValueType>(...values: Value[]): LiteralSchema<Value>;
 export declare function input<Fields extends ObjectFieldsType>(fields: Fields): ObjectSchema<Fields>;
+export declare function output<Fields extends ObjectFieldsType>(fields: Fields): ObjectSchema<Fields>;
 export declare function entity<Fields extends ObjectFieldsType>(name: string, fields: Fields): ObjectSchema<Fields>;
 `
 

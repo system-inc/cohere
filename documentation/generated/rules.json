@@ -8919,11 +8919,11 @@
             "namespace": "nexus",
             "origin": "own",
             "category": "consistency",
-            "typeAware": false,
+            "typeAware": true,
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["booleanOutcome"],
+            "messageIds": ["booleanOutcome", "loneBooleanOutcome"],
             "sets": [
                 {
                     "set": "cohere:next",
