@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/executable_file"
 )
 
 // longestWait is how long a test waits for something that comes in well under a second unless it is broken.
@@ -45,7 +47,7 @@ func takeSignalsAgain(test *testing.T) {
 func standIn(test *testing.T, says string) string {
 	test.Helper()
 	path := filepath.Join(test.TempDir(), "cohere")
-	if writeError := os.WriteFile(path, []byte("#!/bin/sh\n"+says+"\n"), 0o755); writeError != nil {
+	if writeError := executable_file.Write(path, []byte("#!/bin/sh\n"+says+"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	return path
@@ -64,15 +66,27 @@ func dispatched(cohere string, program string, arguments ...string) *exec.Cmd {
 	return command
 }
 
-// waitFor waits until a file is at path, which a stand-in writes once it runs.
-func waitFor(test *testing.T, path string) {
+// waitForStart waits until a file is at started, which a stand-in writes once it runs. It fails as soon as the program
+// that should have started it, called what, has ended without that, with how it ended and what it said.
+func waitForStart(test *testing.T, started string, ended <-chan error, what string, said func() string) {
 	test.Helper()
-	for deadline := time.Now().Add(longestWait); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if _, statError := os.Stat(path); statError == nil {
-			return
+	isThere := func() bool {
+		_, statError := os.Stat(started)
+		return statError == nil
+	}
+	deadline := time.After(longestWait)
+	look := time.NewTicker(5 * time.Millisecond)
+	defer look.Stop()
+	for !isThere() {
+		select {
+		case waitError := <-ended:
+			test.Fatalf("%s ended by itself (%v), its cohere started: %t. It said:\n%s", what, waitError, isThere(),
+				said())
+		case <-deadline:
+			test.Fatalf("%s still runs after %v and hasn't started its cohere. It said:\n%s", what, longestWait, said())
+		case <-look.C:
 		}
 	}
-	test.Fatalf("nothing wrote %s in %v, so the program never ran", path, longestWait)
 }
 
 // endOf waits for command, which has started, and hands over how it ended.
@@ -133,11 +147,24 @@ func TestTheDispatcherDiesOfTheSignalThatStopsTheRun(test *testing.T) {
 				test.Fatal(pipeError)
 			}
 			test.Cleanup(func() { _ = input.Close() }) // Ignored: never written, and closed to end the stand-in.
+			// A file, so it can be read while the dispatcher may still be writing to it.
+			output, createError := os.Create(filepath.Join(test.TempDir(), "output"))
+			if createError != nil {
+				test.Fatal(createError)
+			}
+			defer output.Close() // Ignored: read by its name, and nothing written here is kept.
+			command.Stdout, command.Stderr = output, output
 			if startError := command.Start(); startError != nil {
 				test.Fatal(startError)
 			}
 			ended := endOf(command)
-			waitFor(test, started)
+			waitForStart(test, started, ended, "the dispatcher", func() string {
+				text, readError := os.ReadFile(output.Name())
+				if readError != nil {
+					return readError.Error()
+				}
+				return string(text)
+			})
 			if signalError := command.Process.Signal(ends); signalError != nil {
 				test.Fatal(signalError)
 			}
@@ -226,7 +253,14 @@ func TestCtrlCStopsTheScriptAroundTheDispatcher(test *testing.T) {
 		output, _ := io.ReadAll(terminal)
 		said <- string(output)
 	}()
-	waitFor(test, started)
+	waitForStart(test, started, ended, "the script", func() string {
+		select {
+		case output := <-said:
+			return output
+		case <-time.After(time.Second):
+			return "nothing that can be read yet, since something still holds its terminal"
+		}
+	})
 	if _, writeError := terminal.Write([]byte{3}); writeError != nil {
 		test.Fatal(writeError)
 	}
