@@ -58,8 +58,9 @@ func callerDataMutationCallGraphOf(ruleContext rule.Context, program rule.Progra
 }
 
 // callerDataMutationHelperGraphOf is the file's calls between everything a helper is written as: a function, a method,
-// or a `const` that holds an arrow or a function expression. It is a graph of its own, since an arrow in the first
-// one would take over the calls written inside it, and let a recursion own an accumulator it doesn't own today.
+// a class's constructor, or a `const` that holds an arrow or a function expression. It is a graph of its own, since an
+// arrow in the first one would take over the calls written inside it, and let a recursion own an accumulator it doesn't
+// own today.
 func callerDataMutationHelperGraphOf(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helper-graph",
 		func() *callerDataMutationCallGraph {
@@ -74,21 +75,28 @@ func callerDataMutationIsNamedFunction(node *ast.Node) bool {
 }
 
 // callerDataMutationIsHelper says whether a node is a function or method declaration with a body, the function a
-// `const` is declared with, which nothing can put another in the place of, or the constructor of a declared class,
-// which is called by a `new` of it. A decorator can put another class in the place of its own.
+// `const` is declared with, which nothing can put another in the place of, or the constructor of a class that is
+// declared or that a `const` is declared with, which is called by a `new` of it. A decorator can put another class in
+// the place of its own.
 func callerDataMutationIsHelper(node *ast.Node) bool {
-	return callerDataMutationIsNamedFunction(node) || callerDataMutationConstHolding(node) != nil ||
-		node.Kind == ast.KindConstructor && node.Body() != nil && node.Parent.Kind == ast.KindClassDeclaration &&
-			!ast.HasDecorators(node.Parent)
+	if node.Kind == ast.KindConstructor {
+		return node.Body() != nil && !ast.HasDecorators(node.Parent) &&
+			(node.Parent.Kind == ast.KindClassDeclaration || callerDataMutationConstHolding(node) != nil)
+	}
+	return callerDataMutationIsNamedFunction(node) || callerDataMutationConstHolding(node) != nil
 }
 
-// callerDataMutationConstHolding is the declaration of the `const` an arrow or a function expression is the whole
-// value of, and nil for any other function: one handed to a call, kept in a `let` or a property, or destructured.
+// callerDataMutationConstHolding is the declaration of the `const` whose whole value is an arrow, a function expression
+// or, for a constructor, its class, parentheses and casts aside. Nil for any other function: one handed to a call, kept
+// in a `let` or a property, or destructured.
 func callerDataMutationConstHolding(function *ast.Node) *ast.Node {
-	if function.Kind != ast.KindArrowFunction && function.Kind != ast.KindFunctionExpression {
+	value := function
+	if function.Kind == ast.KindConstructor {
+		value = function.Parent
+	} else if !ast.IsFunctionExpressionOrArrowFunction(function) {
 		return nil
 	}
-	variable := ast.WalkUpParenthesizedExpressions(function.Parent)
+	variable := callerDataMutationOutermost(value).Parent
 	if variable == nil || variable.Kind != ast.KindVariableDeclaration || variable.Name().Kind != ast.KindIdentifier {
 		return nil
 	}
@@ -99,12 +107,18 @@ func callerDataMutationConstHolding(function *ast.Node) *ast.Node {
 	return variable
 }
 
-// callerDataMutationNameOf is the name a function a call graph holds is called by: its own, its `const`'s, or its
+// callerDataMutationNameOf is the name a function a call graph holds is called by: its `const`'s, its own, or its
 // class's. Nil for one with none, as `export default function(entry)` is.
 func callerDataMutationNameOf(function *ast.Node) *ast.Node {
 	if variable := callerDataMutationConstHolding(function); variable != nil {
 		return variable.Name()
 	}
+	return callerDataMutationOwnNameOf(function)
+}
+
+// callerDataMutationOwnNameOf is the name a function or, for a constructor, its class is written with. One that a
+// `const` holds goes by it only inside itself, `const Stack = class Inner { ... }`.
+func callerDataMutationOwnNameOf(function *ast.Node) *ast.Node {
 	if function.Kind == ast.KindConstructor {
 		return function.Parent.Name()
 	}
@@ -145,6 +159,9 @@ func callerDataMutationBuildCallGraph(
 	var collect func(node *ast.Node) bool
 	collect = func(node *ast.Node) bool {
 		if holds(node) {
+			if own := callerDataMutationOwnNameOf(node); own != nil && callerDataMutationIsReferenceName(own) {
+				names[own.Text()] = true
+			}
 			if name := callerDataMutationNameOf(node); name != nil && callerDataMutationIsReferenceName(name) {
 				names[name.Text()] = true
 				if node.ModifierFlags()&ast.ModifierFlagsPrivate != 0 {
@@ -382,17 +399,15 @@ func callerDataMutationMentionsOf(ruleContext rule.Context, symbol *ast.Symbol) 
 	return mentions
 }
 
-// declaredBy is the function of the graph a declaration declares: itself, the one its `const` holds, or a class's
-// constructor. Nil where it declares none.
+// declaredBy is the function of the graph a declaration declares: itself, the one its `const` holds, or the constructor
+// of the class that is either. Nil where it declares none.
 func (graph *callerDataMutationCallGraph) declaredBy(declaration *ast.Node) *ast.Node {
 	function := declaration
-	switch declaration.Kind {
-	case ast.KindVariableDeclaration:
-		if function = declaration.Initializer(); function != nil {
-			function = ast.SkipParentheses(function)
-		}
-	case ast.KindClassDeclaration:
-		function = ast.GetFirstConstructorWithBody(declaration)
+	if declaration.Kind == ast.KindVariableDeclaration && declaration.Initializer() != nil {
+		function = ast.SkipOuterExpressions(declaration.Initializer(), ast.OEKParentheses|ast.OEKAssertions)
+	}
+	if ast.IsClassLike(function) {
+		function = ast.GetFirstConstructorWithBody(function)
 	}
 	if function == nil || !graph.holds(function) {
 		return nil

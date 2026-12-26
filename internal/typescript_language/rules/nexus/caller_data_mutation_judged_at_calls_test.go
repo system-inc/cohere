@@ -342,8 +342,8 @@ func TestAConstructorIsJudgedAtEachNew(test *testing.T) {
 		{"of a decorated class", []string{
 			"declare function Audited(made: unknown, context: unknown): any;", "@Audited " + queue, sizeOfCopy,
 		}, sorted},
-		{"of a class that is a value", []string{
-			"const Queue = class { size: number; constructor(jobs: string[]) { jobs.sort(); this.size = 1; } };",
+		{"of a class a `let` holds, which may be given another", []string{
+			"let Queue = class { size: number; constructor(jobs: string[]) { jobs.sort(); this.size = 1; } };",
 			sizeOfCopy,
 		}, sorted},
 		{"of a class in a record the file keeps", []string{
