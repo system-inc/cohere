@@ -1139,6 +1139,15 @@ func correctnessNoCallerDataMutationHoldsData(ruleContext rule.Context, receiver
 		owner = owner.AsNonNullExpression().Expression
 	}
 	if owner.Kind == ast.KindCallExpression || owner.Kind == ast.KindArrayLiteralExpression {
+		// The way back from a list may come to a property that is asked about here in its turn. A list made of itself,
+		// `rows = [...first, ...rows][0].rows`, would ask without end.
+		underWay := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/holders-under-way",
+			func() map[*ast.Node]bool { return map[*ast.Node]bool{} })
+		if underWay[owner] {
+			return false
+		}
+		underWay[owner] = true
+		defer delete(underWay, owner)
 		if len(correctnessNoCallerDataMutationReach(ruleContext, owner, 1)) == 0 {
 			return false
 		}

@@ -206,6 +206,26 @@ func TestEverySourceOfAValueIsJudgedByItself(test *testing.T) {
 	callerDataMutationRunRows(test, rows)
 }
 
+// A place counted from the end of a list is found as one from its start is, and what is taken out of two lists in turn
+// is the caller's only where both are.
+func TestAPlaceFromTheEndAndTurnsOnTwoLists(test *testing.T) {
+	test.Parallel()
+
+	of := func(statements string) []string {
+		return []string{"export function reset(home: EntryInterface[]): number { " + statements + " return 1; }"}
+	}
+	const made = "{ status: '', position: 1 }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"the last but one, which is new", of("[" + made + ", home[0]!].at(-2)!.position = 0;"), nil},
+		{"the last but one, which is the caller's", of("[home[0]!, " + made + "].at(-2)!.position = 0;"),
+			[]string{"[home[0]!, " + made + "].at(-2)!.position"}},
+		{"out of a new list first, and then out of the caller's", of("const queue = [...home]; const own = [" + made +
+			"]; let entry = own.shift(); while(entry) { entry.position = 0; entry = queue.shift(); }"), nil},
+		{"out of the caller's list first, and then out of a new one", of("const queue = [...home]; const own = [" +
+			made + "]; let entry = queue.shift(); while(entry) { entry.position = 0; entry = own.shift(); }"), nil},
+	})
+}
+
 // What a helper is handed in one place of a call may be nothing, or be the same list twice, and one that hands on parts
 // of two parameters is asked about each.
 func TestAValueFromTwoPlacesInOtherShapes(test *testing.T) {
