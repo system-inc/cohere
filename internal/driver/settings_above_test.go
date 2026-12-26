@@ -51,6 +51,9 @@ func TestARunSeesWhatIsWrittenAboveItsProject(test *testing.T) {
 			"settings.json"},
 		{"a Prettier config, above a Go module in a repository", goModule, nil,
 			map[string]string{".prettierrc": "{}\n"}, ".prettierrc: Prettier config remains"},
+		{"a package.json that gains a prettier key, above a Go module in a repository", goModule,
+			map[string]string{"package.json": "{ \"name\": \"top\" }\n"},
+			map[string]string{"package.json": "{ \"prettier\": {} }\n"}, "its \"prettier\" key"},
 		{"a file cohere never asks for", project, nil, map[string]string{"notes.txt": "one\n"}, ""},
 		{"a file cohere never asks for, above a Go module", goModule, nil, map[string]string{"notes.txt": "one\n"}, ""},
 	} {
