@@ -21,12 +21,12 @@
             "properties": "belongs to the component that rendered this one, and nothing tells it: change a copy, or call back with what should change."
         },
         "shared": {
-            "callerProperty": "`{{property}}`, which a copy still shares with this function's caller: copy `{{property}}` as well. If the change is meant, keep the copy and mark the parameter it came from `MutatedType<...>`.",
-            "callerElements": "the elements of a copy, and those are still the ones this function's caller has: copy each one as well. If the change is meant, keep the copy and mark the parameter it came from `MutatedType<...>`.",
-            "stateProperty": "`{{property}}`, which a copy still shares with the state React holds: copy `{{property}}` as well.",
-            "stateElements": "the elements of a copy, and those are still the ones in the state React holds: copy each one as well.",
-            "propertiesProperty": "`{{property}}`, which a copy still shares with the component that rendered this one: copy `{{property}}` as well.",
-            "propertiesElements": "the elements of a copy, and those are still the ones the component that rendered this one has: copy each one as well."
+            "callerProperty": "`{{property}}`, which a copy still shares with `{{value}}`, and `{{value}}` belongs to this function's caller: copy `{{property}}` as well. If the change is meant, keep the copy and mark `{{value}}`'s parameter `MutatedType<...>`.",
+            "callerElements": "elements that a copy still shares with `{{value}}`, which belongs to this function's caller: copy each one as well. If the change is meant, keep the copy and mark `{{value}}`'s parameter `MutatedType<...>`.",
+            "stateProperty": "`{{property}}`, which a copy still shares with `{{value}}`, and React holds `{{value}}` as state: copy `{{property}}` as well.",
+            "stateElements": "elements that a copy still shares with `{{value}}`, which React holds as state: copy each one as well.",
+            "propertiesProperty": "`{{property}}`, which a copy still shares with `{{value}}`, and `{{value}}` belongs to the component that rendered this one: copy `{{property}}` as well.",
+            "propertiesElements": "elements that a copy still shares with `{{value}}`, which belongs to the component that rendered this one: copy each one as well."
         }
     },
     "messages": {

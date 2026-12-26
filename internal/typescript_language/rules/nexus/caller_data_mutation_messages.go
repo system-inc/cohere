@@ -89,18 +89,22 @@ func callerDataMutationWrittenMessage(ruleContext rule.Context, reached *callerD
 }
 
 // callerDataMutationHandedMessage is what's said at a call that hands a helper what isn't its function's own. One that
-// hands over a copy has done half of what the plain words ask for, so it's told what the copy still shares.
+// hands over a copy has done half of what the plain words ask for, so it's told what the copy still shares. isAlone
+// says that nothing else is in what's handed over.
 func callerDataMutationHandedMessage(
 	ruleContext rule.Context,
 	helper *ast.Node,
 	handed *ast.Node,
 	reached *callerDataMutationReached,
+	isAlone bool,
 ) rule.Message {
-	values := map[string]string{"helper": callerDataMutationHelperName(helper)}
+	values := map[string]string{
+		"helper": callerDataMutationHelperName(helper),
+		"value":  callerDataMutationValueName(handed, reached, isAlone),
+	}
 	whose := callerDataMutationWhose(ruleContext, reached)
 	switch {
 	case !reached.isCopy:
-		values["value"] = callerDataMutationValueName(handed, reached)
 		return rule.Message{
 			Id: callerDataMutationHandedOn.Id,
 			Description: callerDataMutationHandedOn.Render(
@@ -121,22 +125,25 @@ func callerDataMutationHandedMessage(
 }
 
 // callerDataMutationValueName is the name of what is changed where a call hands it over: the parameter's, or for
-// React's state the name the handed value starts from, `cart` in `cart.items`.
-func callerDataMutationValueName(handed *ast.Node, reached *callerDataMutationReached) string {
+// React's state the name the handed value starts from, `cart` in `cart.items`. Where that's the name of a copy or of a
+// value that holds something else as well, or there is none, `isNew ? cart : lines`, the state goes by the one its own
+// pattern takes, `cart` in `const [cart, setCart] = useState(...)`.
+func callerDataMutationValueName(handed *ast.Node, reached *callerDataMutationReached, isAlone bool) string {
 	if reached.parameter != nil {
 		return reached.parameter.Name()
 	}
-	root := handed
-	for {
-		switch root.Kind {
-		case ast.KindIdentifier:
-			return root.Text()
-		case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression, ast.KindNonNullExpression,
-			ast.KindParenthesizedExpression, ast.KindAsExpression, ast.KindSatisfiesExpression:
-			root = root.Expression()
-		default:
-			// A choice between two, or what a call gives, has no name of its own.
-			return "state"
-		}
+	const passed = ast.OEKParentheses | ast.OEKAssertions
+	root := ast.SkipOuterExpressions(handed, passed)
+	for ast.IsAccessExpression(root) {
+		root = ast.SkipOuterExpressions(root.Expression(), passed)
 	}
+	if root.Kind == ast.KindIdentifier && isAlone && !reached.isCopy {
+		return root.Text()
+	}
+	state := ast.FindAncestor(reached.state, ast.IsVariableDeclaration).Name().Elements()[0]
+	if name := state.Name(); name != nil && name.Kind == ast.KindIdentifier {
+		return name.Text()
+	}
+	// `const [, setCart]` and `const [{ items }, setCart]` give the state itself no name.
+	return "state"
 }

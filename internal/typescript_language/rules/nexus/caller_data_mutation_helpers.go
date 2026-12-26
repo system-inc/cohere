@@ -166,9 +166,8 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 			handedOver = callerDataMutationHandedByMethod(call, parameter, change.depth, change.property)
 		}
 		for _, handed := range handedOver {
-			for _, reached := range callerDataMutationNotExempt(
-				ruleContext, helpers.markers, helpers.sourcesHanded(ruleContext, call, handed),
-			) {
+			sources := helpers.sourcesHanded(ruleContext, call, handed)
+			for _, reached := range callerDataMutationNotExempt(ruleContext, helpers.markers, sources) {
 				owner := reached.state
 				if owner == nil {
 					if helpers.isLeftToCalls(ruleContext, &reached) {
@@ -176,8 +175,9 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 					}
 					owner = correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
 				}
-				message := callerDataMutationHandedMessage(ruleContext, change.helper, handed.expression, &reached)
-				helpers.findings.add(owner, call, message)
+				helpers.findings.add(owner, call, callerDataMutationHandedMessage(
+					ruleContext, change.helper, handed.expression, &reached, len(sources) == 1,
+				))
 			}
 		}
 	}

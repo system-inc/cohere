@@ -2,7 +2,6 @@ package nexus
 
 import (
 	"maps"
-
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
