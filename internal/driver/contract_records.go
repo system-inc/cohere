@@ -4,6 +4,9 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 )
 
+// The records, as documentation/contract/Contract.md defines them. Fields the contract does not list are ignored by
+// leaving them out of these types, which is what the contract asks of the driver.
+
 type contractProvenanceRecord struct {
 	Contract           *int   `json:"contract"`
 	Program            string `json:"program"`

@@ -621,7 +621,7 @@ func TestADroppedKeyCanNeverReachPrettiersDefaults(test *testing.T) {
 // and reads the chain afresh. The reference the remembered path is held to.
 func resolveUnremembered(directory string) (Resolution, error) {
 	for current := directory; ; current = filepath.Dir(current) {
-		leftover, found, prettierConfigurationInError := prettierConfigIn(current)
+		leftover, found, _, prettierConfigurationInError := prettierConfigIn(current)
 		if prettierConfigurationInError != nil {
 			return Resolution{}, prettierConfigurationInError
 		}
@@ -788,6 +788,8 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 				test.Fatal(relativeError)
 			}
 			remembered, rememberedError := resolver.Resolve(directory)
+			// How the answer was reached is climb_test.go's to hold, and the reference doesn't say.
+			remembered.Climb = nil
 			reference, referenceError := resolveUnremembered(directory)
 			if fmt.Sprint(rememberedError) != fmt.Sprint(referenceError) ||
 				fmt.Sprintf("%+v", remembered) != fmt.Sprintf("%+v", reference) {

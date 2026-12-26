@@ -41,9 +41,6 @@ const (
 	contractModeRulesEnabled contractMode = "RulesEnabled"
 )
 
-// The records, as documentation/contract/Contract.md defines them. Fields the contract does not list are ignored by
-// leaving them out of these types, which is what the contract asks of the driver.
-
 // contractOutcomes maps the contract's camelCase outcomes onto the ones pipeline_report.go prints.
 var contractOutcomes = map[string]phaseOutcome{
 	"ran":        outcomeRan,
