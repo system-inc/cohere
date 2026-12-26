@@ -27,16 +27,6 @@ func waitsUntil(test *testing.T, awaited string, ready func() bool) {
 	}
 }
 
-// folderAt is the folder at path itself, which a worktree made in its place is not (os.SameFile).
-func folderAt(test *testing.T, path string) os.FileInfo {
-	test.Helper()
-	information, statError := os.Stat(path)
-	if statError != nil {
-		test.Fatal(statError)
-	}
-	return information
-}
-
 // A worktree touched after a retirement judged it stands: touched before it is moved it is never moved, and touched
 // once it is out of its place it goes back, whole. Untouched it goes, so what keeps the others is the touch.
 //
@@ -137,12 +127,14 @@ func TestTheOwnerWhoAsksWhileItIsOutGetsTheirOwnBack(test *testing.T) {
 	for name, retired := range map[string]bool{"a retirement": true, "a removal by name": false} {
 		// Not parallel: as the test above, the removal runs in this process.
 		test.Run(name, func(test *testing.T) {
-			fixture := newRepositoryFixture(test)
-			fixture.withOrigin()
+			fixture, _ := newIgnoringFixture(test)
 			fixture.makeNamedWorktrees("used")
 			path := fixture.namedWorktreePath("used")
+			// In a cache, which keeps no worktree from going. A folder made where another was deleted can have the
+			// number the disk knew that one by, so the number doesn't tell the two apart.
+			theirs := filepath.Join(path, ".cache", "theirs")
+			writeFixtureFile(test, theirs, "the owner's\n")
 			fixture.ageWorktree(path, 3*time.Hour)
-			before := folderAt(test, path)
 			removal := fixture.removalOf("used")
 			if retired {
 				removal.idle = stillIdle
@@ -167,7 +159,7 @@ func TestTheOwnerWhoAsksWhileItIsOutGetsTheirOwnBack(test *testing.T) {
 			if code != 0 || !sameFile(test, strings.TrimSuffix(output, "\n"), path) {
 				test.Fatalf("the owner's steward exited %d with %q, want 0 with its path:\n%s", code, output, said)
 			}
-			if own := os.SameFile(before, folderAt(test, path)); own != retired ||
+			if own := exists(theirs); own != retired ||
 				strings.Contains(said, "steward: created ") == retired {
 				test.Errorf("the owner got their own worktree: %v, want %v:\n%s", own, retired, said)
 			}
