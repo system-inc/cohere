@@ -128,6 +128,9 @@ func TestNoUnsafeReturnHearsThatCallersGetUnknown(test *testing.T) {
 		"a cast": "const loaders = { rows: () => loose } as Loaders;",
 		"a promised type of what is yielded, in an expression": "function* make(): Generator<Load, number, number> " +
 			"{ const next = yield () => loose; return next; }",
+		"a promised type of what is yielded, in what satisfies": "const makers = { " +
+			"rows: function* (): Generator<Load> { yield () => loose; } } " +
+			"satisfies Record<'rows', () => Generator<Load>>;",
 		"a cast in what satisfies":     "const loaders = { rows: (() => loose) as Load } satisfies Loaders;",
 		"a cast with a type before it": "const loaders = { rows: <Load>(() => loose) } satisfies Loaders;",
 		"a parameter in what satisfies": "const all = { all: take({ rows: () => loose }) } " +
