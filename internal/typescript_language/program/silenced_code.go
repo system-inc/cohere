@@ -36,20 +36,27 @@ func SilencedOnOneLine(index *suppression.Index, withheld []LintCacheWithheld) [
 	return found
 }
 
+// PartedFinding is a silenced finding that its comment wouldn't cover in the formatted text, or may not, where
+// formatting did more than move code and the place can't be told.
+type PartedFinding struct {
+	SilencedFinding
+	IsInDoubt bool
+}
+
 // PartedByFormatting is each of silenced, findings of a file laid out as before, that its comment no longer covers in
-// formatted. Where formatting did more than move code, which it does when it joins two comments, those are the findings
-// whose comment is gone, or every one.
+// formatted, or may not. Where some of the comments are gone, as when formatting joins two, those are their findings
+// alone.
 func PartedByFormatting(
 	before *moved_code.Layout, formatted *moved_code.Layout, silenced []SilencedFinding,
-) []SilencedFinding {
-	var parted []SilencedFinding
-	var gone []SilencedFinding
+) []PartedFinding {
+	var parted []PartedFinding
+	var gone []PartedFinding
 	for _, finding := range silenced {
-		if !before.Keeps(formatted, finding.Comment, finding.Position) {
-			parted = append(parted, finding)
+		if keeps, isFound := before.Keeps(formatted, finding.Comment, finding.Position); !keeps {
+			parted = append(parted, PartedFinding{SilencedFinding: finding, IsInDoubt: !isFound})
 		}
 		if !before.HasComment(formatted, finding.Comment) {
-			gone = append(gone, finding)
+			gone = append(gone, PartedFinding{SilencedFinding: finding, IsInDoubt: true})
 		}
 	}
 	if len(gone) > 0 {
@@ -67,7 +74,7 @@ type PartedComment struct {
 // DescribeParted says each comment of parted once, with what a person can do. It is the pair of comments that findings
 // on parted code are told of too (PartedCode), since it covers the code wherever formatting puts it. silenced is
 // everything the comments cover, which the pair has to as well.
-func DescribeParted(layout *moved_code.Layout, parted []SilencedFinding, silenced []SilencedFinding) []PartedComment {
+func DescribeParted(layout *moved_code.Layout, parted []PartedFinding, silenced []SilencedFinding) []PartedComment {
 	var described []PartedComment
 	for _, finding := range parted {
 		isSaid := func(said PartedComment) bool { return said.Position == finding.Comment }
@@ -87,10 +94,14 @@ func DescribeParted(layout *moved_code.Layout, parted []SilencedFinding, silence
 		}
 		slices.Sort(ruleNames)
 		names := strings.Join(slices.Compact(ruleNames), ", ")
+		would := "would"
+		if finding.IsInDoubt {
+			would = "may"
+		}
 		described = append(described, PartedComment{Position: finding.Comment, Words: fmt.Sprintf(
-			"This file isn't formatted, because that would move the code this comment covers on line %d to a line it "+
+			"This file isn't formatted, because that %s move the code this comment covers on line %d to a line it "+
 				"doesn't cover. To keep the code as it is, %s, in place of the comment.",
-			layout.Line(finding.Position)+1, pairAround(names, first, last))})
+			would, layout.Line(finding.Position)+1, pairAround(names, first, last))})
 	}
 	slices.SortFunc(described, func(one PartedComment, other PartedComment) int {
 		return one.Position - other.Position

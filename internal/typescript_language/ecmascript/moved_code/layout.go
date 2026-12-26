@@ -1,7 +1,8 @@
 // Package moved_code finds a place of a file again in the text the formatter made of it.
 //
 // Formatting moves code between lines and changes blanks, brackets, commas, semicolons and quotes. It keeps every word,
-// the names, keywords, literals and text of a file, and their order. So a place is found by the words before it.
+// the names, keywords, literals and text of a file, and their order. So a place is found by the words before it, and in
+// the rare file where a word goes, as in an empty `extends {}`, by those behind it as well.
 // Comments keep an order of their own, since one can move past a word, as from in front of an `else` to behind it.
 package moved_code
 
@@ -41,20 +42,29 @@ func LayoutOf(sourceFile *ast.SourceFile) *Layout {
 	return layout
 }
 
-// readWords adds the words between two positions with no comment between them. A number is one word with its point, so
-// `1.50` and `1.5` are one word each.
+// readWords adds the words between two positions with no comment between them. A number is one word with its point and
+// its exponent, so `1.50`, `1.5` and `1e+10` are one word each. An `&quot;` is a sign, which formatting writes as one.
 func (layout *Layout) readWords(from int, end int) {
 	position := from
 	start, isNumber := -1, false
 	for position < end {
 		character, size := utf8.DecodeRuneInString(layout.text[position:end])
-		isInWord := isWordCharacter(character) || character == '.' && start >= 0 && isNumber
+		isInWord := isWordCharacter(character) || start >= 0 && isNumber &&
+			(character == '.' || isExponentSign(layout.text[start:position], layout.text[position:end]))
+		if start < 0 {
+			if length := quoteReferenceLength(layout.text[position:end]); length > 0 {
+				position += length
+				continue
+			}
+		}
 		if isInWord && start < 0 {
 			start, isNumber = position, unicode.IsDigit(character)
 		}
 		if !isInWord && start >= 0 {
 			layout.words = append(layout.words, span{start, position})
 			start = -1
+			// It may open an `&quot;`, so it is read again outside a word.
+			continue
 		}
 		position += size
 	}
@@ -63,26 +73,40 @@ func (layout *Layout) readWords(from int, end int) {
 	}
 }
 
+// isExponentSign is whether rest starts with the sign of the exponent of number, as in `1e+10`. In `0x1e+10` it adds.
+func isExponentSign(number string, rest string) bool {
+	last := number[len(number)-1]
+	isHexadecimal := len(number) > 1 && (number[1] == 'x' || number[1] == 'X')
+	return (last == 'e' || last == 'E') && !isHexadecimal &&
+		len(rest) > 1 && (rest[0] == '+' || rest[0] == '-') && '0' <= rest[1] && rest[1] <= '9'
+}
+
+// quoteReferenceLength is how long the `&quot;` or `&apos;` that text starts with is, or 0. In an attribute formatting
+// writes the quote itself where it can.
+func quoteReferenceLength(text string) int {
+	for _, reference := range []string{"&quot;", "&apos;"} {
+		if strings.HasPrefix(text, reference) {
+			return len(reference)
+		}
+	}
+	return 0
+}
+
 func isWordCharacter(character rune) bool {
 	return unicode.IsLetter(character) || unicode.IsDigit(character)
 }
 
-// IsSameCode is whether formatted has as many words and comments as layout. They stand in the same order then. Their
-// spelling can differ, since formatting writes `0XA` as `0xa` and `/a/ig` as `/a/gi`.
-func (layout *Layout) IsSameCode(formatted *Layout) bool {
-	return len(layout.words) == len(formatted.words) && len(layout.comments) == len(formatted.comments)
-}
-
 // Keeps is whether the code at position stands as many lines from the comment that starts at comment in formatted as it
-// does in layout.
-func (layout *Layout) Keeps(formatted *Layout, comment int, position int) bool {
-	if !layout.IsSameCode(formatted) {
-		return false
-	}
+// does in layout, and whether both are found there. Where one isn't, nobody knows.
+func (layout *Layout) Keeps(formatted *Layout, comment int, position int) (keeps bool, isFound bool) {
 	index := layout.commentAt(comment)
-	end := formatted.comments[layout.counterpart(formatted, index)].End
-	return formatted.Line(layout.Find(formatted, position))-formatted.Line(end) ==
-		layout.Line(position)-layout.Line(layout.comments[index].End)
+	counterpart, isCommentFound := layout.counterpart(formatted, index)
+	place, isCodeFound := layout.Find(formatted, position)
+	if !isCommentFound || !isCodeFound {
+		return false, false
+	}
+	return formatted.Line(place)-formatted.Line(formatted.comments[counterpart].End) ==
+		layout.Line(position)-layout.Line(layout.comments[index].End), true
 }
 
 // HasComment is whether formatted has the comment that starts at comment too.
@@ -225,18 +249,26 @@ func (layout *Layout) commentAt(position int) int {
 	})
 }
 
-// Find is where the code at a position of layout stands in formatted, which has the same code (IsSameCode).
-func (layout *Layout) Find(formatted *Layout, position int) int {
+// Find is where the code at a position of layout stands in formatted, and whether it can be told.
+func (layout *Layout) Find(formatted *Layout, position int) (place int, isFound bool) {
 	if comment := layout.commentAt(position); comment >= 0 {
-		return formatted.comments[layout.counterpart(formatted, comment)].Start
+		counterpart, isCommentFound := layout.counterpart(formatted, comment)
+		if !isCommentFound {
+			return 0, false
+		}
+		return formatted.comments[counterpart].Start, true
 	}
 	next := 0
 	for next < len(layout.words) && layout.words[next].end <= position {
 		next++
 	}
+	nextInFormatted, isWordFound := layout.findWord(formatted, next)
+	if !isWordFound {
+		return 0, false
+	}
 	// The place is a sign in front of the next word, or that word. Formatting can take a sign away, as the quotes
 	// around the word or a pair of parentheses, and then what stands behind it is looked for.
-	from, to := layout.signsBefore(next), formatted.signsBefore(next)
+	from, to := layout.signsBefore(next), formatted.signsBefore(nextInFormatted)
 	if opening := len(to) - 1; layout.isBareParameter(next) && opening >= 0 && to[opening].character == '(' {
 		to = to[:opening]
 	}
@@ -250,10 +282,46 @@ func (layout *Layout) Find(formatted *Layout, position int) int {
 			skipped += max(0, countOf(to, '(')-countOf(from, '('))
 		}
 		if found := nthOf(to, sign.character, skipped); found >= 0 {
-			return found
+			return found, true
 		}
 	}
-	return formatted.wordStart(next)
+	return formatted.wordStart(nextInFormatted), true
+}
+
+// findWord is which of formatted's words is the one at index, or the end of the file past the last, and whether it can
+// be told. With as many words on both sides they stand in the same order. Their spelling can differ then, since
+// formatting writes `0XA` as `0xa` and `/a/ig` as `/a/gi`.
+//
+// Where a word is gone or new, the one asked for is found by what is the same up to it: every word from the start of
+// the file through it, or every one from the end of the file through the word before it. Where neither is, or each says
+// another place, as beside a word that stands there twice, it can't be told.
+func (layout *Layout) findWord(formatted *Layout, index int) (found int, isFound bool) {
+	more := len(formatted.words) - len(layout.words)
+	if more == 0 {
+		return index, true
+	}
+	isSame := func(one int, other int) bool {
+		word, candidate := layout.words[one], formatted.words[other]
+		return strings.EqualFold(layout.text[word.start:word.end], formatted.text[candidate.start:candidate.end])
+	}
+	shared := min(len(layout.words), len(formatted.words))
+	fromStart := 0
+	for fromStart < shared && isSame(fromStart, fromStart) {
+		fromStart++
+	}
+	fromEnd := 0
+	for fromEnd < shared && isSame(len(layout.words)-fromEnd-1, len(formatted.words)-fromEnd-1) {
+		fromEnd++
+	}
+	isSameBefore, isSameBehind := index < fromStart, index > len(layout.words)-fromEnd
+	switch {
+	case isSameBefore == isSameBehind:
+		return 0, false
+	case isSameBefore:
+		return index, true
+	default:
+		return index + more, true
+	}
 }
 
 // isBareParameter is whether the word at index is an arrow function's parameter with no parentheses, which formatting
@@ -266,13 +334,30 @@ func (layout *Layout) isBareParameter(index int) bool {
 	return len(after) > 1 && after[0].character == '=' && after[1].character == '>'
 }
 
-// counterpart is which of formatted's comments, as many as layout has, is the one at index: the one that says the same,
-// or the one in its place.
-func (layout *Layout) counterpart(formatted *Layout, index int) int {
-	if same := layout.sameComment(formatted, index); same >= 0 {
-		return same
+// counterpart is which of formatted's comments is the one at index, and whether it can be told: the one that says the
+// same, or where there are as many as in layout, the one in its place. Of several that say the same, one that is gone
+// could be any.
+func (layout *Layout) counterpart(formatted *Layout, index int) (found int, isFound bool) {
+	same := layout.sameComment(formatted, index)
+	if len(layout.comments) == len(formatted.comments) {
+		if same >= 0 {
+			return same, true
+		}
+		return index, true
 	}
-	return index
+	words := layout.commentText(index)
+	return same, same >= 0 && layout.countOfComments(words) == formatted.countOfComments(words)
+}
+
+// countOfComments is how many comments say words, as commentText gives them.
+func (layout *Layout) countOfComments(words string) int {
+	count := 0
+	for index := range layout.comments {
+		if layout.commentText(index) == words {
+			count++
+		}
+	}
+	return count
 }
 
 // sameComment is which of formatted's comments is the one at index, or -1. Two comments can change places, so it's
@@ -331,6 +416,11 @@ func (layout *Layout) signsBefore(index int) []sign {
 		}
 		if len(comments) > 0 && comments[0].Start <= position {
 			position = comments[0].End
+			continue
+		}
+		if length := quoteReferenceLength(layout.text[position:end]); length > 0 {
+			found = append(found, sign{position, '"'})
+			position += length
 			continue
 		}
 		switch character := layout.text[position]; character {

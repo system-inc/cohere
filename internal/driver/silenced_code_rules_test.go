@@ -225,6 +225,16 @@ func TestAFileWhoseCommentsKeepTheirCodeIsFormatted(test *testing.T) {
 		{"both lines move down", "record( [ word,word ] );record(1);\n" + next + "record( 'total '+width );\n",
 			"record([word, word]);\nrecord(1);\n" + next + "record('total ' + width);\n"},
 		{"quotes and signs change", next + "record( \"total \"+(width) )\n", next + "record('total ' + width);\n"},
+		{"an exponent loses its plus below it", next + "record( 'total '+width );\nrecord( 1e+10 );\n",
+			next + "record('total ' + width);\nrecord(1e10);\n"},
+		{"an exponent loses its plus above it", "record( 1e+10 );\n" + next + "record( 'total '+width );\n",
+			"record(1e10);\n" + next + "record('total ' + width);\n"},
+		{"an attribute stops spelling out its quotes", next + "record( 'total '+width );\nexport const view = " +
+			"<p title=\"say &quot;hi&quot; now\">one</p>;\n",
+			next + "record('total ' + width);\nexport const view = <p title='say \"hi\" now'>one</p>;\n"},
+		{"an attribute stops spelling out its apostrophe", next + "record( 'total '+width );\nexport const view = " +
+			"<p title='it&apos;s here'>one</p>;\n",
+			next + "record('total ' + width);\nexport const view = <p title=\"it's here\">one</p>;\n"},
 		{"a stale comment above code that moves", next + "if(pick(word)) { record(1); }\n",
 			"if(pick(word)) {\n    record(1);\n}\n"},
 		{"a pair around code that moves", "/* cohere-disable prefer-template -- kept */\nif(pick(word)) { " +

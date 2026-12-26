@@ -32,10 +32,10 @@ func TestPartedByFormattingNamesTheCodeThatLeavesItsComment(test *testing.T) {
 		{"the code of one comment moves",
 			"// one\nif(first) {\n    second;\n}\n// two\nif(third) { fourth; }\n", []string{"second"}},
 		{"a comment is joined to another", "// one // two\nif(first) { second; }\nif(third) { fourth; }\n",
-			[]string{"first", "second", "third", "fourth"}},
-		{"a comment is gone", "// one\nif(first) { second; }\nif(third) { fourth; }\n", []string{"third", "fourth"}},
-		{"code is gone", "// one\nif(first) { second; }\n// two\nif(third) {}\n",
-			[]string{"first", "second", "third", "fourth"}},
+			[]string{"first, in doubt", "second, in doubt", "third, in doubt", "fourth, in doubt"}},
+		{"a comment is gone", "// one\nif(first) { second; }\nif(third) { fourth; }\n",
+			[]string{"third, in doubt", "fourth, in doubt"}},
+		{"code is gone", "// one\nif(first) { second; }\n// two\nif(third) {}\n", []string{"fourth, in doubt"}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -48,7 +48,11 @@ func TestPartedByFormattingNamesTheCodeThatLeavesItsComment(test *testing.T) {
 			}
 			var got []string
 			for _, finding := range program.PartedByFormatting(layoutOf(before), layoutOf(row.formatted), silenced) {
-				got = append(got, finding.RuleName)
+				said := finding.RuleName
+				if finding.IsInDoubt {
+					said += ", in doubt"
+				}
+				got = append(got, said)
 			}
 			if !slices.Equal(got, row.want) {
 				test.Errorf("parted are %v, want %v", got, row.want)
@@ -75,17 +79,21 @@ func TestDescribePartedSaysEachCommentOnce(test *testing.T) {
 		at("rule-c", "third", "// two"), at("rule-b", "second", "// one"), at("rule-a", "first", "// one"),
 		at("rule-a", "second", "// one"),
 	}
-	parted := []program.SilencedFinding{silenced[0], silenced[1], silenced[3]}
+	parted := []program.PartedFinding{
+		{SilencedFinding: silenced[0], IsInDoubt: true}, {SilencedFinding: silenced[1]}, {SilencedFinding: silenced[3]},
+	}
 	said := program.DescribeParted(layout, parted, silenced)
-	words := func(line string, names string, first string, last string) string {
-		return "This file isn't formatted, because that would move the code this comment covers on line " + line +
+	words := func(would string, line string, names string, first string, last string) string {
+		return "This file isn't formatted, because that " + would + " move the code this comment covers on line " +
+			line +
 			" to a line it doesn't cover. To keep the code as it is, write `/* cohere-disable " + names +
 			" -- why */` on a line above " + first + " and its comments, and `/* cohere-enable " + names +
 			" -- why */` on a line below " + last + ", in place of the comment."
 	}
 	want := []program.PartedComment{
-		{Position: 0, Words: words("2", "rule-a, rule-b", "the first of the statements it covers code of", "the last")},
-		{Position: strings.Index(text, "// two"), Words: words("4", "rule-c", "the whole statement it is in",
+		{Position: 0, Words: words("would", "2", "rule-a, rule-b",
+			"the first of the statements it covers code of", "the last")},
+		{Position: strings.Index(text, "// two"), Words: words("may", "4", "rule-c", "the whole statement it is in",
 			"that statement")},
 	}
 	if !slices.Equal(said, want) {

@@ -69,6 +69,22 @@ func TestFindGivesTheSamePlace(test *testing.T) {
 		{"a text of a page that starts with a blank", "a = <p>{§' b'}</p>;\n",
 			"a = (\n    <p>\n        {§' b'}\n    </p>\n);\n"},
 		{"the last sign", "if(a) { b(); §}\n", "if(a) {\n    b();\n§}\n"},
+		{"behind an exponent that loses its plus", "a(1e+10, §b);\n", "a(\n    1e10,\n    §b,\n);\n"},
+		{"behind an exponent that keeps its minus", "a(1E-10, §b);\n", "a(\n    1e-10,\n    §b,\n);\n"},
+		{"behind a hexadecimal number and what is added", "a(0x1e+5, §b);\n", "a(\n    0x1e + 5,\n    §b,\n);\n"},
+		{"behind a name and what is added", "a(e+5, §b);\n", "a(\n    e + 5,\n    §b,\n);\n"},
+		{"behind quotes that an attribute spells out", "a = <p b=\"c &quot;d&quot;\">{§e}</p>;\n",
+			"a = (\n    <p b='c \"d\"'>\n        {§e}\n    </p>\n);\n"},
+		{"behind an apostrophe that an attribute spells out", "a = <p b='c&apos;d'>{§e}</p>;\n",
+			"a = (\n    <p b=\"c'd\">\n        {§e}\n    </p>\n);\n"},
+		{"a quote behind one that an attribute spells out", "a = <p b=\"c&quot;\">{§\"d\"}</p>;\n",
+			"a = (\n    <p b='c\"'>\n        {§'d'}\n    </p>\n);\n"},
+		{"a word goes behind it", "a; §b; c; d;\n", "a;\n§b;\nd;\n"},
+		{"a word goes behind it, and another is spelled otherwise", "0XA; §b; c; d;\n", "0xa;\n§b;\nd;\n"},
+		{"a word goes in front of it", "a; b; c; §d;\n", "a;\nc;\n§d;\n"},
+		{"a word comes in front of it", "a; c; §d;\n", "a;\nb;\nc;\n§d;\n"},
+		{"a word goes in front of the last sign", "{ a; b; c; §}\n", "{\n    a;\n    c;\n§}\n"},
+		{"a comment goes behind it", "a; §/* b */ // c\n", "a;\n§/* b */\n"},
 		{"a comment that says what another does", "a; /* b */ §/* b */\n", "a;\n/* b */\n§/* b */\n"},
 		{"a comment that changed places", "a; §/* b */ // c\n", "a; // c\n§/* b */\n"},
 		{"a comment whose blanks changed", "a; // c\n§/* b\n   d */\n", "§/* b\nd */\na; // c\n"},
@@ -77,11 +93,32 @@ func TestFindGivesTheSamePlace(test *testing.T) {
 			test.Parallel()
 			layout, before := marked(test, row.before)
 			formatted, want := marked(test, row.formatted)
-			if !layout.IsSameCode(formatted) {
-				test.Error("the two aren't the same code")
+			got, isFound := layout.Find(formatted, before[0])
+			if !isFound || got != want[0] {
+				test.Errorf("it is found (%t) at %q, want %q", isFound, formatted.text[got:], formatted.text[want[0]:])
 			}
-			if got := layout.Find(formatted, before[0]); got != want[0] {
-				test.Errorf("it is found at %q, want %q", formatted.text[got:], formatted.text[want[0]:])
+		})
+	}
+}
+
+// TestFindSaysWhereItCantTell marks a place that could be in more than one place of the formatted text, or in none.
+func TestFindSaysWhereItCantTell(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct{ name, before, formatted string }{
+		{"right behind a word that goes", "a; b; §c;\n", "a;\nc;\n"},
+		{"the word that goes", "a; §b; c;\n", "a;\nc;\n"},
+		{"between two words that go", "a; b; c; §d; e; f; g;\n", "a;\nc;\nd;\nf;\ng;\n"},
+		{"one of several that say the same", "a; a; §a; a; b;\n", "a;\na;\na;\nb;\n"},
+		{"the last sign, right behind a word that goes", "{ a; b; §}\n", "{\n    a;\n}\n"},
+		{"a comment that goes", "a; §/* b */ // c\n", "a; // c\n"},
+		{"one of two comments that say the same", "a; §/* b */ /* b */\n", "a; /* b */\n"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			layout, before := marked(test, row.before)
+			formatted, _ := marked(test, row.formatted)
+			if got, isFound := layout.Find(formatted, before[0]); isFound {
+				test.Errorf("it is found at %q, and nobody can tell", formatted.text[got:])
 			}
 		})
 	}
@@ -99,8 +136,8 @@ func TestKeepsAsksWhereCodeStandsFromItsComment(test *testing.T) {
 		{"the code moves on", "§// a\nif(c) { §b; }\n", "// a\nif(c) {\n    b;\n}\n", false},
 		{"the comment moves on", "if(§b) { §// a\n}\n", "if(b) {\n    // a\n}\n", false},
 		{"a comment of two lines gets a third", "§/* a\n b */\n§c;\n", "/* a\n\nb */\nc;\n", true},
-		{"a word is gone", "§// a\n§b; c;\n", "// a\nb;\n", false},
-		{"another comment is gone", "§// a\n§b; // c\n", "// a\nb;\n", false},
+		{"a word is gone", "§// a\n§b; c;\n", "// a\nb;\n", true},
+		{"another comment is gone", "§// a\n§b; // c\n", "// a\nb;\n", true},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -110,8 +147,26 @@ func TestKeepsAsksWhereCodeStandsFromItsComment(test *testing.T) {
 			if strings.HasPrefix(layout.text[code:], "/") {
 				comment, code = code, comment
 			}
-			if got := layout.Keeps(formatted, comment, code); got != row.want {
-				test.Errorf("the comment keeps its code: %t, want %t", got, row.want)
+			if got, isFound := layout.Keeps(formatted, comment, code); got != row.want || !isFound {
+				test.Errorf("the comment keeps its code: %t, want %t, and both are found: %t", got, row.want, isFound)
+			}
+		})
+	}
+}
+
+// TestKeepsSaysWhereItCantTell: with the comment or its code not to be found, neither answer is given.
+func TestKeepsSaysWhereItCantTell(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct{ name, before, formatted string }{
+		{"the comment is gone", "§// a\n§b; // c\n", "b; // c\n"},
+		{"the code is right behind a word that goes", "c;\n§// a\n§b;\n", "// a\nb;\n"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			layout, places := marked(test, row.before)
+			formatted, _ := marked(test, row.formatted)
+			if keeps, isFound := layout.Keeps(formatted, places[0], places[1]); keeps || isFound {
+				test.Errorf("it keeps its code: %t, and both are found: %t, want neither", keeps, isFound)
 			}
 		})
 	}
