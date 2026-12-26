@@ -38,7 +38,9 @@ const wantedLibrary = `declare module 'steps' {
 	export class Store { constructor(options: { step: Step }) }
 	export const made: { on(run: Step): void };
 
+	export function maybe(run: Step | false): void;
 	export function keep<T>(value: T): T;
+	export class Kept<T> { constructor(value: T); value: T }
 	export function call<T>(give: () => T): T;
 }
 declare namespace JSX {
@@ -51,14 +53,12 @@ declare namespace JSX {
 // wantedDeclarations is what every row reads. The function asked about is the one whose parameter is called mine, or
 // wherever the name mineByName stands.
 const wantedDeclarations = `import { step, plain, later, either, overloaded, table, list, pair, every } from 'steps';
-import { rest, lazy, lazyStep, lazyLater, lazyMethod, twice, Store, made, keep, call } from 'steps';
+import { maybe, rest, lazy, lazyStep, lazyLater, lazyMethod, twice, Store, made, keep, Kept, call } from 'steps';
 import type { Step, PlainStep, Table, Theirs, Plain } from 'steps';
 declare const flag: boolean;
 declare const other: Step;
 declare const none: Step | undefined;
 declare const names: [string];
-declare const firstTwo: [PlainStep, string];
-declare const manySteps: [string, ...Step[]];
 declare function List(props: { onStep: Step; children?: unknown }): JSX.Element;
 declare class Rows { constructor(props: { onStep: Step }); props: { onStep: Step } }
 function mineByName(given: Plain): void { void given; }
@@ -140,31 +140,33 @@ func TestWhatSomebodyWroteIsWanted(test *testing.T) {
 		"a variable assigned if nothing": `let held: Step | undefined; held ??= (mine) => {};`,
 		"a computed name in a table":     `declare const key: string; const held: Table = { [key]: (mine) => {} };`,
 
-		"a call":                       `step((mine) => {});`,
-		"a call, by its name":          `step(mineByName);`,
-		"a call of a function":         `step(function(mine) {});`,
-		"a second argument":            `later('a', (mine) => {});`,
-		"an overload":                  `overloaded('theirs', (mine) => {});`,
-		"a method of a library's":      `made.on((mine) => {});`,
-		"a new":                        `new Store({ step(mine) {} });`,
-		"an object":                    `table({ steps: { added: (mine) => {} } });`,
-		"an object's method":           `table({ steps: { added(mine) {} } });`,
-		"an object's name in quotes":   `table({ steps: { 'added'(mine: Plain) {} } });`,
-		"a list":                       `list([other, (mine) => {}]);`,
-		"a pair's second":              `pair([() => {}, (mine) => {}]);`,
-		"a list spread into a list":    `list([other, ...[(mine: Plain) => {}]]);`,
-		"a list spread in if":          `list([...(flag ? [(mine: Plain) => {}] : [])]);`,
-		"a rest parameter":             `every('a', other, (mine) => {});`,
-		"a rest parameter of a tuple":  `rest(() => {}, 'a', (mine) => {});`,
-		"after a spread of a tuple":    `later(...names, (mine) => {});`,
-		"after a spread of two":        `rest(...firstTwo, (mine: Plain) => {});`,
-		"a list spread into arguments": `rest(...[() => {}, 'a', (mine: Plain) => {}]);`,
+		"a call":                        `step((mine) => {});`,
+		"a call, by its name":           `step(mineByName);`,
+		"a call of a function":          `step(function(mine) {});`,
+		"a second argument":             `later('a', (mine) => {});`,
+		"an overload":                   `overloaded('theirs', (mine) => {});`,
+		"a method of a library's":       `made.on((mine) => {});`,
+		"a new":                         `new Store({ step(mine) {} });`,
+		"an object":                     `table({ steps: { added: (mine) => {} } });`,
+		"an object's method":            `table({ steps: { added(mine) {} } });`,
+		"an object's name in quotes":    `table({ steps: { 'added'(mine: Plain) {} } });`,
+		"a list":                        `list([other, (mine) => {}]);`,
+		"a list spread into a list":     `list([other, ...[(mine: Plain) => {}]]);`,
+		"a list spread in if":           `list([...(flag ? [(mine: Plain) => {}] : [])]);`,
+		"a rest parameter":              `every('a', other, (mine) => {});`,
+		"before a spread":               `every('a', (mine: Plain) => {}, ...[other]);`,
+		"a type written at the call":    `keep<Step>((mine) => {});`,
+		"a table written at the call":   `keep<{ steps: Table }>({ steps: { added(mine) {} } });`,
+		"a type written at a new":       `new Kept<Step>((mine) => {});`,
+		"a type its options hold it to": `table<{ added: PlainStep }>({ steps: { added(mine: Plain) {} } });`,
 
 		"brackets":               `step(((mine) => {}));`,
 		"an exclamation mark":    `step(((mine: Plain) => {})!);`,
-		"either side of ? :":     `step(flag ? other : (mine) => {});`,
-		"the right of &&":        `either((flag && ((mine: Plain) => {})) as Step);`,
+		"the one side of ? :":    `step(flag ? (mine) => {} : other);`,
+		"the other side of ? :":  `step(flag ? other : (mine) => {});`,
+		"the right of &&":        `maybe(flag && ((mine: Plain) => {}));`,
 		"the right of ??":        `step(none ?? ((mine) => {}));`,
+		"the right of ||":        `step(none || ((mine) => {}));`,
 		"the left of ||":         `step(((mine: Plain) => {}) || other);`,
 		"the right of a comma":   `step((void 0, (mine) => {}));`,
 		"as const":               `table({ steps: { added(mine: Plain) {} } as const });`,
@@ -206,7 +208,9 @@ func TestNothingIsWantedWhereNobodyWroteIt(test *testing.T) {
 		"a promise of one":                  `lazyLater(async () => (mine: Plain) => {});`,
 		"a name that's worked out": `declare const key: 'added'; ` +
 			`table({ steps: { [key]: (mine: Plain) => {} } });`,
-		"after a spread of any length": `every(...manySteps, (mine: Plain) => {});`,
+		"after a spread in the arguments": `later(...names, (mine) => {});`,
+		"in a spread in the arguments":    `every('a', ...[(mine: Plain) => {}]);`,
+		"a type worked out at the call":   `const held: Kept<Step> = new Kept((mine: Plain) => {});`,
 		// HTML's own elements are declared by no function, so there is no parameter to read.
 		"a JSX attribute of HTML": `const shown = <button onPress={(mine) => {}} />;`,
 
@@ -234,14 +238,12 @@ func TestEveryWantedSignatureIsNamed(test *testing.T) {
 	runWantedRows(test, "Plain and Theirs", map[string]string{
 		"either of two":     `either((mine: Plain) => {});`,
 		"either, in a type": `const held: Step | PlainStep = (mine: Plain) => {};`,
-		// Where a spread leaves a position in a pair open, it may be either.
-		"a pair's, spread in":         `pair([other, ...([(mine: Plain) => {}] as const)]);`,
-		"a pair's, after a spread in": `pair([...([other] as const), (mine: Plain) => {}]);`,
+		// Where in a list a function stands isn't asked, so a pair wants what either of the two is.
+		"a pair's second":             `pair([() => {}, (mine) => {}]);`,
+		"a rest parameter of a tuple": `rest(() => {}, 'a', (mine) => {});`,
 	})
 	runWantedRows(test, "Plain", map[string]string{
 		"another overload": `overloaded('plain', (mine) => {});`,
-		"a pair's first":   `pair([(mine) => {}, other]);`,
-		"a tuple's first":  `rest((mine) => {}, 'a', other);`,
 		"a satisfies kept": `keep(((mine) => {}) satisfies PlainStep);`,
 		"an as in a call":  `step(((mine) => {}) as PlainStep);`,
 		"a program's own":  `function start(run: PlainStep) { void run; } start((mine) => {});`,

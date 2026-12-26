@@ -12,6 +12,8 @@ import (
 const callerDataMutationDraftPlaces = `declare const flag: boolean;
 declare function call<T>(give: () => T): T;
 declare function identity<T>(value: T): T;
+declare function change(kind: 'plain', step: { run(state: BoardType): void }): void;
+declare function change(kind: 'draft', step: { run(state: Draft<BoardType>): void }): void;
 `
 
 // TestADraftIsAskedOfWhatIsWritten: which signature a place wants is read from the library's declaration, through a
@@ -58,6 +60,22 @@ func TestADraftIsAskedOfWhatIsWritten(test *testing.T) {
 		"reducers for another slice too":      {slice("{ ...(flag && " + reducers + ") }"), nil},
 		"reducers that a satisfies checks as plain": {
 			slice(reducers + " satisfies Record<string, (state: BoardType) => void>"), nil,
+		},
+		"a slice whose types are written": {
+			"export const slice = createSlice<BoardType, { added(state: BoardType): void }>({ name: 'board', " +
+				"initialState: board, reducers: " + reducers + " });", nil,
+		},
+		"a draft's type written at a call": {
+			"identity<Record<string, CaseReducer<BoardType>>>(" + reducers + ");", nil,
+		},
+		"a plain type written at a call": {
+			"identity<Record<string, (state: BoardType) => void>>(" + reducers + ");", written,
+		},
+		"the overload that hands over a draft": {
+			"change('draft', { run(state: BoardType): void { state.tasks.push(more); } });", nil,
+		},
+		"the overload that hands over the state": {
+			"change('plain', { run(state: BoardType): void { state.tasks.push(more); } });", written,
 		},
 		// What identity gives back is what it was given, and nothing says so that can be read.
 		"reducers handed through a function of the project's": {slice("identity(" + reducers + ")"), written},

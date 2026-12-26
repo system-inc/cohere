@@ -205,10 +205,6 @@ func TestALibrarysDraftMayBeWrittenTo(test *testing.T) {
 		"options that aren't the first argument": {
 			"export const next = named('board', board, { step: (state: BoardType) => state.tasks.push(more) });", push,
 		},
-		"options after a spread": {
-			"declare const given: [string, BoardType];\n" +
-				"export const next = named(...given, { step: (state: BoardType) => state.tasks.push(more) });", push,
-		},
 		"options among any number": {
 			"export const next = many({ state: board, step: (state) => state.tasks.length }, " +
 				"{ state: board, step: (state: BoardType) => state.tasks.push(more) });", push,
@@ -291,6 +287,12 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 		"the draft beside it, and the state": {
 			"beside({ state: board, step(state: BoardType, draft) { " +
 				"return draft.tasks.push(more) + state.tasks.push(more); } });",
+			[]string{push},
+		},
+		// Which parameter an argument goes to isn't asked past a spread.
+		"options after a spread": {
+			"declare const given: [string, BoardType];\n" +
+				"export const next = named(...given, { step: (state: BoardType) => state.tasks.push(more) });",
 			[]string{push},
 		},
 		"a plain state after a spread that hands over a draft's options": {

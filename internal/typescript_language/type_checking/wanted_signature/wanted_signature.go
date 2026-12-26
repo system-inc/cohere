@@ -18,7 +18,6 @@ package wanted_signature
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -49,8 +48,8 @@ type wantedPlace struct {
 type wantedStep struct {
 	kind wantedStepKind
 
-	// name is a property's name, or the position of a list's element. It's empty where that is worked out as the
-	// program runs.
+	// name is a property's name, empty where that is worked out as the program runs. An element has none: a place in a
+	// list takes whatever any of its elements may be.
 	name string
 }
 
@@ -71,13 +70,9 @@ func (place *wantedPlace) declarations() []*ast.Node {
 		around := node.Parent
 		switch around.Kind {
 		case ast.KindCallExpression, ast.KindNewExpression:
-			return place.orChecked(place.declaredByCall(around, slices.Index(around.Arguments(), node), 0))
+			return place.orChecked(place.declaredByCall(around, node))
 		case ast.KindJsxOpeningElement, ast.KindJsxSelfClosingElement:
 			return place.orChecked(place.declaredAt(around, 0))
-		case ast.KindSpreadElement:
-			if call := around.Parent; ast.IsCallOrNewExpression(call) {
-				return place.orChecked(place.declaredByCallOfSpread(call, around))
-			}
 		case ast.KindAsExpression, ast.KindTypeAssertionExpression:
 			if !ast.IsConstAssertion(around) {
 				return place.wanted()
@@ -129,15 +124,11 @@ func (place *wantedPlace) stepOut(node *ast.Node) *ast.Node {
 		place.path = append(place.path, wantedStep{kind: propertyStep, name: around.Name().Text()})
 		return around.Parent
 	case ast.KindArrayLiteralExpression:
+		// What a list spread in here holds is an element of this one, and that step is noted already.
 		if node.Kind != ast.KindSpreadElement {
-			place.path = append(place.path, wantedStep{kind: elementStep, name: positionIn(around.Elements(), node)})
-			return around
+			place.path = append(place.path, wantedStep{kind: elementStep})
 		}
-		// What a list spread in here holds is an element of this one, at a position of its own.
-		if last := len(place.path) - 1; last >= 0 && place.path[last].kind == elementStep {
-			place.path[last].name = ""
-			return around
-		}
+		return around
 	case ast.KindArrowFunction:
 		if node == around.Body() {
 			return place.outOfFunction(around)
@@ -233,54 +224,43 @@ func (place *wantedPlace) orChecked(declared []*ast.Node) []*ast.Node {
 	return declared
 }
 
-// declaredByCallOfSpread is declaredByCall for a list written out and spread into the arguments, `run(...[mine])`.
-func (place *wantedPlace) declaredByCallOfSpread(call *ast.Node, spread *ast.Node) []*ast.Node {
-	last := len(place.path) - 1
-	if last < 0 || place.path[last].kind != elementStep {
+// declaredByCall is what the declaration of a call wants of the function in one of its arguments. Which parameter that
+// argument goes to can't be told where one is a spread, `run(...given, mine)`, up to the function's own.
+func (place *wantedPlace) declaredByCall(call *ast.Node, argument *ast.Node) []*ast.Node {
+	position := slices.Index(call.Arguments(), argument)
+	if position < 0 || slices.ContainsFunc(call.Arguments()[:position+1], func(each *ast.Node) bool {
+		return each.Kind == ast.KindSpreadElement
+	}) {
 		return nil
 	}
-	within, conversionError := strconv.Atoi(place.path[last].name)
-	if conversionError != nil {
-		return nil
-	}
-	place.path = place.path[:last]
-	return place.declaredByCall(call, slices.Index(call.Arguments(), spread), within)
-}
-
-// declaredByCall is what the declaration of a call wants of the function, which lies in the argument at a position, or
-// so many past it in a list spread there. A list spread in before it counts for as many arguments as it's sure to have.
-func (place *wantedPlace) declaredByCall(call *ast.Node, position int, within int) []*ast.Node {
-	if position < 0 {
-		return nil
-	}
-	for _, argument := range call.Arguments()[:position] {
-		if argument.Kind != ast.KindSpreadElement {
-			continue
-		}
-		given := place.typeChecker.GetTypeAtLocation(argument.Expression())
-		if !checker.IsTupleType(given) ||
-			given.TargetTupleType().FixedLength() != len(given.TargetTupleType().ElementFlags()) {
-			return nil
-		}
-		position += given.TargetTupleType().FixedLength() - 1
-	}
-	return place.declaredAt(call, position+within)
+	return place.declaredAt(call, position)
 }
 
 // declaredAt is what the declaration of a call, or of a JSX element, wants of the function in the argument at a
-// position. The declaration is read as it's written, with its type parameters left open.
+// position. The declaration is read as it's written, with its type parameters left open. Where that leads to no
+// function, `keep<T>(value: T)`, the types written at the call are put in, `keep<Step>(mine)`, and never ones that
+// TypeScript worked out.
 func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
 	resolved := checker.CheckerGetResolvedSignature(place.typeChecker, call, nil, checker.CheckModeNormal)
 	if resolved == nil || resolved.Declaration() == nil {
 		return nil
 	}
-	declared := checker.CheckerGetSignatureFromDeclaration(place.typeChecker, resolved.Declaration())
-	if declared == nil || len(declared.Parameters()) == 0 {
+	declared := place.takenBy(
+		checker.CheckerGetSignatureFromDeclaration(place.typeChecker, resolved.Declaration()), position)
+	if len(declared) == 0 && len(call.TypeArguments()) != 0 {
+		return place.takenBy(resolved, position)
+	}
+	return declared
+}
+
+// takenBy is what a signature wants of the function in the argument at a position.
+func (place *wantedPlace) takenBy(called *checker.Signature, position int) []*ast.Node {
+	if called == nil || len(called.Parameters()) == 0 {
 		return nil
 	}
-	parameters, path := declared.Parameters(), place.path
-	if last := len(parameters) - 1; declared.HasRestParameter() && position >= last {
-		path = append(slices.Clip(path), wantedStep{kind: elementStep, name: strconv.Itoa(position - last)})
+	parameters, path := called.Parameters(), place.path
+	if last := len(parameters) - 1; called.HasRestParameter() && position >= last {
+		path = append(slices.Clip(path), wantedStep{kind: elementStep})
 		position = last
 	}
 	if position >= len(parameters) || !isTypeWritten(parameters[position]) {
@@ -319,13 +299,15 @@ func (place *wantedPlace) membersOf(holder *checker.Type, step wantedStep) []*ch
 		return given
 	}
 	var member *checker.Type
-	symbol := checker.CheckerGetPropertyOfType(place.typeChecker, holder, step.name)
-	if step.name != "" && symbol != nil {
-		member = checker.CheckerGetTypeOfSymbol(place.typeChecker, symbol)
-	} else if step.kind == elementStep {
+	if step.kind == elementStep {
 		member = type_checking.GetNumberIndexType(place.typeChecker, holder)
 	} else if step.name != "" {
-		member = place.typeChecker.GetStringIndexType(holder)
+		symbol := checker.CheckerGetPropertyOfType(place.typeChecker, holder, step.name)
+		if symbol != nil {
+			member = checker.CheckerGetTypeOfSymbol(place.typeChecker, symbol)
+		} else {
+			member = place.typeChecker.GetStringIndexType(holder)
+		}
 	}
 	if member == nil {
 		return nil
@@ -363,15 +345,4 @@ func isTypeWritten(parameter *ast.Symbol) bool {
 	return slices.ContainsFunc(parameter.Declarations(), func(declaration *ast.Node) bool {
 		return declaration.Type() != nil
 	})
-}
-
-// positionIn is where an element stands in a list, empty where a spread before it leaves that open.
-func positionIn(elements []*ast.Node, element *ast.Node) string {
-	position := slices.Index(elements, element)
-	if slices.ContainsFunc(elements[:max(position, 0)], func(each *ast.Node) bool {
-		return each.Kind == ast.KindSpreadElement
-	}) {
-		return ""
-	}
-	return strconv.Itoa(position)
 }
