@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // A fix that would delete a comment somebody wrote is held (comment_guard), and its finding says which comment. A
@@ -13,6 +14,15 @@ import (
 // commentExcerptLength is how many bytes of a comment a finding quotes. More would hide the finding's own words
 // behind a long comment, and the reader finds the whole one at the finding's place.
 const commentExcerptLength = 60
+
+// heldByWalk is why the walk held diagnostic's fix, the zero fixHeld where it held none: the comments the fix would
+// have deleted, or the silenced code it would have moved.
+func heldByWalk(diagnostic rule.Diagnostic) fixHeld {
+	if diagnostic.WouldPart != "" {
+		return fixHeld{Reason: diagnostic.WouldPart}
+	}
+	return heldForComments(diagnostic.WouldDelete)
+}
 
 // heldForComments is why a fix was held that would have deleted the comments whose texts are deleted, the zero fixHeld
 // for none.

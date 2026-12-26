@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 
@@ -59,7 +60,7 @@ type fixRound struct {
 	measuredOn        map[string]edit.Digest
 	withheld          map[string]struct{}
 	outsideRepository map[string]int
-	// held is the repairs a runtime holds and those that would delete a comment, onMadeUpTypes those that may rest on a
+	// held is the repairs a runtime holds and those the walk held (heldByWalk), onMadeUpTypes those that may rest on a
 	// type the checker made up, and carried those the round before held for a type error, which this one leaves held.
 	held          []heldRepair
 	onMadeUpTypes []heldRepair
@@ -72,6 +73,10 @@ type fixRound struct {
 	judged  *judgedFiles
 	results []edit.FileResult
 	outcome fixOutcome
+	// heldLater is the files a pass after the walk's held a fix in, which no finding of the walk may say.
+	heldLater sync.Map
+	// silenced is the code that no fix and no formatting may part from its disable comment.
+	silenced *silencedCode
 }
 
 // takePlan asks for the transform and the files it may format, once. Every line it is given is counted on the way into
@@ -223,7 +228,7 @@ func (round *fixRound) group() error {
 	// The repairs the runtimes are asked about, which land only if every one that judges them lets them.
 	var askable []repairCandidate
 	for _, diagnostic := range round.result.Diagnostics {
-		if held := heldForComments(diagnostic.WouldDelete); held != (fixHeld{}) {
+		if held := heldByWalk(diagnostic); held != (fixHeld{}) {
 			if fileName := filepath.Clean(diagnostic.SourceFile.FileName().AsString()); round.mayWrite(fileName) {
 				round.held = append(round.held, heldRepairOf(
 					repairCandidate{fileName: fileName, diagnostic: diagnostic}, held))

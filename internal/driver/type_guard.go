@@ -63,6 +63,8 @@ type typeGuard struct {
 	rules         []rule.Entry
 	crashed       func(crash program.RuleCrash)
 	proposeAfresh func(fileName string, relint edit.Propose) edit.Propose
+	// silenced is the code no fix may part from its disable comment.
+	silenced *silencedCode
 
 	// before is each file's errors in the program before the fixes, by signature, nil until it is asked for.
 	before map[tspath.PathKey]map[string]int
@@ -147,9 +149,10 @@ func (guard *typeGuard) guards(result edit.FileResult) bool {
 func (guard *typeGuard) settleAgainWith(
 	rules []rule.Entry,
 	crashed func(crash program.RuleCrash),
+	silenced *silencedCode,
 	proposeAfresh func(fileName string, relint edit.Propose) edit.Propose,
 ) {
-	guard.rules, guard.crashed, guard.proposeAfresh = rules, crashed, proposeAfresh
+	guard.rules, guard.crashed, guard.silenced, guard.proposeAfresh = rules, crashed, silenced, proposeAfresh
 }
 
 // judge checks the program over the fixes of judged, none of which is written yet, and puts each file without the fixes

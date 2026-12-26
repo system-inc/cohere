@@ -131,6 +131,7 @@ func applyProposedFixes(
 	}
 
 	round.outcome.results = round.results
+	round.outcome.hasOldHolds = round.holdsInWhatItWrote()
 	return round.outcome, nil
 }
 

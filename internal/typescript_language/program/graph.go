@@ -1393,6 +1393,7 @@ func (graph *Graph) walkOnce(
 				// no rule holds one depends on what every other rule finds, and the next run may replay some of them
 				// and walk others.
 				silenced.parted.Hold(dispatcher.found())
+				HoldFixesThatMoveSilencedCode(sourceFile, silenced.parted.index, silenced.onOneLine, dispatcher.found())
 			}
 
 			// The type check before any rule of this worker's runs, so no rule's question can reach what the check
