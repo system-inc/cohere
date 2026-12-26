@@ -134,10 +134,17 @@ var invariantMutableWalk = flow.WalkOptions{
  * # A type that makes itself (#qnrcr3g)
  *
  * A chainable type hands back itself around another type, `many(): Shape<Held[]>`, so there's always one more to walk.
- * The walk judges what a second such call gives and goes no further (flow.WalkOptions.StopsAtSelfMade). What's let go
- * is a slot that only such a call shows. With `interface Steps<All extends readonly unknown[]> { readonly held: All[0];
- * next(): Steps<RestType<All>> }`, a widened `steps.next().held.pet` is reported and a `steps.next().next().held.pet`
- * isn't. A type nested as it's written, `Shape<Shape<{ pet: Dog }>>`, is walked all the way.
+ * The walk judges what a second such call gives and goes no further (flow.WalkOptions.StopsAtSelfMade). So a hole that
+ * first shows after two of those calls, `x.next().next()`, is let go, though it throws in Node as the first does:
+ *
+ *	type RestType<All extends readonly unknown[]> = All extends readonly [unknown, ...infer Later] ? Later : [];
+ *	interface Steps<All extends readonly unknown[]> { readonly held: All[0]; next(): Steps<RestType<All>> }
+ *	declare const first: Steps<[1, { pet: Dog }]>;
+ *	declare const second: Steps<[1, 1, { pet: Dog }]>;
+ *	{ const x: Steps<[1, { pet: Animal }]> = first; x.next().held.pet = cat; }             // reported
+ *	{ const x: Steps<[1, 1, { pet: Animal }]> = second; x.next().next().held.pet = cat; }  // not reported
+ *
+ * A type nested as it's written, `Shape<Shape<{ pet: Dog }>>`, is walked all the way.
  *
  * # A union
  *

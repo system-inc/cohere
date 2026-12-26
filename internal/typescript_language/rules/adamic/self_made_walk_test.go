@@ -8,36 +8,38 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// hole is a slot one rule reports: what a value holds there, what it's seen as, the program around the two, with
-// NARROW and WIDE where a type of each stands, and the finding.
+// hole is a slot one rule reports: what a value holds there and what it's seen as, the types those need, a program with
+// `NARROW` and `WIDE` where a type around each stands, and the finding.
 type hole struct {
-	run     func(test *testing.T, source string) rule_testing.Result
-	narrow  string
-	wide    string
-	program string
-	id      string
+	run          func(test *testing.T, source string) rule_testing.Result
+	declarations string
+	narrow       string
+	wide         string
+	program      string
+	id           string
 }
 
-// holesInAShape is a hole of each kind to put inside a type. Every program made of one is accepted by tsc 6.0.3 and
-// throws in Node once the slot is written, or the method called, through the wider type.
+// holesInAShape is a hole of each kind to put inside a type. Programs of all three, written nested, inferred, and made
+// by a method, were run in Node one to five deep: tsc 7.1.1-rc accepts each, and it throws once the slot is written, or
+// the method called, through the wider type (#qnrcr3g).
 var holesInAShape = map[string]hole{
 	"a writable field": {
-		runInvariantMutable, "DogPen", "AnimalPen", animals + `interface DogPen { pet: Dog }
+		runInvariantMutable, animals + `interface DogPen { pet: Dog }
 interface AnimalPen { pet: Animal }
-declare const given: NARROW;
+`, "DogPen", "AnimalPen", `declare const given: NARROW;
 export const seen: WIDE = given;`, "mutableWidening",
 	},
 	"a method's parameter": {
-		runInvariantMutable, "DogSink", "AnimalSink", animals + `interface DogSink { put(dog: Dog): string }
+		runInvariantMutable, animals + `interface DogSink { put(dog: Dog): string }
 interface AnimalSink { put(animal: Animal): string }
-declare const given: NARROW;
+`, "DogSink", "AnimalSink", `declare const given: NARROW;
 export const seen: WIDE = given;`, "methodParameterNarrowed",
 	},
 	"an indexed access": {
 		func(test *testing.T, source string) rule_testing.Result {
 			test.Helper()
 			return runAdamic(test, NoIndexedAccessWrite, source)
-		}, "number", "Key['value']", `declare const given: NARROW;
+		}, "", "number", "Key['value']", `declare const given: NARROW;
 export function make<Key extends { readonly value: number }>(): WIDE { return given; }`, "indexedAccessWrite",
 	},
 }
@@ -62,22 +64,30 @@ func expectAtItsSource(
 	declarations string,
 	typeOf func(inner string) string,
 	isReported bool,
-) rule_testing.Result {
+) {
 	test.Helper()
-	source := declarations + strings.NewReplacer(
+	source := declarations + each.declarations + strings.NewReplacer(
 		"NARROW", typeOf(each.narrow), "WIDE", typeOf(each.wide),
 	).Replace(each.program)
+	if isReported {
+		expectAlone(test, each, source, "given")
+		return
+	}
+	if count := typeErrorCount(test, source); count != 0 {
+		test.Fatalf("%d type errors, so it is not a program tsc accepts", count)
+	}
+	rule_testing.ExpectClean(test, each.run(test, source))
+}
+
+// expectAlone runs one hole's rule over source and expects it once, at span, and nothing else.
+func expectAlone(test *testing.T, each hole, source string, span string) {
+	test.Helper()
 	if count := typeErrorCount(test, source); count != 0 {
 		test.Fatalf("%d type errors, so it is not a program tsc accepts", count)
 	}
 	result := each.run(test, source)
-	if !isReported {
-		rule_testing.ExpectClean(test, result)
-		return result
-	}
 	rule_testing.ExpectFindings(test, result, each.id)
-	expectSpans(test, source, result, "given")
-	return result
+	expectSpans(test, source, result, span)
 }
 
 // TestAHoleAMethodMakesIsReportedAtTheSecond: a type that hands back itself is walked to what its first call gives, the
@@ -152,10 +162,11 @@ interface Shape<Held> { readonly held: Kept<Held> }
 					test.Skip("Exclude of an open indexed access is a conditional type, which that rule doesn't judge")
 				}
 				expectAtItsSource(test, each, row.declarations, func(inner string) string {
+					text := inner
 					for range 3 {
-						inner = "Shape<" + strings.Replace(row.argument, "HELD", inner, 1) + ">"
+						text = "Shape<" + strings.Replace(row.argument, "HELD", text, 1) + ">"
 					}
-					return inner
+					return text
 				}, true)
 			})
 		}
@@ -209,6 +220,54 @@ func TestAStopIsNotTakenForAnAnswer(test *testing.T) {
 				}, true)
 			})
 		}
+	}
+}
+
+// TestAPairOneSiteCutShortIsWalkedAtTheNext: two sites of one file, where the first comes to a pair with another of its
+// generic around it and stops inside, and the second comes to the same pair with none. What the first left unwalked is
+// where the hole is, so only a walk that took the first site's stop for an answer is quiet at the second.
+func TestAPairOneSiteCutShortIsWalkedAtTheNext(test *testing.T) {
+	test.Parallel()
+	for name, each := range holesInAShape {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectAlone(test, each, steps+each.declarations+fmt.Sprintf(`declare const cutShort: %s;
+declare const whole: %s;
+export function see<Key extends { readonly value: number }>(key: Key): Key {
+	const first: %s = cutShort;
+	const second: %s = whole;
+	void first;
+	void second;
+	return key;
+}`, atTheStep(each.narrow, 2), atTheStep(each.narrow, 1), atTheStep(each.wide, 2), atTheStep(each.wide, 1)), "whole")
+		})
+	}
+}
+
+// TestThePagesSayWhatIsLetGo runs the program each rule's page shows, whose first site is reported and whose second,
+// a hole that first shows after `x.next().next()`, is not.
+func TestThePagesSayWhatIsLetGo(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		hole   string
+		source string
+	}{
+		"invariant-mutable": {"a writable field", animals + `declare const cat: Animal;
+declare const first: Steps<[1, { pet: Dog }]>;
+declare const second: Steps<[1, 1, { pet: Dog }]>;
+{ const x: Steps<[1, { pet: Animal }]> = first; x.next().held.pet = cat; }
+{ const x: Steps<[1, 1, { pet: Animal }]> = second; x.next().next().held.pet = cat; }`},
+		"no-indexed-access-write": {"an indexed access", `declare const first: Steps<[1, number]>;
+declare const second: Steps<[1, 1, number]>;
+export function make<Key extends { readonly value: number }>(names: Record<Key['value'], string>): void {
+    { const x: Steps<[1, Key['value']]> = first; names[x.next().held].trim(); }
+    { const x: Steps<[1, 1, Key['value']]> = second; names[x.next().next().held].trim(); }
+}`},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectAlone(test, holesInAShape[row.hole], steps+row.source, "first")
+		})
 	}
 }
 

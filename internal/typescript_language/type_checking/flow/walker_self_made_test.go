@@ -39,7 +39,8 @@ func TestAWalkOfATypeThatMakesItselfEnds(test *testing.T) {
 	const first = 1 + 2*methods
 	const chained = 1 + first + methods*(first+1)
 	const wraps = "    wrap#(): Shape<{ readonly in#: Held }>;\n"
-	const uses, wrapped = "    readonly use#: (shape: ", "<{ readonly in#: Held }>) => void;\n"
+	const uses = "    readonly use#: (shape: "
+	const wrapped = "<{ readonly in#: Held }>) => void;\n"
 	const ringOf = 8
 	for name, row := range map[string]struct {
 		declarations   string
@@ -244,59 +245,62 @@ func randomSite(random *rand.Rand, generics int) (string, string) {
 // enough never to run out, so what it misses it missed by what it remembered.
 func TestAWalkThatStopsFindsWhatOneThatKeepsNothingFinds(test *testing.T) {
 	test.Parallel()
-	const programs, sitesOfEach = 150, 40
+	const programs = 150
+	const sitesOfEach = 40
 	plainly, remembering := oracle{keepsNothing: true, moreSteps: 3}, oracle{moreSteps: 32}
 	stopping, notStopping := WalkOptions{Methods: true, StopsAtSelfMade: true}, WalkOptions{Methods: true}
 	type counts struct{ sites, wrong, letGo int }
 	counted := make([]counts, programs)
-	test.Run("programs", func(test *testing.T) {
-		for program := range programs {
-			test.Run(strconv.Itoa(program), func(test *testing.T) {
-				test.Parallel()
-				random := rand.New(rand.NewPCG(uint64(program), 20261226))
-				generics := 1 + random.IntN(3)
-				declarations := randomGenerics(random, generics)
-				types := map[string]string{}
-				for site := range sitesOfEach {
-					source, target := randomSite(random, generics)
-					types["source"+strconv.Itoa(site)], types["target"+strconv.Itoa(site)] = source, target
-				}
-				withTypes(test, declarations, types,
-					func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
-						finds := func(site Site, options WalkOptions, held oracle) bool {
-							walker := NewWalker(typeChecker)
-							walker.oracle = held
-							_, wrong := walker.WalkWith(site, widensAMutableSlot(walker), options)
-							return wrong
-						}
-						for number := range sitesOfEach {
-							index := strconv.Itoa(number)
-							site := Site{Source: named("source" + index), Target: named("target" + index)}
-							counted[program].sites++
-							if !finds(site, stopping, plainly) {
-								if finds(site, notStopping, oracle{}) {
-									counted[program].letGo++
-								}
-								continue
-							}
-							counted[program].wrong++
-							if !finds(site, stopping, remembering) {
-								test.Errorf("%s seen as %s is found wrong by a walk that keeps nothing alone, in\n%s",
-									types["source"+index], types["target"+index], declarations)
-							}
-						}
-					})
-			})
+	// Once every program is done. With few holes found, or none let go by the stop, the two walks would agree and
+	// nothing would be shown. A run narrowed to some of the programs isn't held to it.
+	test.Cleanup(func() {
+		var total counts
+		for _, each := range counted {
+			total.sites += each.sites
+			total.wrong += each.wrong
+			total.letGo += each.letGo
+		}
+		if total.sites == programs*sitesOfEach && (total.wrong < total.sites/5 || total.letGo == 0) {
+			test.Errorf("of %d sites, %d were found wrong and %d let go by the stop", total.sites, total.wrong,
+				total.letGo)
 		}
 	})
-	var total counts
-	for _, each := range counted {
-		total.sites += each.sites
-		total.wrong += each.wrong
-		total.letGo += each.letGo
-	}
-	// With few holes found, or none let go by the stop, the two would agree and nothing would be shown.
-	if total.sites != programs*sitesOfEach || total.wrong < total.sites/5 || total.letGo == 0 {
-		test.Errorf("%d sites, %d of them found wrong and %d let go by the stop", total.sites, total.wrong, total.letGo)
+	for program := range programs {
+		test.Run(strconv.Itoa(program), func(test *testing.T) {
+			test.Parallel()
+			random := rand.New(rand.NewPCG(uint64(program), 20261226))
+			generics := 1 + random.IntN(3)
+			declarations := randomGenerics(random, generics)
+			types := map[string]string{}
+			for site := range sitesOfEach {
+				source, target := randomSite(random, generics)
+				types["source"+strconv.Itoa(site)], types["target"+strconv.Itoa(site)] = source, target
+			}
+			withTypes(test, declarations, types,
+				func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
+					finds := func(site Site, options WalkOptions, held oracle) bool {
+						walker := NewWalker(typeChecker)
+						walker.oracle = held
+						_, wrong := walker.WalkWith(site, widensAMutableSlot(walker), options)
+						return wrong
+					}
+					for number := range sitesOfEach {
+						index := strconv.Itoa(number)
+						site := Site{Source: named("source" + index), Target: named("target" + index)}
+						counted[program].sites++
+						if !finds(site, stopping, plainly) {
+							if finds(site, notStopping, oracle{}) {
+								counted[program].letGo++
+							}
+							continue
+						}
+						counted[program].wrong++
+						if !finds(site, stopping, remembering) {
+							test.Errorf("%s seen as %s is found wrong by a walk that keeps nothing alone, in\n%s",
+								types["source"+index], types["target"+index], declarations)
+						}
+					}
+				})
+		})
 	}
 }

@@ -114,18 +114,19 @@ func (walker *Walker) isMadeBy(met typePair, place int) bool {
 func (walker *Walker) handedAt(place int) []*checker.Type {
 	outer := &walker.within[place]
 	if !outer.handedKnown {
-		outer.handed = walker.handedTo(walker.handedTo(nil, outer.source), outer.target)
+		outer.handed = slices.Concat(walker.handedTo(outer.source), walker.handedTo(outer.target))
 		outer.handedKnown = true
 	}
 	return outer.handed
 }
 
 /*
- * handedTo adds to handed the type arguments of subject, and the types one step inside each. The step is for a generic
+ * handedTo is the type arguments of subject, and the types one step inside each. The step is for a generic
  * that reads a part of its argument by name, `Steps[0]` or `Fields['home']`, whose type the walk then meets without
  * having met the argument. One that reads two steps in is taken for having made what it finds there.
  */
-func (walker *Walker) handedTo(handed []*checker.Type, subject *checker.Type) []*checker.Type {
+func (walker *Walker) handedTo(subject *checker.Type) []*checker.Type {
+	var handed []*checker.Type
 	for _, argument := range walker.typeArgumentsOf(subject) {
 		handed = append(handed, argument)
 		handed = append(handed, membersOf(argument)...)
@@ -154,14 +155,6 @@ func (walker *Walker) typeArgumentsOf(subject *checker.Type) []*checker.Type {
 // notRecorded is the place in walker.visited of a pair gone into and not remembered: one whose write types split, or a
 // member of one whose own slots are judged again.
 const notRecorded = -1
-
-// places is a set of places in walker.within, a bit for each. The walk is never inside more pairs than it has steps.
-type places uint64
-
-func (set places) with(place int) places { return set | 1<<place }
-
-// below is the places of set before place.
-func (set places) below(place int) places { return set & (1<<place - 1) }
 
 /*
  * goInto relates what lies in pair, with pair among those the walk is inside of. recorded is where in walker.visited it
@@ -193,7 +186,7 @@ func (walker *Walker) goInto(pair Pair, depth int, recorded int) (Pair, bool) {
 func (walker *Walker) markStopped(index int, by places) {
 	gone := &walker.visited[index]
 	for place := range walker.within {
-		if by&(1<<place) != 0 && !slices.Contains(gone.stoppedBy, walker.within[place].typePair) {
+		if by.has(place) && !slices.Contains(gone.stoppedBy, walker.within[place].typePair) {
 			gone.stoppedBy = append(gone.stoppedBy, walker.within[place].typePair)
 		}
 	}

@@ -45,9 +45,18 @@ var noIndexedAccessWriteWalk = flow.WalkOptions{Methods: true, IndexedAccessOnly
 // against the awaited type of the annotation (flow.ListenOptions.AwaitedReturns, #12qds7t), since
 // `Promise<T['value']>` hands the caller the 2 a `T['value']` return would.
 //
-// Let go (#qnrcr3g): a slot that only a second call of a method handing back its own type shows. With
-// `interface Steps<All extends readonly unknown[]> { readonly held: All[0]; next(): Steps<RestType<All>> }`, a 2 behind
-// `steps.next().held` is reported, and one behind `steps.next().next().held` isn't (flow.WalkOptions.StopsAtSelfMade).
+// A method may hand back its own type around another, so there's always one more to walk, and the walk goes no further
+// than what a second such call gives (flow.WalkOptions.StopsAtSelfMade, #qnrcr3g). So a hole that first shows after two
+// of those calls, `x.next().next()`, is let go, though it goes wrong in Node as the first does:
+//
+//	type RestType<All extends readonly unknown[]> = All extends readonly [unknown, ...infer Later] ? Later : [];
+//	interface Steps<All extends readonly unknown[]> { readonly held: All[0]; next(): Steps<RestType<All>> }
+//	declare const first: Steps<[1, number]>;
+//	declare const second: Steps<[1, 1, number]>;
+//	function make<Key extends { readonly value: number }>(names: Record<Key['value'], string>): void {
+//	    { const x: Steps<[1, Key['value']]> = first; names[x.next().held].trim(); }             // reported
+//	    { const x: Steps<[1, 1, Key['value']]> = second; names[x.next().next().held].trim(); }  // not reported
+//	}
 var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-indexed-access-write",
 	NeedsTypeChecker: true,
