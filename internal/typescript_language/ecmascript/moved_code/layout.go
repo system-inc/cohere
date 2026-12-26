@@ -106,7 +106,9 @@ func (layout *Layout) Carry(fixed *Layout, comment int, position int) []Carried 
 	distance := layout.Line(position) - layout.Line(layout.comments[index].End)
 	before := layout.lineAround(layout.Line(position))
 	old := layout.text[before.start:before.end]
-	var unchanged, inPlace, every []Carried
+	var unchanged []Carried
+	var inPlace []Carried
+	var every []Carried
 	for _, candidate := range layout.candidates(fixed, index) {
 		line := fixed.Line(fixed.comments[candidate].End) + distance
 		if line >= len(scanner.GetECMALineStarts(fixed.sourceFile)) {

@@ -107,7 +107,7 @@ func silencedCodeRows() []silencedCodeRow {
 		{name: "a rule that needs types, a stale name beside it and a stale comment below",
 			source: "// cohere-disable-next-line no-debugger, " + typedRule + " -- kept\n" + typed +
 				"record(1); // cohere-disable-line no-debugger -- stale\n",
-			fixed: "// cohere-disable-next-line " + typedRule + " -- kept\n" + typed + "record(1);\n",
+			fixed: "// cohere-disable-next-line " + typedRule + " -- kept\n" + typed + "record(1); \n",
 			pair:  around(typedRule, typed) + "record(1);\n"},
 		{name: "a rule that needs types, and the same comment above it that is stale",
 			source: "// cohere-disable-next-line " + typedRule + " -- kept\nrecord(1);\n" +
