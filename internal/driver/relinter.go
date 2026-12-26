@@ -27,6 +27,8 @@ type relinter struct {
 	// crashed is told of each rule that panics on a file, which costs that rule its proposals for the text and nothing
 	// else: the other rules' stand, and the run goes on.
 	crashed func(crash program.RuleCrash)
+	// silenced is told what comments for one line silence in each text, nil where nobody asks.
+	silenced *silencedCode
 	// selections holds what each resolution selects, by its identity.
 	selections map[*settings.ResolutionIdentity]relintSelection
 }
@@ -156,23 +158,12 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 	if len(asked.rules) == 0 {
 		return nil, nil
 	}
-	rooted := fileName
-	if !tspath.IsRootedDiskPath(rooted) {
-		rooted = "/" + rooted
-	}
-	rooted = tspath.NormalizePath(rooted)
 	text, isMarked := rule.CutByteOrderMark(contents)
 	byteOrderMark := rule.ByteOrderMarkNone
 	if isMarked {
 		byteOrderMark = rule.ByteOrderMarkUtf8
 	}
-
-	// The kind the program parsed the file as: an Adamic `.a` name is read as `.ts`, as the program reads it
-	// (#6mhafvb). Unknown, which the bare name gives, is a parser panic.
-	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
-		FileName: tspath.RootedFilePath(rooted),
-		PathKey:  tspath.PathKey(rooted),
-	}, text, core.GetScriptKindFromFileName(tspath.RootedFilePath(source_name.TreatedAs(rooted))))
+	sourceFile := parsedAsProgram(fileName, contents)
 	if sourceFile == nil {
 		return nil, fmt.Errorf("re-parsing %s produced nothing", fileName)
 	}
@@ -224,6 +215,7 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 	ruleSettings := asked.graph.RuleSettingsFor(resolution)
 
 	var diagnostics []rule.Diagnostic
+	var withheld []program.LintCacheWithheld
 	ran := make([]string, 0, len(selection.applicable))
 	for _, subject := range selection.applicable {
 		currentRule := subject
@@ -239,7 +231,12 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 				if diagnostic.SourceFile == nil {
 					diagnostic.SourceFile = sourceFile
 				}
-				if directives.Suppresses(diagnostic.RuleName, diagnostic.Range) {
+				if directive := directives.SuppressedBy(diagnostic.RuleName, diagnostic.Range); directive >= 0 {
+					withheld = append(withheld, program.LintCacheWithheld{
+						RuleName:  diagnostic.RuleName,
+						Directive: int32(directive),
+						Position:  int32(diagnostic.Range.Pos()),
+					})
 					return
 				}
 				diagnostics = append(diagnostics, commentGuard.Judge(diagnostic))
@@ -262,6 +259,8 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 		ran = append(ran, currentRule.Name)
 	}
 
+	asked.silenced.keep(fileName, text, program.SilencedOnOneLine(directives, withheld))
+
 	// Formatting may have moved code off the line a comment covers since the walk, and then neither is fixed.
 	parted := program.FindPartedCode(sourceFile, directives, diagnostics)
 	parted.Hold(diagnostics)
@@ -277,6 +276,23 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 		program.ReportDeadDirectives(sourceFile, directives, ran, isComplete, turnedOff, parted, report)
 	}
 	return edit.ProposalsFrom(diagnostics), nil
+}
+
+// parsedAsProgram parses what a file would hold as the program would, without its byte order mark.
+func parsedAsProgram(fileName string, contents string) *ast.SourceFile {
+	text, _ := rule.CutByteOrderMark(contents)
+	rooted := fileName
+	if !tspath.IsRootedDiskPath(rooted) {
+		rooted = "/" + rooted
+	}
+	rooted = tspath.NormalizePath(rooted)
+
+	// The kind the program parsed the file as: an Adamic `.a` name is read as `.ts`, as the program reads it
+	// (#6mhafvb). Unknown, which the bare name gives, is a parser panic.
+	return parser.ParseSourceFile(ast.SourceFileParseOptions{
+		FileName: tspath.RootedFilePath(rooted),
+		PathKey:  tspath.PathKey(rooted),
+	}, text, core.GetScriptKindFromFileName(tspath.RootedFilePath(source_name.TreatedAs(rooted))))
 }
 
 // walkNode visits every node, calling any listener registered for its kind.

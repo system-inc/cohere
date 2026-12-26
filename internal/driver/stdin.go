@@ -72,7 +72,7 @@ func runStdin(
 		return configuredFormatterError
 	}
 
-	propose, held, stdinProposalsError := stdinProposals(invocation, callerContext, request, path, text)
+	propose, held, silenced, stdinProposalsError := stdinProposals(invocation, callerContext, request, path, text)
 	if stdinProposalsError != nil {
 		return stdinProposalsError
 	}
@@ -81,7 +81,8 @@ func runStdin(
 		return stdinTransformError
 	}
 
-	result, fixAndTransformTextError := edit.FixAndTransformText(path, text, propose, transform, request.MaximumPasses)
+	result, fixAndTransformTextError := edit.FixAndTransformText(path, text, propose, silenced.holding(transform),
+		request.MaximumPasses)
 	if fixAndTransformTextError != nil {
 		// FixText refuses a buffer that does not parse before anything is applied, and that is a
 		// decline rather than a failure: the gate leaves such a file alone too.
@@ -98,6 +99,10 @@ func runStdin(
 		if strings.HasPrefix(rejection.Reason, edit.ReasonTransformFailed) {
 			return fmt.Errorf("formatting %s: %s", path, rejection.Reason)
 		}
+	}
+	for _, hold := range result.TransformHolds {
+		fmt.Fprintf(invocation.streams.errors, "cohere: %s:%d:%d: %s\n", path, hold.Line, hold.Column, hold.Words)
+		showWarning(invocation)
 	}
 	_, writeError := io.WriteString(output, result.Text)
 	return writeError
@@ -135,17 +140,18 @@ func stdinTransform(
 // from a walk of a type graph that holds the buffer, later passes by re-linting the rewritten text,
 // exactly as applyProposedFixes does. A file outside the program has no rules, so nothing is proposed
 // and only the format transform applies, which is what the gate does with a .md or a .css. held is the
-// program's Adamic `.a` files, for the format transform to know whether this one is source.
+// program's Adamic `.a` files, for the format transform to know whether this one is source, and silenced is the code
+// formatting may not part from its comment.
 func stdinProposals(
 	invocation *cohereInvocation,
 	callerContext context.Context,
 	request stdinRequest,
 	path string,
 	text string,
-) (edit.Propose, map[string]struct{}, error) {
+) (edit.Propose, map[string]struct{}, *silencedCode, error) {
 	none := func(string, string) ([]edit.Proposal, error) { return nil, nil }
 	if !edit.TypeScriptParsable(path) {
-		return none, nil, nil
+		return none, nil, nil, nil
 	}
 
 	batchFiles, batchParses := invocation.stdinShared.buildOptions()
@@ -160,7 +166,7 @@ func stdinProposals(
 		Overlay:               map[string]string{path: text},
 	})
 	if buildError != nil {
-		return nil, nil, fmt.Errorf("building the type graph: %w", buildError)
+		return nil, nil, nil, fmt.Errorf("building the type graph: %w", buildError)
 	}
 	held := adamicHeld(graph)
 
@@ -173,18 +179,18 @@ func stdinProposals(
 		}
 	}
 	if sourceFile == nil {
-		return none, held, nil
+		return none, held, nil, nil
 	}
 
 	if _, configureLintError := configureLint(invocation, graph, request.Location, nil); configureLintError != nil {
-		return nil, nil, configureLintError
+		return nil, nil, nil, configureLintError
 	}
 	rules := registry.All()
 	// A save can't wait for the whole project to be checked again, so it goes without the fixes that rest on types.
 	graph.JudgesOnce = true
 	walk, walkError := graph.Walk(callerContext, []*ast.SourceFile{sourceFile}, rules)
 	if walkError != nil {
-		return nil, nil, fmt.Errorf("collecting proposals: %w", walkError)
+		return nil, nil, nil, fmt.Errorf("collecting proposals: %w", walkError)
 	}
 	for _, crash := range crashesFrom(walk.Coverage) {
 		if crash.InChecker {
@@ -221,24 +227,26 @@ func stdinProposals(
 	}
 
 	crashes := &fixCrashes{}
-	relint := newRelinter(graph, rules, func(crash program.RuleCrash) {
+	silenced := newSilencedCode(walk.Silenced, typed)
+	asked := newRelinter(graph, rules, func(crash program.RuleCrash) {
 		// The save is answered with the other rules' fixes, since a crash of cohere's is no reason to refuse it.
 		if made, isNew := crashes.keep(crash); isNew {
 			fmt.Fprintf(invocation.streams.errors, "cohere: %s: %s\n", made.Path, made.message())
 			showWarning(invocation)
 		}
-	}).proposals
+	})
+	asked.silenced = silenced
 	used := false
 	return func(fileName string, current string) ([]edit.Proposal, error) {
 		if !used {
 			used = true
 			return firstPass, nil
 		}
-		proposals, relintError := relint(fileName, current)
+		proposals, relintError := asked.proposals(fileName, current)
 		return slices.DeleteFunc(proposals, func(proposal edit.Proposal) bool {
 			return isHeld(proposal.RuleName)
 		}), relintError
-	}, held, nil
+	}, held, silenced, nil
 }
 
 // errorStdinNeedsFix is the refusal for --stdin-filepath without --fix: the mode answers what --fix
