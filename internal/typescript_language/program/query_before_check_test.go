@@ -138,7 +138,7 @@ func TestARuleQuestionThatRaisesAnErrorNeverReachesTheTypeVerdict(test *testing.
 	}
 }
 
-// A rule's question that raises an error with no file, TS2589 in a declaration file nothing checks, never reaches the
+// A rule's question that raises an error with no file, TS5114 in a declaration file nothing checks, never reaches the
 // verdict or stops the next run's replay, and a project's own errors with no file are reported with rules or without
 // (#cwa99jn). Each is the same on one checker and on several, and in a walk of one file, which leaves checkers no
 // worker walks on.
@@ -148,11 +148,10 @@ func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test
 	deep := map[string]string{
 		"tsconfig.json": strings.Replace(
 			minimalConfiguration, `"noEmit": true`, `"noEmit": true, "skipLibCheck": true`, 1),
-		"deep.d.ts": "export type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\nexport declare const deep: Deep<5000>;\n",
-		"main.ts": "import type { Deep } from './deep';\nexport const main: Deep<1> = [0];\n",
-		"wide.ts": "export const wide = 1;\n",
-		"more.ts": "export const more = 1;\n",
+		"deep.d.ts": deepType + "export declare const deep: Deep<5000>;\n",
+		"main.ts":   "import type { Deep } from './deep';\nexport const main: Deep<0> = [];\n",
+		"wide.ts":   "export const wide = 1;\n",
+		"more.ts":   "export const more = 1;\n",
 	}
 	missing := map[string]string{
 		"tsconfig.json": strings.Replace(minimalConfiguration, `"lib": ["ES2022"]`, `"noLib": true`, 1),
@@ -202,7 +201,7 @@ func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test
 				return graph
 			}
 			noRules := build().AllDiagnosticParts(backgroundContext)
-			if containsCode(noRules.Global, 2589) || (row.own != 0) != containsCode(noRules.Global, row.own) {
+			if containsCode(noRules.Global, 5114) || (row.own != 0) != containsCode(noRules.Global, row.own) {
 				test.Fatalf("the fixture's own errors with no file should be TS%d alone, got %v", row.own,
 					renderedFully(noRules.Global))
 			}
@@ -219,12 +218,18 @@ func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test
 			if len(walked) != row.walks {
 				test.Fatalf("%d files to walk, not %d: every file shares wide.ts's checker", len(walked), row.walks)
 			}
-			rules := rule_testing.EntriesOf(test, deepQuestionRule())
+			// Each file's question is put to its own checker, and not by one worker that takes every file.
+			owners := map[*checker.Checker]bool{}
+			for _, sourceFile := range walked {
+				owners[ownerOf(fused, sourceFile)] = true
+			}
+			walking := &checkersWalking{wants: int64(len(owners))}
+			rules := rule_testing.EntriesOf(test, deepQuestionRule(walking))
 			if _, walkError := fused.Walk(backgroundContext, walked, rules); walkError != nil {
 				test.Fatalf("walk: %v", walkError)
 			}
 			if row.own == 0 && !fused.GaveUp(backgroundContext) {
-				test.Fatal("control: the rule's question left no TS2589 in a checker, so nothing below is proven")
+				test.Fatal("control: the rule's question left no TS5114 in a checker, so nothing below is proven")
 			}
 			parts := fused.FusedCheck.DiagnosticParts(backgroundContext, fused)
 			// The question's error has the place of the file the rule asked about, so none may move there either.
@@ -253,7 +258,7 @@ func TestACheckAfterTheRulesIsRefused(test *testing.T) {
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
-	rules := rule_testing.EntriesOf(test, deepQuestionRule())
+	rules := rule_testing.EntriesOf(test, deepQuestionRule(&checkersWalking{}))
 	if _, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rules); walkError != nil {
 		test.Fatal(walkError)
 	}
@@ -273,13 +278,15 @@ func TestACheckAfterTheRulesIsRefused(test *testing.T) {
 }
 
 // deepQuestionRule asks the checker for the type of every variable a declaration file named deep.d.ts declares, which
-// nothing checks, with no node being checked, so an error it raises belongs to no file.
-func deepQuestionRule() rule.Rule[rule.NoOptions] {
+// nothing checks, with no node being checked, so an error it raises belongs to no file. It asks once walking has its
+// checkers.
+func deepQuestionRule(walking *checkersWalking) rule.Rule[rule.NoOptions] {
 	return rule.Rule[rule.NoOptions]{
 		Name:             "fixture/deep-question",
 		NeedsTypeChecker: true,
 		ProgramReads:     rule.ReadsOtherFiles,
 		Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+			walking.await(ruleContext.TypeChecker)
 			for _, sourceFile := range ruleContext.Program.SourceFiles() {
 				if filepath.Base(sourceFile.FileName().AsString()) != "deep.d.ts" {
 					continue

@@ -12,7 +12,7 @@ import (
 )
 
 // The rules that walk one type against another ask whether a generic method's bounds hold (flow.Walker, #v3jnc6w), and
-// a bound may be a type the checker gives up on, which raises TS2589 in whatever checker was asked. That error is the
+// a bound may be a type the checker gives up on, which raises TS5114 in whatever checker was asked. That error is the
 // question's and never the project's: a run with types on reports what a check with no rules reports.
 //
 // Each project is clean by itself. Where a row says the question raises an error, it is read back from the checker
@@ -20,8 +20,7 @@ import (
 func TestAGenericMethodsBoundNeverReachesTheTypeVerdict(test *testing.T) {
 	test.Parallel()
 	configuration := strings.Replace(minimalConfiguration, `"noEmit": true`, `"noEmit": true, "skipLibCheck": true`, 1)
-	const deep = "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-		"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n"
+	deep := strings.TrimPrefix(deepType, "export ")
 	const nest = "interface Nest<X> { readonly held: X; readonly next: Nest<Nest<X>> }\n"
 	for name, row := range map[string]struct {
 		method string
@@ -84,7 +83,7 @@ func TestAGenericMethodsBoundNeverReachesTheTypeVerdict(test *testing.T) {
 				test.Fatalf("walk: %v", walkError)
 			}
 			if raised := graph.GaveUp(backgroundContext); raised != row.raises {
-				test.Errorf("control: the question raised TS2589 in the checker: %t, want %t", raised, row.raises)
+				test.Errorf("control: the question raised TS5114 in the checker: %t, want %t", raised, row.raises)
 			}
 			if parts := graph.FusedCheck.DiagnosticParts(backgroundContext, graph); len(parts.All()) != 0 {
 				test.Errorf("the type verdict holds the rule's question: %v", renderedFully(parts.All()))

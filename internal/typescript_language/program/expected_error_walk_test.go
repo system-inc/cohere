@@ -499,25 +499,19 @@ func TestAnImporterOfPlainJavaScriptStopsNoRule(test *testing.T) {
 // again leaves the checker following every reference after, and stops nothing.
 func TestABodyTooLargeToFollowIsNoOtherFiles(test *testing.T) {
 	test.Parallel()
-	var large strings.Builder
-	large.WriteString("export function large(): number {\n    // @ts-expect-error: too large to follow\n" +
-		"    const data = [];\n")
-	for index := range 2100 {
-		fmt.Fprintf(&large, "    data.push(%d);\n", index)
-	}
-	large.WriteString("    return data.length;\n}\n")
+	// One reference is followed back through every branch, more of them than the checker goes. A branch compares
+	// functions, which it follows no reference to. Did each refer to the value, it would follow all those before it.
+	large := "declare function first(): void;\ndeclare function second(): void;\n" +
+		"export function large(value: string | undefined): unknown {\n    // @ts-expect-error: too large to follow\n" +
+		"    const start = 1;\n" + strings.Repeat("    if (first === second) {}\n", 2100) + "    return value;\n}\n"
 	graph := expectingBuild(test, map[string]string{
-		"alarge.ts": large.String(),
+		"alarge.ts": large,
 		"later.ts":  "export function later(value: string | undefined): unknown {\n    return value;\n}\n",
 	}, 1)
 	answered := ""
 	ask := func(typeChecker *checker.Checker, sourceFile *ast.SourceFile) string {
-		body := sourceFile.Statements.Nodes[0].Body().Statements()
-		last := body[len(body)-1].Expression()
-		if ast.IsPropertyAccessExpression(last) {
-			last = last.Expression()
-		}
-		return typeChecker.TypeToString(typeChecker.GetTypeAtLocation(last))
+		body := sourceFile.Statements.Nodes[len(sourceFile.Statements.Nodes)-1].Body().Statements()
+		return typeChecker.TypeToString(typeChecker.GetTypeAtLocation(body[len(body)-1].Expression()))
 	}
 	result, stopped := walkOnce(test, graph, graph.ProjectFiles(), func(ruleContext rule.Context) {
 		answered += ask(ruleContext.TypeChecker, ruleContext.SourceFile) + "; "
@@ -527,7 +521,7 @@ func TestABodyTooLargeToFollowIsNoOtherFiles(test *testing.T) {
 			result.Coverage.RulesCrashed)
 	}
 	// What asks once the rules are done, as the report of unused exports does, asks a checker that follows too.
-	graph = expectingBuild(test, map[string]string{"alarge.ts": large.String()}, 1)
+	graph = expectingBuild(test, map[string]string{"alarge.ts": large}, 1)
 	walkOnce(test, graph, graph.ProjectFiles(), func(ruleContext rule.Context) {
 		ask(ruleContext.TypeChecker, ruleContext.SourceFile)
 	})
