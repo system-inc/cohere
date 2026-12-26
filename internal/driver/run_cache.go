@@ -1019,8 +1019,8 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 //
 // Mutates: invocation why the run is not recorded is the recording's, said where it would have been
 func declineRunCache(invocation *cohereInvocation, reason string) {
-	if invocation.runCache != nil && invocation.runCache.declined == "" {
-		invocation.runCache.declined = reason
+	if invocation.runCache != nil {
+		invocation.runCache.decline(reason)
 	}
 }
 

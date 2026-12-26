@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,9 +14,12 @@ import (
 
 // What a format walk read and somebody takes away before the walk is declared keeps the run from being recorded: a
 // record that said it was never there would be replayed over a tree the walk would judge otherwise. Each is a file no
-// folder the walk listed holds, so nothing else says it went. With nothing taken away the run is recorded.
+// folder the walk listed holds, so nothing else says it went. With nothing taken away the run is recorded, unless the
+// walk can't say what decided it: git's index went unread for a config no input names, and mending the config would let
+// the index speak.
 func TestAFileAFormatWalkReadIsNoAbsentInput(test *testing.T) {
 	test.Parallel()
+	const unreadIndex = "nothing, of a repository whose index the walk couldn't ask for"
 	repository := map[string]string{
 		"shared/Shared.json":        `{"format": {"tabWidth": 4}}`,
 		"project/.git/HEAD":         "ref: refs/heads/main\n",
@@ -30,12 +34,16 @@ func TestAFileAFormatWalkReadIsNoAbsentInput(test *testing.T) {
 		"Cohere.ts":          settingsExtending("./shared/Shared.json"),
 		"project/Tidy.ts":    "export const tidy = 1;\n",
 	}
+	unreadFormat := maps.Clone(repository)
+	unreadFormat["project/.git/config"] = "[extensions]\n\tobjectFormat = sha512\n"
+	unreadFormat["project/.git/index"] = "DIRC"
 	for _, row := range []struct {
 		name  string
 		files map[string]string
 		taken string
 	}{
 		{"nothing", repository, ""},
+		{unreadIndex, unreadFormat, ""},
 		{"the exclude file", repository, "project/.git/info/exclude"},
 		{"the folder the exclude file is in", repository, "project/.git/info"},
 		{"a file the settings extend, above the repository", repository, "shared/Shared.json"},
@@ -73,9 +81,10 @@ func TestAFileAFormatWalkReadIsNoAbsentInput(test *testing.T) {
 			declareFormatWalk(invocation, walk)
 			_, recordError := program.RecordRunCacheWithin(nil, "key", session.extraFiles, session.extraDirectories,
 				session.extraAbsent, nil, nil, 0, program.RunStart{Clock: readSince}, nil)
-			if isRecorded := recordError == nil && session.declined == ""; isRecorded != (row.taken == "") {
-				test.Errorf("recorded is %t (%v, declined %q), want it only with nothing taken away", isRecorded,
-					recordError, session.declined)
+			want := row.taken == "" && row.name != unreadIndex
+			if isRecorded := recordError == nil && session.declined == ""; isRecorded != want {
+				test.Errorf("recorded is %t (%v, declined %q), want %t", isRecorded, recordError, session.declined,
+					want)
 			}
 		})
 	}
