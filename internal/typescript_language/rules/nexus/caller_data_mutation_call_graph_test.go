@@ -122,6 +122,11 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 			"    clear(entry: EntryInterface): void { this.tidy(entry); }",
 			"}",
 		}, []string{"clear calls tidy", "tidy calls strip"}, []string{"clear calls tidy", "tidy calls strip"}},
+		{"a class and a function in a `const`, each with a name of its own inside itself", []string{
+			"const Shelf = class Inner { constructor(entry: EntryInterface) { if(entry.child) new Inner(entry.child); } };",
+			"const walk = function visit(entry: EntryInterface): void { if(entry.child) visit(entry.child); };",
+			"function run(entry: EntryInterface): void { new Shelf(entry); walk(entry); }",
+		}, nil, []string{"Shelf calls Shelf", "run calls Shelf", "run calls walk", "walk calls walk"}},
 		{"two functions of one name, each called where it's in sight", []string{
 			"const strip = (entry: EntryInterface): void => { use(entry); };",
 			"function tidy(entry: EntryInterface): void { strip(entry); }",
