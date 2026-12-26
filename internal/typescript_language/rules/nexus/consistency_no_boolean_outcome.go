@@ -57,11 +57,14 @@ func messageBooleanOutcome(outcome *booleanOutcome) rule.Message {
 //	valid:   type PostOutcomeType = { outcome: 'Found'; value: PostView } | { outcome: 'NotFound' }
 //	valid:   interface ToggleState { isVisible: boolean }
 //	valid:   interface Job { id: string; hasFailed: boolean; errorMessage: string }   (a job, and how it stands)
+//	valid:   interface FailedJob extends Job { hasFailed: boolean; errorMessage: string }
 //	valid:   interface UploadState { hasFailed: boolean; errorMessage: string }
+//	valid:   function useUpload(): { hasFailed: boolean; errorMessage?: string }
 //	valid:   interface BoundaryState { hasError: boolean; error: Error }
 //	invalid: interface LookupResult { success: boolean; error: string }
 //	invalid: interface LookupReply { isSuccessful: boolean; errorMessage?: string }
 //	invalid: interface OrderReply { isSuccessful: boolean; orderId?: string; errorMessage?: string }
+//	invalid: interface ApiReply { success: boolean; code: number; message: string }
 //	invalid: Schema.output({ isSuccessful: Schema.boolean() })
 //	invalid: function save(): Promise<{ isSuccessful: boolean }>
 //
@@ -95,9 +98,13 @@ func messageBooleanOutcome(outcome *booleanOutcome) rule.Message {
 // The exemptions are what make it usable. A field that is neither a flag nor a companion and is always there, no `?`
 // and no undefined or null in its type as written, says the shape describes a thing: a result holds nothing for sure
 // beside how it went, so what it found or made is optional. A schema's field is optional where its type admits
-// undefined or null, and one that can't be read, a spread among them, counts as always there. A type whose name ends
-// in Result or Outcome says what it is, so this isn't asked of it. A name ending in State or Properties says the
-// shape is what something is now, or what to render. Each name is read before its Interface, Type or OutputSchema.
+// undefined or null, and one that can't be read, a spread among them, counts as always there. An interface is asked of
+// the fields it inherits too, by their types, and one that extends a type that can't be resolved is left alone. A code,
+// a statusCode and messages say nothing of it, since an API's envelope sends them whichever way a request went.
+//
+// A type whose name ends in Result or Outcome says what it is, so this isn't asked of it. A name ending in State or
+// Properties says the shape is what something is now, or what to render. Each name is read before its Interface, Type
+// or OutputSchema. What a React hook answers (react.IsHookName) is state too, read each time its component renders.
 //
 // A declaration carrying TanStack Query's field names is the shape Structure's older read and write hooks keep for
 // their callers, so its naming is not decided here; that skip retires when those hooks leave. isSuccess and isError
@@ -114,8 +121,9 @@ func messageBooleanOutcome(outcome *booleanOutcome) rule.Message {
 //
 // A declaration file the project writes is judged like any other.
 //
-// The checker is asked only for Nexus's builder, what a schema's field holds and the library's Promise, and only of a
-// shape that holds a flag's name. Without one, interfaces and aliases are still judged.
+// The checker is asked only for Nexus's builder, what a schema's field holds, the library's Promise and what an
+// interface inherits, and only of a shape that holds a flag's name. Without one, interfaces and aliases are still
+// judged, each by its own members.
 //
 // No fix. Naming the ways an operation can turn out is the judgment the pattern exists for.
 var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{

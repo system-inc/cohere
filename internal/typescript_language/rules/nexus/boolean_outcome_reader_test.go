@@ -154,6 +154,34 @@ func TestConsistencyNoBooleanOutcomeReadsAFlagByItsWords(test *testing.T) {
 			outcome: []string{"booleanOutcome hasSucceeded: boolean;"},
 		},
 		{
+			name:    "an envelope's code is no sign of a thing",
+			source:  `export interface ApiReply { success: boolean; code: number; message: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name:    "an envelope's statusCode is no sign of a thing",
+			source:  `export interface ApiReply { success: boolean; statusCode: number; message: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name: "what it inherits may be missing",
+			source: `interface BaseReply { requestId?: string; orderId: string | null; couponId: string | undefined }
+export interface SendReply extends BaseReply { success: boolean; error?: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name: "what it inherits is a result's own, and a method",
+			source: `interface BaseReply { code: number; errorMessage: string; hasFailed: boolean; retry(): void }
+export interface SendReply extends BaseReply { success: boolean; error?: string }`,
+			outcome: []string{"booleanOutcome hasFailed: boolean;", "booleanOutcome success: boolean;"},
+		},
+		{
+			name: "a Result says what it is, whatever it inherits",
+			source: `interface Job { id: string }
+export interface JobResult extends Job { success: boolean; error?: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
 			name:    "an envelope's messages are no sign of a thing",
 			source:  `export interface ZoneReply { success: boolean; errors: string[]; messages: string[]; result?: string }`,
 			outcome: []string{"booleanOutcome success: boolean;"},
@@ -240,6 +268,11 @@ func TestConsistencyNoBooleanOutcomeReadsOutputsAndReturnTypes(test *testing.T) 
     errorMessage: Schema.string().optional(),
 });`,
 			outcome: []string{"booleanOutcome isSuccessful: Schema.boolean()"},
+		},
+		{
+			name:    "a function whose name only opens as a hook's does",
+			source:  `export declare function userSave(): { success: boolean; error?: string };`,
+			outcome: []string{"booleanOutcome success: boolean;"},
 		},
 		{
 			name:    "a return type",
@@ -341,6 +374,45 @@ func TestConsistencyNoBooleanOutcomeLeavesOrdinaryState(test *testing.T) {
 		{
 			name:   "a message of something",
 			source: `export interface Thread { hasFailed: boolean; lastMessage?: string }`,
+		},
+		{
+			name:   "a thing that has a code",
+			source: `export interface Coupon { name: string; code: string; hasFailed: boolean; errorMessage: string }`,
+		},
+		{
+			name:   "a code of something",
+			source: `export interface Coupon { couponCode: string; hasFailed: boolean; errorMessage: string }`,
+		},
+		{
+			name:   "a code beside a flag and no companion",
+			source: `export interface Coupon { code: string; hasFailed: boolean }`,
+		},
+		{
+			name:   "what a hook answers",
+			source: `export declare function useUpload(): { hasFailed: boolean; errorMessage?: string };`,
+		},
+		{
+			name:     "what a hook a const holds answers, alone",
+			source:   `export const useSave = (): { success: boolean } => ({ success: true });`,
+			nameRule: []string{"stateQuestion success"},
+		},
+		{
+			name: "a thing by what it inherits",
+			source: `interface Job { id: string }
+export interface FailedJob extends Job { hasFailed: boolean; errorMessage: string }`,
+		},
+		{
+			name: "a thing by what its second base inherits",
+			source: `interface Job { id: string }
+interface NightlyJob extends Job { note?: string }
+interface Noted { note?: string }
+export interface FailedJob extends Noted, NightlyJob { hasFailed: boolean; errorMessage: string }`,
+		},
+		{
+			name: "a base that can't be resolved",
+			source: `// @ts-ignore the module is missing, which is the row's point
+import type { Job } from './Missing';
+export interface FailedJob extends Job { hasFailed: boolean; errorMessage: string }`,
 		},
 		{
 			name:   "a chat's messages",
@@ -483,13 +555,25 @@ func TestConsistencyNoBooleanOutcomeNamesTheShapeAndASuggestion(test *testing.T)
 	}
 }
 
-// Without a checker an interface and an alias are judged, and a return type and a schema are not.
+// Without a checker an interface and an alias are judged, each by its own members, and a return type and a schema are
+// not.
 func TestConsistencyNoBooleanOutcomeJudgesDeclarationsWithoutAChecker(test *testing.T) {
 	test.Parallel()
 	result := rule_testing.Run(test, ConsistencyNoBooleanOutcome, outcomeFile,
-		`export interface SaveReply { isSuccessful: boolean; errorMessage?: string }
+		`interface Job { id: string }
+export interface SaveReply extends Job { isSuccessful: boolean; errorMessage?: string }
 export declare function save(): { isSuccessful: boolean };
 export const SaveOutputSchema = Schema.output({ isSuccessful: Schema.boolean() });
 `)
+	rule_testing.ExpectFindings(test, result, "booleanOutcome")
+}
+
+// A project without strict null checks has no undefined in an optional field's type, so the field's `?` says it.
+func TestConsistencyNoBooleanOutcomeReadsAnInheritedOptionalFieldWithoutStrictNullChecks(test *testing.T) {
+	test.Parallel()
+	files := fieldNameFixture(`interface BaseReply { orderId?: string }
+export interface SendReply extends BaseReply { success: boolean; error?: string }`)
+	files["tsconfig.json"] = strings.Replace(files["tsconfig.json"], `"strict": true`, `"strict": false`, 1)
+	result := rule_testing.RunTypedFiles(test, ConsistencyNoBooleanOutcome, files, "subject.ts")
 	rule_testing.ExpectFindings(test, result, "booleanOutcome")
 }

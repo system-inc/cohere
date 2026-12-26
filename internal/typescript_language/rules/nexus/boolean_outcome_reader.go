@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
@@ -96,9 +97,9 @@ func booleanOutcomeOf(program rule.Program, fields *schemaFieldReader, shape *as
 	if names["isSuccess"] && names["isError"] {
 		return nil
 	}
-	if place.nameKind != booleanOutcomeNameResult && slices.ContainsFunc(members, func(member *ast.Node) bool {
-		return describesAThing(fields, member)
-	}) {
+	if place.nameKind != booleanOutcomeNameResult &&
+		(slices.ContainsFunc(members, func(member *ast.Node) bool { return describesAThing(fields, member) }) ||
+			inheritsFromAThing(fields, shape)) {
 		return nil
 	}
 	return &booleanOutcome{flag: flag, place: place}
@@ -192,8 +193,7 @@ func holdsBareBoolean(fields *schemaFieldReader, member *ast.Node) bool {
 // the shape describes, a job's `id` or `startedAt`, and the flag is that thing's state. A schema's member that can't be
 // read may be such a field, so it counts as one.
 func describesAThing(fields *schemaFieldReader, member *ast.Node) bool {
-	name := booleanOutcomeMemberName(member)
-	if isBooleanOutcomeFlagName(name) || isResultCompanionName(name) || name == resultMessagesName {
+	if isResultFieldName(booleanOutcomeMemberName(member)) {
 		return false
 	}
 	switch member.Kind {
@@ -201,15 +201,42 @@ func describesAThing(fields *schemaFieldReader, member *ast.Node) bool {
 		return member.QuestionToken() == nil && !admitsNoValueAsWritten(member.Type())
 	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
 		held := fields.typesHeld(member.Name())
-		return !slices.ContainsFunc(held, func(each *checker.Type) bool {
-			return slices.ContainsFunc(type_checking.UnionTypeParts(each), func(part *checker.Type) bool {
-				return part.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0
-			})
-		})
+		return !slices.ContainsFunc(held, admitsNoValue)
 	case ast.KindSpreadAssignment:
 		return true
 	}
 	return false
+}
+
+// inheritsFromAThing reports an interface that extends one with a field describesAThing would say yes to, `FailedJob`
+// extending `Job`, each read by its type since it is written elsewhere. A type that can't be resolved may hold such a
+// field, so it counts as one. With no checker an interface is judged by its own members.
+func inheritsFromAThing(fields *schemaFieldReader, shape *ast.Node) bool {
+	if fields == nil || !extendsAnother(shape) {
+		return false
+	}
+	typeChecker := fields.typeChecker
+	for _, extended := range ast.GetExtendsHeritageClauseElements(shape) {
+		inherited := typeChecker.GetTypeAtLocation(extended)
+		if inherited == nil || type_checking.IsTypeAnyType(inherited) {
+			return true
+		}
+		for _, property := range typeChecker.GetPropertiesOfType(inherited) {
+			// A method is no field, as one of the shape's own is none.
+			if property.Flags()&(ast.SymbolFlagsOptional|ast.SymbolFlagsMethod) == 0 &&
+				!isResultFieldName(property.Name()) && !admitsNoValue(typeChecker.GetTypeOfSymbol(property)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// admitsNoValue reports a type that is undefined or null, or a union with one of them.
+func admitsNoValue(valueType *checker.Type) bool {
+	return slices.ContainsFunc(type_checking.UnionTypeParts(valueType), func(part *checker.Type) bool {
+		return part.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0
+	})
 }
 
 // admitsNoValueAsWritten reports a type written as undefined or null, or as a union with one of them.
@@ -276,12 +303,16 @@ func declaredOutcomePlace(declaration *ast.Node, kind string) booleanOutcomePlac
 	}
 }
 
-// returnedOutcomePlace is the place of a function's return type, which has no name, so a message names the function.
+// returnedOutcomePlace is the place of a function's return type, which has no name, so a message names the function. A
+// React hook answers what something is now each time its component renders, not how an operation went.
 func returnedOutcomePlace(function *ast.Node) booleanOutcomePlace {
 	place := booleanOutcomePlace{declaration: "a function's return type", isWholeResult: true}
 	if name := outcomeFunctionName(function); name != "" {
 		place.subject = name
 		place.declaration = "the return type of " + name
+		if react.IsHookName(name) {
+			place.nameKind = booleanOutcomeNameState
+		}
 	}
 	return place
 }

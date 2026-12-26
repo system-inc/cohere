@@ -132,6 +132,21 @@ var nexusShapesClaimRows = []shapesClaimRow{
 				"export interface PanelHandlers {\n\tonOpenChange(term: string): void;\n}\n",
 		},
 	},
+	// An interface describes a thing by what it inherits, wherever its base is declared.
+	{
+		rule: "nexus/consistency-no-boolean-outcome",
+		files: map[string]string{
+			"Base.ts": "export const shop = 'corner';\n// What every reply holds.\n" +
+				"export interface BaseReply {\n\tnote?: string;\n}\n",
+			"Caller.ts": "import type { BaseReply } from './Base';\n" +
+				"export interface SendReply extends BaseReply {\n\tsuccess: boolean;\n\terror?: string;\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Base.ts": "export const shop = 'corner';\n" +
+				"export interface BaseReply {\n\tnote?: string;\n\tid: string;\n}\n",
+		},
+	},
 	// An output's field is a flag by the type its schema holds, wherever the schema is built.
 	{
 		rule: "nexus/consistency-no-boolean-outcome",
