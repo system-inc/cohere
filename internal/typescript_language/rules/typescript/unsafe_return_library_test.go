@@ -154,6 +154,10 @@ func TestNoUnsafeReturnGivesALibraryItsAny(test *testing.T) {
 		"assigned to what's called at once": {
 			"let twice: Twice; (twice = (context: any) => context.count)(1);", count,
 		},
+		"assigned to one of two, called at once": {
+			"let twice: Twice = () => 1 as never; (flag ? twice : (twice = (context: any) => context.count))(1);",
+			count,
+		},
 		"in brackets, beside such overloads": {
 			"router.overLoose('data', ((context) => context.count));", count,
 		},
