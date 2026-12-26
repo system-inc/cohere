@@ -188,21 +188,20 @@ func callerDataMutationBuildCallGraph(
 }
 
 // record files one reference to a name a function of the file is declared under: a call's callee is an edge
-// from the function it is written in, the declaration's own name is nothing, and neither is a type that asks for its
-// kind, `ReturnType<typeof visit>`. An export of it makes it exported, a place in a list the file keeps to itself makes
-// it listed, and any other reference to the function is an escape.
+// from the function it is written in, a declaration's own name is nothing, each signature of its overloads among them,
+// and neither is a type that asks for its kind, `ReturnType<typeof visit>`. An export of it makes it exported, a place
+// in a list the file keeps to itself makes it listed, and any other reference to the function is an escape.
 //
 // A class's name stands for its constructor, whose callee it is in a `new`. As a type, before a dot, `Queue.empty`, and
 // after `instanceof` it makes no object, and a class that extends it hands on what its own `new` is handed, an escape.
 func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name *ast.Node, enclosing *ast.Node) {
-	if parent := name.Parent; parent != nil && graph.declaredBy(parent) != nil && parent.Name() == name ||
-		ast.IsPartOfTypeQuery(name) || ast.IsPartOfTypeNode(name) {
+	if ast.IsPartOfTypeQuery(name) || ast.IsPartOfTypeNode(name) {
 		return
 	}
 	// In `{ visit }` and `export { visit }` the one name is the property or export it declares and the function it
 	// hands on, and the second is the one asked for.
 	symbol := reference.ReadSymbol(ruleContext.TypeChecker, name)
-	if symbol == nil {
+	if symbol == nil || name.Parent.Name() == name && slices.Contains(symbol.Declarations(), name.Parent) {
 		return
 	}
 	var function *ast.Node
