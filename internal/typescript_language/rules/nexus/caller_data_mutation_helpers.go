@@ -191,7 +191,12 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 // change that would be reported, so a helper that takes a draft is judged at its calls all the same: a caller may hand
 // it a real one.
 func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, parameter *ast.Node) bool {
-	if !callerDataMutationIsDraft(ruleContext, helpers.markers, parameter) {
+	var mentions []*ast.Node
+	if name := callerDataMutationNameOf(parameter.Parent); name != nil && helpers.graph.holds(parameter.Parent) &&
+		callerDataMutationIsReferenceName(name) && helpers.graph.isKeptInFile(ruleContext, parameter.Parent) {
+		mentions = callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(name))
+	}
+	if !callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, mentions) {
 		return false
 	}
 	ruleContext.Note("draft " + rule.TokenSpelling(parameter.Name()) + " in " +
