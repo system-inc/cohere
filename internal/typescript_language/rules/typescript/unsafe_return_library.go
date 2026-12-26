@@ -31,20 +31,43 @@ func isUnsafeReturnAskedForByLibrary(ruleContext rule.Context, program rule.Prog
 	if unsafeReturnTypeAnnotation(function) != nil {
 		return false
 	}
-	kept := rule.Cached(ruleContext.FileCache, "typescript.unsafeReturnAskedForByLibrary", func() map[*ast.Node]bool {
-		return map[*ast.Node]bool{}
-	})
-	isAsked, isKept := kept[function]
+	kept := rule.Cached(ruleContext.FileCache, "typescript.unsafeReturnLibraryAnswers",
+		func() unsafeReturnLibraryAnswers {
+			return unsafeReturnLibraryAnswers{functions: map[*ast.Node]bool{}, files: map[*ast.SourceFile]bool{}}
+		})
+	isAsked, isKept := kept.functions[function]
 	if !isKept {
 		wanted := wanted_signature.Of(ruleContext.TypeChecker, function)
 		isAsked = len(wanted.Declarations) != 0 && !wanted.IsHeld &&
 			!slices.ContainsFunc(wanted.Declarations, func(declaration *ast.Node) bool {
-				return !isAnyWrittenByLibrary(ruleContext.TypeChecker, program, declaration,
-					unsafeReturnIsAsync(function))
+				return !kept.isLibraryFile(program, ast.GetSourceFileOfNode(declaration)) ||
+					!isAnyWritten(ruleContext.TypeChecker, declaration, unsafeReturnIsAsync(function))
 			}) && !isOverloadLostToUnsafeReturn(ruleContext, function, wanted.Call)
-		kept[function] = isAsked
+		kept.functions[function] = isAsked
 	}
 	return isAsked
+}
+
+// unsafeReturnLibraryAnswers is what's kept while one file is judged.
+type unsafeReturnLibraryAnswers struct {
+	// functions is whether a library asked for the `any` each function gives back.
+	functions map[*ast.Node]bool
+
+	// files is whether each file is a library's (isLibraryFile). A place may want one of a hundred functions, each
+	// declared in the same file.
+	files map[*ast.SourceFile]bool
+}
+
+// isLibraryFile is whether file is a library's declaration file. One of the project's own is no library's, and neither
+// is that of a package the project links into node_modules: their authors can write a type.
+func (kept unsafeReturnLibraryAnswers) isLibraryFile(program rule.Program, file *ast.SourceFile) bool {
+	isLibrarys, isKept := kept.files[file]
+	if !isKept {
+		_, _, isInstalled := rule.InstalledPackageOf(program, file)
+		isLibrarys = file.IsDeclarationFile && (isInstalled || rule.IsSourceFileDefaultLibrary(program, file))
+		kept.files[file] = isLibrarys
+	}
+	return isLibrarys
 }
 
 // isOverloadLostToUnsafeReturn is whether call, which wants function, may have taken another overload, one that wants a
@@ -91,25 +114,14 @@ func isOverloadLostToUnsafeReturn(ruleContext rule.Context, function *ast.Node, 
 		}))
 }
 
-// isAnyWrittenByLibrary is whether declaration, a wanted function's, is in a library's declaration file and says there
-// that it gives back `any`, or for an `async` function a promise of it. A declaration file of the project's own is no
-// library's, and neither is that of a package the project links into node_modules: their authors can write a type.
+// isAnyWritten is whether declaration, a wanted function's, says that it gives back `any`, or for an `async` function a
+// promise of it.
 //
 // It's the type as declared that is read, and not the one wanted. In `map<Result>(change: (item: Item) => Result)` the
 // one wanted is `any` too where the function gives that, and then whoever uses the list gets it. A type that isn't
 // found is an `any` nobody wrote.
-func isAnyWrittenByLibrary(
-	typeChecker *checker.Checker,
-	program rule.Program,
-	declaration *ast.Node,
-	isAsync bool,
-) bool {
+func isAnyWritten(typeChecker *checker.Checker, declaration *ast.Node, isAsync bool) bool {
 	if declaration.Type() == nil {
-		return false
-	}
-	file := ast.GetSourceFileOfNode(declaration)
-	_, _, isInstalled := rule.InstalledPackageOf(program, file)
-	if !file.IsDeclarationFile || !isInstalled && !rule.IsSourceFileDefaultLibrary(program, file) {
 		return false
 	}
 	written := checker.CheckerGetTypeFromTypeNode(typeChecker, declaration.Type())

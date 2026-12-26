@@ -232,6 +232,11 @@ func TestNoUnsafeReturnReportsAnAnyNoLibraryAskedFor(test *testing.T) {
 		"put on a list nobody typed": {
 			"const all = [theirs]; all.push((context: any) => context.count);", count,
 		},
+		// The list's type is written, in Held, and isn't looked for through a pattern.
+		"put on a list taken out of what holds it": {
+			"interface Held { all: Handler[] } declare const held: Held; const { all } = held; " +
+				"all.push((context) => context.count);", count,
+		},
 		"chosen by a name, where that gives text": {"listen('text', (context) => context.count);", count},
 		"handed back as it came": {
 			"const same = router.held((context: any) => context.count);", count,
