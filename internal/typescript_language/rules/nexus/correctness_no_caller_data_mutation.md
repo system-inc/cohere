@@ -197,6 +197,10 @@ its own is silent, `moveOut({ ...member, address: { ...member.address } })`, or 
 adds to such a Set, changes nothing of the caller's, and neither does one that changes a pair of `Object.entries(table)`
 and not the member in it.
 
+A copy goes as deep as it's written. Where a helper changes the folders in a folder, and the folders in those, the copy
+`{ ...folder, folders: folder.folders.map((one) => ({ ...one })) }` is quiet, and the folders one level further in are
+still the caller's. For a type that holds itself, `structuredClone(folder)` copies all of it.
+
 A table's copy, `{ ...members }`, shares every member too. Where a helper writes `members[id].name`, a copy with a new
 member written in is silent, `rename({ ...members, [id]: { ...members[id] } }, id)`, and so is one that's given a member
 by its key, `copy[id] = { ...copy[id] }`, in a table or in a list. Which member it was isn't asked.
@@ -325,6 +329,8 @@ So are these, where the data is somebody else's and the rule doesn't see it:
   a list of the class's own. `splitIntoTeams(guests, red, blue)` may take each guest out of a module's `guests` as it
   deals them, and `guests.length` on the next line is then 0. A direct write to such a value isn't reported either;
 - what a call gave back, `strip(findMember(members, name))`, even where it's the very thing the call was handed;
+- a reducer that somebody also calls by hand with real data, `board.caseReducers.added(plan, action)`. It writes to
+  `plan` as it writes to a draft;
 - a method of a record the file keeps to itself, `selection.flip(chosen, id)`, React's state among what it's handed;
 - a method reached by a key that's worked out, `hand[key](cards)`;
 - a default inside a pattern that is the caller's, `function fill(rows: string[], { into = rows }: OptionsType)`, and an
@@ -491,6 +497,37 @@ Each is a missed finding, never a false one.
 - **A trap of a `Proxy`**, `new Proxy(order, { set(target, key, value) { return Reflect.set(target, key, value); } })`:
   carrying out the write is what a trap is for, however it's written. It's known by the language's own
   `ProxyHandler`, in an object that is typed as one or a class that implements it.
+- **A library's draft**, which is there to be written to. Redux Toolkit hands one to each reducer of a slice, and Immer
+  to each recipe:
+
+    ```ts
+    const board = createSlice({
+        name: 'board',
+        initialState,
+        reducers: {
+            added(state, action: PayloadAction<TaskType>) {
+                state.tasks.push(action.payload); // quiet
+            },
+            tagged(state, { payload }: PayloadAction<TaskType>) {
+                payload.tags.push('new'); // reported: this is no draft
+                state.tasks.push(payload);
+            },
+        },
+    });
+    ```
+
+    No library is known by its name. A draft's type says it by taking `readonly` off what the value holds,
+    `{ -readonly [Key in keyof State]: ... }`, in a declaration file. The rule reads the type as it's written,
+    `state: Draft<State>`, since the finished one doesn't always show it: a draft of a list is a plain list. It reads the
+    parameter's own annotation, the type wanted where the function stands (`CaseReducer`, `Producer`), and the declaration
+    of the call the function is handed to. A slice needs the last: TypeScript works out what `createSlice` wants of its
+    reducers from the reducers themselves, so a `state: BoardType` written by hand hides the draft everywhere else.
+
+    A function put in by its name, `reducers: { added }`, counts where its name stands nowhere but in such places. These
+    are reported all the same: one put in from a table of the project's own, `reducers: { ...kept }`, and one that Immer's
+    `produce` is handed by its name. Give the parameter the library's type, `state: Draft<BoardType>`. A type of the
+    project's own that takes `readonly` off is no draft, since `MutatedType` says it there.
+
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
 - **A parameter the function gives another value** anywhere, `stops = stops ?? []`: a write may land in the new one. A
