@@ -218,7 +218,7 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 	// In `{ visit }` and `export { visit }` the one name is the property or export it declares and the function it
 	// hands on, and the second is the one asked for.
 	symbol := reference.ReadSymbol(ruleContext.TypeChecker, name)
-	if symbol == nil || name.Parent.Name() == name && slices.Contains(symbol.Declarations(), name.Parent) {
+	if symbol == nil || slices.Contains(symbol.Declarations(), name.Parent) {
 		return
 	}
 	var function *ast.Node
