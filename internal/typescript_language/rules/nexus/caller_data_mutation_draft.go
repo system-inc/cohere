@@ -66,8 +66,8 @@ func callerDataMutationIsDraft(
 func (reader callerDataMutationDraftReader) isDraftIn(signatures []*ast.Node, place int) bool {
 	return len(signatures) != 0 && !slices.ContainsFunc(signatures, func(signature *ast.Node) bool {
 		return !slices.ContainsFunc(signature.Parameters(), func(parameter *ast.Node) bool {
-			at, isRest := callerDataMutationPlaceOf(parameter)
-			return at == place && !isRest && reader.isDraftType(parameter.Type(), map[*ast.Node]bool{})
+			at, _ := callerDataMutationPlaceOf(parameter)
+			return at == place && reader.isDraftType(parameter.Type(), map[*ast.Node]bool{})
 		})
 	})
 }
