@@ -524,9 +524,10 @@ Each is a missed finding, never a false one.
     reducers from the reducers themselves, so a `state: BoardType` written by hand hides the draft everywhere else.
 
     A function put in by its name, `reducers: { added }`, counts where its name stands nowhere but in such places. These
-    are reported all the same: one put in from a table of the project's own, `reducers: { ...kept }`, and one that Immer's
-    `produce` is handed by its name. Give the parameter the library's type, `state: Draft<BoardType>`. A type of the
-    project's own that takes `readonly` off is no draft, since `MutatedType` says it there.
+    are reported all the same: one put in from a table of the project's own, `reducers: { ...kept }`, one that Immer's
+    `produce` is handed by its name, and one that a function gives back, `const toggles = (key) => (state) => { ... }` with
+    `reducers: { toggled: toggles('isOpen') }`. Give the parameter the library's type, `state: Draft<BoardType>`. A type of
+    the project's own that takes `readonly` off is no draft, since `MutatedType` says it there.
 
     A package's helper type for this, `type Writable<T> = { -readonly [Key in keyof T]: T[Key] }`, counts as well, though
     no library made a draft: `close(order: Writable<OrderType>)` says of its caller's order that it'll be written to, as
