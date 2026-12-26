@@ -110,6 +110,12 @@ func TestAFunctionAConstHoldsWithACastIsJudgedAtItsCalls(test *testing.T) {
 		{"in a `let`, which may be given another", []string{
 			kind, "let mark = " + arrow + " satisfies MarkType;", copied,
 		}, written},
+		// The call is run where it stands, so the function around it does something more than change what it's handed.
+		{"a call whose answer it holds, which is no function", []string{
+			"declare function show(entry: EntryInterface): number;",
+			"export function settle(entry: EntryInterface): void { " +
+				"entry.status = ''; const shown = show(entry); entry.position = shown; }",
+		}, written},
 		{"handed on inside itself, by the name it has there", []string{
 			"const mark = function named(entry: EntryInterface): string { entry.status = ''; use(named); return ''; };",
 			copied,
