@@ -77,9 +77,10 @@ func callerDataMutationHelpersOf(
 		})
 }
 
-// callerDataMutationJudgeWrite judges a write through a parameter: exempt by what somebody stated, left to the calls of
-// its function, or reported where it's written. Elements that only change places in their lists are never reported
-// there, though a call that hands over its caller's list to have them changed is.
+// callerDataMutationJudgeWrite judges a write through parameters, `[...home, ...away][0].points = 0`, each by itself:
+// exempt by what somebody stated, left to the calls of its function, or reported where it's written. Elements that only
+// change places in their lists are never reported there, though a call that hands over its caller's list to have them
+// changed is.
 //
 // Mutates: findings what is to be reported is kept there until the file's end
 func callerDataMutationJudgeWrite(
@@ -87,25 +88,28 @@ func callerDataMutationJudgeWrite(
 	program rule.Program,
 	markers *type_checking.ContractMarkers,
 	findings callerDataMutationFindings,
-	reached *callerDataMutationReached,
+	sources []callerDataMutationReached,
 	write callerDataMutationWrite,
 ) {
-	if note, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter); exempt {
-		ruleContext.Note(note)
-		return
-	}
 	helpers := callerDataMutationHelpersOf(ruleContext, program, markers, findings)
-	parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
-	changed := reached
-	if callerDataMutationIsInItsOwn(ruleContext, helpers, reached, write) {
-		changed = &callerDataMutationReached{parameter: reached.parameter}
-	}
-	switch {
-	case helpers.isLeftToCalls(ruleContext, changed):
-		ruleContext.Note("helper " + callerDataMutationHelperName(parameter.Parent) + " in " +
-			ruleContext.SourceFile.FileName().AsString())
-	case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at):
-		findings.add(parameter, write.at, callerDataMutationWrittenMessage(ruleContext, reached))
+	isNoted := map[*ast.Node]bool{}
+	for _, reached := range callerDataMutationNotExempt(ruleContext, markers, sources) {
+		parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
+		changed := reached
+		if callerDataMutationIsInItsOwn(ruleContext, helpers, &reached, write) {
+			changed = callerDataMutationReached{parameter: reached.parameter}
+		}
+		switch {
+		case helpers.isLeftToCalls(ruleContext, &changed):
+			// One write is noted once, however many of the function's parameters it changes.
+			if !isNoted[parameter.Parent] {
+				isNoted[parameter.Parent] = true
+				ruleContext.Note("helper " + callerDataMutationHelperName(parameter.Parent) + " in " +
+					ruleContext.SourceFile.FileName().AsString())
+			}
+		case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at):
+			findings.add(parameter, write.at, callerDataMutationWrittenMessage(ruleContext, &reached))
+		}
 	}
 }
 
@@ -162,39 +166,59 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 			handedOver = callerDataMutationHandedByMethod(call, parameter, change.depth, change.property)
 		}
 		for _, handed := range handedOver {
-			var reached *callerDataMutationReached
-			if helpers.mayHoldState {
-				toState := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
-				toState.isStateAsked, toState.call = true, call
-				reached = handed.origin(ruleContext, toState)
-			}
-			if reached == nil {
-				toParameter := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
-				toParameter.call = call
-				reached = handed.origin(ruleContext, toParameter)
-				if reached == nil {
-					continue
+			for _, reached := range callerDataMutationNotExempt(
+				ruleContext, helpers.markers, helpers.sourcesHanded(ruleContext, call, handed),
+			) {
+				owner := reached.state
+				if owner == nil {
+					if helpers.isLeftToCalls(ruleContext, &reached) {
+						continue
+					}
+					owner = correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
 				}
-				if note, exempt := correctnessNoCallerDataMutationExemption(
-					ruleContext,
-					helpers.markers,
-					reached.parameter,
-				); exempt {
-					ruleContext.Note(note)
-					continue
-				}
-				if helpers.isLeftToCalls(ruleContext, reached) {
-					continue
-				}
+				message := callerDataMutationHandedMessage(ruleContext, change.helper, handed.expression, &reached)
+				helpers.findings.add(owner, call, message)
 			}
-			owner := reached.state
-			if owner == nil {
-				owner = correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
-			}
-			message := callerDataMutationHandedMessage(ruleContext, change.helper, handed.expression, reached)
-			helpers.findings.add(owner, call, message)
 		}
 	}
+}
+
+// sourcesHanded is everything a value that a call hands over is reached from: React's state, where the file may hold
+// some, and then the parameters of the functions around the call.
+func (helpers *callerDataMutationHelpers) sourcesHanded(
+	ruleContext rule.Context,
+	call *ast.Node,
+	handed callerDataMutationHanded,
+) []callerDataMutationReached {
+	var sources []callerDataMutationReached
+	if helpers.mayHoldState {
+		toState := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
+		toState.isStateAsked, toState.call = true, call
+		sources = callerDataMutationJoined(sources, handed.origins(ruleContext, toState))
+	}
+	toParameter := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
+	toParameter.call = call
+	return callerDataMutationJoined(sources, handed.origins(ruleContext, toParameter))
+}
+
+// callerDataMutationNotExempt is what a changed value is reached from without the parameters somebody stated the
+// change of, each of which is noted once. Nobody can state that of React's state.
+func callerDataMutationNotExempt(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	sources []callerDataMutationReached,
+) []callerDataMutationReached {
+	isExempt := map[*ast.Symbol]bool{nil: false}
+	return slices.DeleteFunc(slices.Clone(sources), func(reached callerDataMutationReached) bool {
+		if _, isKnown := isExempt[reached.parameter]; !isKnown {
+			note, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter)
+			if exempt {
+				ruleContext.Note(note)
+			}
+			isExempt[reached.parameter] = exempt
+		}
+		return isExempt[reached.parameter]
+	})
 }
 
 // callerDataMutationIsInItsOwn says whether a write lands in a value its function has just put under a property of the
@@ -224,13 +248,13 @@ func callerDataMutationIsInItsOwn(
 	}
 	isGivenBefore := false
 	for _, given := range correctnessNoCallerDataMutationWritesTo(ruleContext, reached.parameter, reached.property) {
-		if correctnessNoCallerDataMutationOrigin(
+		if len(correctnessNoCallerDataMutationOrigins(
 			ruleContext,
 			given.value,
 			0,
 			"",
 			callerDataMutationNewWalk(helpers.program, helpers.markers, true),
-		) != nil {
+		)) != 0 {
 			return false
 		}
 		statement := ast.WalkUpParenthesizedExpressions(given.by.Parent)

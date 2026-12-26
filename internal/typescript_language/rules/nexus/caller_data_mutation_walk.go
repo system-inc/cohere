@@ -3,13 +3,17 @@ package nexus
 import (
 	"maps"
 
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// callerDataMutationWalk is one walk from a value back to whose data it is (correctnessNoCallerDataMutationOrigin), and
-// what it has passed on the way.
+// callerDataMutationWalk is one walk from a value back to whose data it is (correctnessNoCallerDataMutationOrigins),
+// and what it has passed on the way. A value may come from more than one place, `[...home, ...away]`, and the walk
+// finds them all. It asks about each place once (once), since a list made of two copies of another, made of two of a
+// third, would double the work with every name.
 type callerDataMutationWalk struct {
 	program rule.Program
 	// markers reads what a callback's parameter says of itself (isOutParameter), for a value that is handed over. Nil
@@ -24,33 +28,44 @@ type callerDataMutationWalk struct {
 	// call is the call that hands the value over, nil for a value that isn't. What a name is given only after it runs
 	// doesn't count (isYetToRun).
 	call *ast.Node
-	// expressions are the ones between the value and where the walk is, which bounds its cycles.
-	expressions map[*ast.Node]bool
-	// names are the names written again that are being asked about, and met those of them that came up once more since
-	// the value asked about last.
-	names map[*ast.Symbol]bool
-	met   map[*ast.Symbol]bool
-	// answers are what was found of such names on this walk while others were still being asked about, so one that many
-	// are written from is asked about once.
-	answers map[callerDataMutationAskedName]callerDataMutationNameAnswer
+	// underWay are the expressions and the names between the value and where the walk is, which bounds its cycles, and
+	// met those of them that came up once more since the value asked about last, nil for none.
+	underWay map[callerDataMutationAsked]bool
+	met      map[callerDataMutationAsked]bool
+	// answers are what was found at each place on this walk.
+	answers map[callerDataMutationPlace]callerDataMutationAnswer
+	// opened is how many times the walk had to work a place out.
+	opened int
 }
 
-// callerDataMutationAskedName is a name written again and the place in its value a change lies, as
-// callerDataMutationReached has it, which of the two a walk ends at was asked, and of which call.
-type callerDataMutationAskedName struct {
-	symbol       *ast.Symbol
-	depth        int
-	property     string
+// callerDataMutationAsked is what a walk asks about: an expression, or a name that is written again.
+type callerDataMutationAsked struct {
+	expression *ast.Node
+	symbol     *ast.Symbol
+}
+
+// callerDataMutationPlace is what is asked about, and where in its value a change lies, as callerDataMutationReached
+// has it.
+type callerDataMutationPlace struct {
+	asked    callerDataMutationAsked
+	depth    int
+	property string
+}
+
+// callerDataMutationAnswer is what a value at a place is reached from, and what was still under way that the answer
+// rests on. One that rests on something is open: what that adds isn't in it. One that is empty and rests on nothing
+// says the value may be something that isn't the caller's.
+type callerDataMutationAnswer struct {
+	sources []callerDataMutationReached
+	met     map[callerDataMutationAsked]bool
+}
+
+// callerDataMutationSettledName is a name written again at a place, which of the two a walk ends at was asked, and of
+// which call.
+type callerDataMutationSettledName struct {
+	place        callerDataMutationPlace
 	isStateAsked bool
 	call         *ast.Node
-}
-
-// callerDataMutationNameAnswer is whose data a name written again holds, nil for none that is known, and the names
-// still being asked about that the answer rests on. A nil that rests on some is open, and one that rests on none says
-// the name may hold something that isn't the caller's.
-type callerDataMutationNameAnswer struct {
-	origin *callerDataMutationReached
-	met    map[*ast.Symbol]bool
 }
 
 // callerDataMutationNewWalk is a walk from a value handed to a helper, or from one that is written where it stands.
@@ -63,11 +78,72 @@ func callerDataMutationNewWalk(
 		program:      program,
 		markers:      markers,
 		isHandedOver: isHandedOver,
-		expressions:  map[*ast.Node]bool{},
-		names:        map[*ast.Symbol]bool{},
-		met:          map[*ast.Symbol]bool{},
-		answers:      map[callerDataMutationAskedName]callerDataMutationNameAnswer{},
+		underWay:     map[callerDataMutationAsked]bool{},
+		answers:      map[callerDataMutationPlace]callerDataMutationAnswer{},
 	}
+}
+
+// once is what a value at a place is reached from, worked out by find the first time the walk comes there. find also
+// says whether the value may be something that isn't the caller's, whatever else it may be, and so is nobody's.
+//
+// What is still under way adds nothing to itself, so coming back to it gives nothing. An answer that rests on it is
+// good for the rest of the walk, since whatever it leaves out is found where that is worked out. Only where that turns
+// out to be nobody's may the answer be another one, so every open one is asked for again then.
+func (walk *callerDataMutationWalk) once(
+	place callerDataMutationPlace,
+	find func() (sources []callerDataMutationReached, isNobodys bool),
+) []callerDataMutationReached {
+	if walk.underWay[place.asked] {
+		walk.restOn(map[callerDataMutationAsked]bool{place.asked: true})
+		return nil
+	}
+	if answer, isKnown := walk.answers[place]; isKnown {
+		walk.restOn(answer.met)
+		return answer.sources
+	}
+	walk.opened++
+	metBefore := walk.met
+	walk.met = nil
+	walk.underWay[place.asked] = true
+	sources, isNobodys := find()
+	delete(walk.underWay, place.asked)
+	isMet := walk.met[place.asked]
+	delete(walk.met, place.asked)
+	if isNobodys {
+		walk.met = nil
+	}
+	if isMet && len(sources) == 0 && len(walk.met) == 0 {
+		maps.DeleteFunc(walk.answers, func(_ callerDataMutationPlace, answer callerDataMutationAnswer) bool {
+			return len(answer.met) != 0
+		})
+	}
+	answer := callerDataMutationAnswer{sources, walk.met}
+	walk.answers[place] = answer
+	walk.met = metBefore
+	walk.restOn(answer.met)
+	return sources
+}
+
+// restOn keeps that what is being worked out rests on what is still under way.
+func (walk *callerDataMutationWalk) restOn(met map[callerDataMutationAsked]bool) {
+	if walk.met == nil && len(met) != 0 {
+		walk.met = map[callerDataMutationAsked]bool{}
+	}
+	maps.Copy(walk.met, met)
+}
+
+// callerDataMutationJoined is sources with those of more that aren't among them.
+func callerDataMutationJoined(
+	sources []callerDataMutationReached,
+	more []callerDataMutationReached,
+) []callerDataMutationReached {
+	joined := sources
+	for _, reached := range more {
+		if !slices.Contains(joined, reached) {
+			joined = append(joined, reached)
+		}
+	}
+	return joined
 }
 
 // isYetToRun says whether a value given to a name comes after the walk's call has run, so the name can't hold it by
@@ -102,7 +178,7 @@ func (walk *callerDataMutationWalk) isOutParameter(parameter *ast.Node) bool {
 	return isMarked
 }
 
-// originOfWrittenAgain is the caller's data a name that is written again holds, where every value it's ever given is
+// sourcesOfWrittenAgain is the caller's data a name that is written again holds, where every value it's ever given is
 // the caller's: `let stop = first; while(stop) { visit(stop); stop = stop.next; }`. Where one of them is something
 // else, `row = { ...row }`, which of them it holds at the call isn't known, so it's nobody's. A value it's only given
 // once the call has run doesn't count (isYetToRun).
@@ -110,78 +186,53 @@ func (walk *callerDataMutationWalk) isOutParameter(parameter *ast.Node) bool {
 // A name written from itself, `stop = stop.next`, is asked about while it's being asked about. That value adds nothing
 // either way, so the others answer for it.
 //
-// What no longer rests on a name being asked about is kept for the file, since a function that hands on many such names
-// would walk through all of them for each. That is also every answer left when a walk has come back to where it
-// started, since a name found to be nobody's takes those that may rest on it along.
-func (walk *callerDataMutationWalk) originOfWrittenAgain(
+// An answer that rests on nothing still being asked about is kept for the file, since a call may hand over one such
+// name many times. An open one isn't, since what's missing from it is known on this walk alone.
+func (walk *callerDataMutationWalk) sourcesOfWrittenAgain(
 	ruleContext rule.Context,
 	symbol *ast.Symbol,
 	depth int,
 	property string,
-) *callerDataMutationReached {
-	if walk.names[symbol] {
-		walk.met[symbol] = true
-		return nil
-	}
+) []callerDataMutationReached {
+	place := callerDataMutationPlace{callerDataMutationAsked{symbol: symbol}, depth, property}
 	settled := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-again",
-		func() map[callerDataMutationAskedName]*callerDataMutationReached {
-			return map[callerDataMutationAskedName]*callerDataMutationReached{}
+		func() map[callerDataMutationSettledName][]callerDataMutationReached {
+			return map[callerDataMutationSettledName][]callerDataMutationReached{}
 		})
-	asked := callerDataMutationAskedName{symbol, depth, property, walk.isStateAsked, walk.call}
-	if origin, known := settled[asked]; known {
-		return origin
+	name := callerDataMutationSettledName{place, walk.isStateAsked, walk.call}
+	isUnderWay := walk.underWay[place.asked]
+	if sources, isKnown := settled[name]; isKnown && !isUnderWay {
+		return sources
 	}
-	if answer, known := walk.answers[asked]; known {
-		maps.Copy(walk.met, answer.met)
-		return answer.origin
+	sources := walk.once(place, func() ([]callerDataMutationReached, bool) {
+		return walk.sourcesOfEveryValue(ruleContext, symbol, depth, property)
+	})
+	if !isUnderWay && len(walk.answers[place].met) == 0 {
+		settled[name] = sources
 	}
-	metBefore := walk.met
-	walk.met = map[*ast.Symbol]bool{}
-	walk.names[symbol] = true
-	origin, isNobodys := walk.originOfEveryValue(ruleContext, symbol, depth, property)
-	delete(walk.names, symbol)
-	delete(walk.met, symbol)
-	if isNobodys {
-		clear(walk.met)
-	}
-	if len(walk.met) != 0 {
-		walk.answers[asked] = callerDataMutationNameAnswer{origin, walk.met}
-	} else {
-		settled[asked] = origin
-		if origin == nil {
-			// An answer that took this name to add nothing may be another one now.
-			clear(walk.answers)
-		}
-	}
-	if len(walk.names) == 0 {
-		for passed, answer := range walk.answers {
-			if answer.origin != nil {
-				settled[passed] = answer.origin
-			}
-		}
-	}
-	maps.Copy(metBefore, walk.met)
-	walk.met = metBefore
-	return origin
+	return sources
 }
 
-// originOfEveryValue is the caller's data that every value a name is given holds, the one it's declared with first.
-// isNobodys says one of them holds something else, or isn't known. `null`, `undefined` and no value at all have nothing
-// in them to change.
-func (walk *callerDataMutationWalk) originOfEveryValue(
+// sourcesOfEveryValue is the caller's data that the values a name is given hold, the one it's declared with first,
+// where each of them holds some. isNobodys says one of them holds none, or isn't known. `null`, `undefined` and no
+// value at all have nothing in them to change.
+func (walk *callerDataMutationWalk) sourcesOfEveryValue(
 	ruleContext rule.Context,
 	symbol *ast.Symbol,
 	depth int,
 	property string,
-) (origin *callerDataMutationReached, isNobodys bool) {
+) (sources []callerDataMutationReached, isNobodys bool) {
 	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
 	if len(declarations) != 1 ||
 		correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property) {
 		return nil, true
 	}
-	origin, values, isKnown := callerDataMutationDeclaredWith(ruleContext, symbol, depth, property)
-	if !isKnown || origin != nil && walk.isStateAsked {
+	parameter, values, isKnown := callerDataMutationDeclaredWith(ruleContext, symbol, depth, property)
+	if !isKnown || parameter != nil && walk.isStateAsked {
 		return nil, true
+	}
+	if parameter != nil {
+		sources = append(sources, *parameter)
 	}
 	// One at a time, since the first that is nobody's settles it, and a name may be given hundreds.
 	everyValue := func(yield func(callerDataMutationHanded) bool) {
@@ -205,30 +256,30 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 			continue
 		}
 		metBefore := walk.met
-		walk.met = map[*ast.Symbol]bool{}
-		reached := value.origin(ruleContext, walk)
-		isOpen := len(walk.met) != 0
-		maps.Copy(metBefore, walk.met)
+		walk.met = nil
+		held := value.origins(ruleContext, walk)
+		met := walk.met
 		walk.met = metBefore
-		if reached == nil {
-			if isOpen {
-				continue
-			}
-			return nil, true
+		walk.restOn(met)
+		if len(held) == 0 && len(met) != 0 {
+			continue
 		}
 		// The name outlives a parameter of a function it isn't declared in, so what it holds at the call may be from
 		// another call of that function: `const keep = (row: RowType) => { last = row; }`, or a module's `last`.
 		if !walk.isStateAsked {
-			function := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter).Parent
-			if ast.FindAncestor(declarations[0], func(around *ast.Node) bool { return around == function }) == nil {
-				return nil, true
-			}
+			held = slices.DeleteFunc(slices.Clone(held), func(reached callerDataMutationReached) bool {
+				function := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter).Parent
+				return ast.FindAncestor(declarations[0], func(around *ast.Node) bool {
+					return around == function
+				}) == nil
+			})
 		}
-		if origin == nil {
-			origin = reached
+		if len(held) == 0 {
+			return nil, true
 		}
+		sources = callerDataMutationJoined(sources, held)
 	}
-	return origin, false
+	return sources, false
 }
 
 // callerDataMutationDeclaredWith is what a name written again holds before anything is written to it: the parameter it

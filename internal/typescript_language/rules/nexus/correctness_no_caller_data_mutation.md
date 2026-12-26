@@ -22,6 +22,9 @@ Each parameter has one finding, at the first place in the file that changes what
 of them. The finding names the parameter and gives both answers. Where the change is meant, its type says so,
 `stops: MutatedType<StopType[]>`. Where it isn't, change a copy, or give back what changed and let the caller write it.
 
+A value may come from two parameters, `[...home, ...away]`, and each of them has a finding of its own, even at the same
+place. Marking one leaves the other's.
+
 A name that a pattern takes in the body is judged as its dotted form is. `const { stops } = route; stops.pop();` is
 reported as `const stops = route.stops; stops.pop();` is, and so is `const [first] = route.list; first.note = '';`, and
 a pattern in the head of a loop, `for (const { tags } of route.list) tags.push('new')`. These are quiet, as their dotted
