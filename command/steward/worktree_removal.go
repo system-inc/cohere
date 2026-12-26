@@ -32,11 +32,11 @@ import (
 //  4. Rename the attempt to end in goingSuffix. That name is the decision to delete, and a rename is never half done.
 //  5. Have git forget it, which touches no file, since the place git was told is gone since step 4.
 //  6. Delete it. `worktree remove` and `worktree archive` do so before they return, for the one they were asked for. A
-//     make or a move stops after step 5 and leaves the files to one deleter in the background, which each of these
-//     verbs starts as it ends when anything is left (worktree_deletion.go).
+//     make or a move stops after step 5 and leaves the files to one sweep in the background, which each of these verbs
+//     starts as it ends when anything is left, and which retires landed worktrees for a make (worktree_sweep.go).
 //
 // Stopped before step 4 it is whole, in its place or out of it, and the next steward puts it back (finishRemovals),
-// where it is judged as any other. Stopped after, the next steward has the deleter finish it. Nothing in
+// where it is judged as any other. Stopped after, the next steward has the sweep finish it. Nothing in
 // leavingFolderName sits where a named worktree does, so none is counted, moved, retired or archived there.
 //
 // Whoever asks for a worktree by its name while it is being retired keeps it. The name's own steward marks it active
@@ -583,8 +583,8 @@ func checkoutsIn(mainCheckout string, path string) ([]registeredCheckout, error)
 }
 
 // finishRemovals finishes every removal beside the checkout of main whose steward was stopped, and says each: a
-// worktree still whole goes back to its place, and one decided on is left for the deleter the verb starts as it ends
-// (startDeleter), so no caller waits for the files of a worktree it didn't name. An attempt another steward holds is
+// worktree still whole goes back to its place, and one decided on is left for the sweep the verb starts as it ends
+// (startSweep), so no caller waits for the files of a worktree it didn't name. An attempt another steward holds is
 // that steward's, and passed by without a word. One that can't be read, or holds what no removal puts there, is left
 // as it is and named, and nothing here fails the verb that asked.
 func finishRemovals(mainCheckout string) {
@@ -751,14 +751,14 @@ func waitUntilDecided(mainCheckout string, path string, bound time.Duration) err
 }
 
 // leftForBackground says that what is in going, an attempt decided on that nobody holds, is deleted in the background:
-// it waits its turn there while a deleter is at work, and was stopped when none is. It refuses one that holds what no
-// removal puts there, which the deleter leaves too.
+// it waits its turn there while a sweep is at work, and was stopped when none is. It refuses one that holds what no
+// removal puts there, which the sweep leaves too.
 func leftForBackground(going string) (string, error) {
 	names, namesError := goingNames(going)
 	if namesError != nil || len(names) == 0 {
 		return "", namesError
 	}
-	if deleterAtWork() {
+	if sweepAtWork() {
 		return fmt.Sprintf("%s waits to be deleted in the background", strings.Join(names, " and ")), nil
 	}
 	return fmt.Sprintf("the deletion of %s was stopped, and goes on in the background", strings.Join(names, " and ")),

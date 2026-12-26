@@ -112,6 +112,8 @@ func (fixture *repositoryFixture) makes(name string, arguments ...string) string
 // leaves the worktree standing for any code but 0, and returns what it said.
 func (fixture *repositoryFixture) asksToArchive(name string, want int) string {
 	fixture.test.Helper()
+	// A sweep's git stands in the worktree it judges, which would be refused for that.
+	fixture.swept()
 	_, standardError, code := fixture.namedWorktree(fixture.repository, "archive", name)
 	if code != want {
 		fixture.test.Fatalf("steward worktree archive %s exited %d, want %d:\n%s", name, code, want, standardError)
@@ -417,8 +419,8 @@ func TestAMakesLookNeverTouchesAWorktree(test *testing.T) {
 	if _, said, code := fixture.namedWorktree(fixture.repository, "keep", "clean", "to be looked at"); code != 0 {
 		test.Fatalf("keeping a worktree exited %d:\n%s", code, said)
 	}
-	quietlyLanded(fixture.namedWorktreePath("clean"), fixture.git(fixture.repository, "rev-parse", "HEAD"))
-	said := fixture.makes("new")
+	leftUnlanded(fixture.namedWorktreePath("clean"), fixture.git(fixture.repository, "rev-parse", "HEAD"))
+	said := fixture.makes("new") + fixture.swept()
 	for _, arguments := range [][]string{{"list"}, {"list", "draft"}, {"list", "clean"}, {"list", "copied"}} {
 		if _, listError, code := fixture.namedWorktree(fixture.repository, arguments...); code != 0 {
 			test.Fatalf("steward worktree %v exited %d:\n%s", arguments, code, listError)

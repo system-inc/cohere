@@ -560,8 +560,8 @@ func TestWhatIsntToldKeepsAnArchiveAndNoRetirementForGood(test *testing.T) {
 	}
 }
 
-// A landed, idle worktree a program stands in is passed by when a make retires, without a word and without being moved,
-// and remove refuses it by the process. With the program ended it goes.
+// A landed, idle worktree a program stands in is left when a make's sweep retires, without being moved and without a
+// word of the make's, and the log and remove's refusal name the process. With the program ended it goes.
 func TestAWorktreeAProgramStandsInIsNeitherRetiredNorRemoved(test *testing.T) {
 	test.Parallel()
 	needsPlacesTold(test)
@@ -572,9 +572,13 @@ func TestAWorktreeAProgramStandsInIsNeitherRetiredNorRemoved(test *testing.T) {
 	fixture.ageWorktree(path, 3*time.Hour)
 	pid, end := programStandsIn(test, path)
 	_, said, code := fixture.namedWorktree(fixture.repository, "one")
-	fixture.standsAfter("used", true, said)
+	log := fixture.swept()
+	fixture.standsAfter("used", true, log)
 	if code != 0 || strings.Contains(said, worktreePrefix+"used") {
 		test.Errorf("a make beside it exited %d, want 0 without a word of it:\n%s", code, said)
+	}
+	if !strings.Contains(log, fmt.Sprintf("used standing: process %d (", pid)) {
+		test.Errorf("the log doesn't say it was left for process %d:\n%s", pid, log)
 	}
 	_, said, code = fixture.namedWorktree(fixture.repository, "remove", "used")
 	fixture.standsAfter("used", true, said)
@@ -584,7 +588,7 @@ func TestAWorktreeAProgramStandsInIsNeitherRetiredNorRemoved(test *testing.T) {
 	end()
 	fixture.ageWorktree(path, 3*time.Hour)
 	_, said, _ = fixture.namedWorktree(fixture.repository, "two")
-	fixture.standsAfter("used", false, said)
+	fixture.standsAfter("used", false, said+fixture.swept())
 }
 
 // A copy whose removal was stopped, and a program stands in, is left where it is by the next move, which names the

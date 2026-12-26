@@ -98,18 +98,18 @@ func changedFiles(listing string) map[string]bool {
 	return files
 }
 
-// stewardUnlandedMarker is the file steward writes in a named worktree's own git directory when a make's retiring finds
+// stewardUnlandedMarker is the file steward writes in a named worktree's own git directory when a retirement finds
 // it holds commits origin/main doesn't: the head it read them at.
 const stewardUnlandedMarker = "steward-unlanded"
 
-// worktreeUnlandedFor is how long that finding stands before a make reads the worktree again. Reading one costs a
-// walk of main's commits since it left, about two seconds, and dozens of idle worktrees hold commits that will never
-// land, so every make read each of them again. A worktree whose work lands meanwhile is retired up to a day later
-// than it could be.
+// worktreeUnlandedFor is how long that finding stands before a retirement reads the worktree again. Reading one costs a
+// walk of main's commits since it left, seconds or minutes by how busy the disk is, and dozens of idle worktrees hold
+// commits that will never land, which every retirement would read again. A worktree whose work lands meanwhile is
+// retired up to a day later than it could be.
 const worktreeUnlandedFor = 24 * time.Hour
 
-// knownUnlanded reports whether a make found the worktree at path to hold unlanded commits within worktreeUnlandedFor,
-// at the head it still stands at.
+// knownUnlanded reports whether a retirement found the worktree at path to hold unlanded commits within
+// worktreeUnlandedFor, at the head it still stands at.
 func knownUnlanded(path string) bool {
 	gitDirectory, gitDirectoryError := worktreeGitDirectory(path)
 	if gitDirectoryError != nil {
@@ -126,7 +126,7 @@ func knownUnlanded(path string) bool {
 }
 
 // markUnlanded keeps that the worktree at path holds unlanded commits at its head now (knownUnlanded). It says nothing
-// and fails nothing: a marker it can't write costs the next make another read.
+// and fails nothing: a marker it can't write costs the next retirement another read.
 func markUnlanded(path string) {
 	gitDirectory, gitDirectoryError := worktreeGitDirectory(path)
 	head, headError := gitOutput(path, "rev-parse", "HEAD")

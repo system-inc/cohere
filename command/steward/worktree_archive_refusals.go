@@ -44,7 +44,7 @@ func checkArchiveGates(mainCheckout string, path string, base string) ([]standin
 	copyHoldsWork := slices.ContainsFunc(checkouts[1:], func(checkout standingCheckout) bool {
 		return checkout.holdsWork
 	})
-	if !copyHoldsWork && quietlyLanded(path, base) {
+	if !copyHoldsWork && leftUnlanded(path, base) == "" {
 		return nil, "", fmt.Errorf("its work has landed, so there is nothing to archive; steward worktree remove %s "+
 			"retires it", worktreeName(path))
 	}

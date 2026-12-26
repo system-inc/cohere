@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -13,26 +14,8 @@ import (
 	"time"
 )
 
-// These tests hold the deleter off by its lock, or wait for it by the same lock, so none sleeps for a deletion. The
-// deleter is always the built binary: no test calls namedWorktree, which starts one, in its own process.
-
-// holdsDeleterOff takes the deleter's lock of the fixture's pool, waiting for a deleter at work, and returns what lets
-// it go. While it is held no make starts a deleter.
-func (fixture *repositoryFixture) holdsDeleterOff() func() {
-	fixture.test.Helper()
-	lock, openError := os.OpenFile(fixture.poolPlace(deleterLock), os.O_CREATE|os.O_RDWR, 0o644)
-	if openError != nil {
-		fixture.test.Fatal(openError)
-	}
-	if waitError := waitForLock(lock); waitError != nil {
-		fixture.test.Fatal(waitError)
-	}
-	return func() {
-		unlockFile(lock)
-		// Ignored: the lock file is never written, and its lock is let go above.
-		_ = lock.Close()
-	}
-}
+// These tests hold the sweep off by its lock (holdsSweepOff), or wait for it by the same lock (swept), so none sleeps
+// for it. The sweep is always the built binary: no test calls namedWorktree, which starts one, in its own process.
 
 // retiresLater makes each named worktree and sets it back three hours, so the next make retires it.
 func (fixture *repositoryFixture) retiresLater(names ...string) {
@@ -66,19 +49,207 @@ func (fixture *repositoryFixture) noLeavingFolder(said string) {
 	}
 }
 
-// deletionLog is what the deleters of the fixture's pool wrote, empty when none wrote anything.
-func (fixture *repositoryFixture) deletionLog() string {
-	fixture.test.Helper()
-	contents, readError := os.ReadFile(fixture.poolPlace(deleterLog))
-	if readError != nil && !errors.Is(readError, fs.ErrNotExist) {
-		fixture.test.Fatal(readError)
+// A make under the ceiling returns with its path and leaves the landed idle worktrees in their places, unjudged
+// (#fdzey9j): here the test holds the sweep's lock across it, and one that holds a commit main doesn't has no mark of
+// having been read. The make after that starts a sweep. Once it is done the landed are gone, with nothing of them left
+// anywhere, the one that holds work stands, and the log says each once.
+func TestAMakeUnderTheCeilingJudgesNoOtherWorktree(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	library := fixture.pinLibrary()
+	fixture.withOrigin()
+	names := []string{"one", "two"}
+	for _, name := range names {
+		fixture.makesWithCopy(name)
 	}
-	return string(contents)
+	fixture.makeNamedWorktrees("unlanded")
+	fixture.commit(fixture.namedWorktreePath("unlanded"), "unlanded.txt")
+	marker := fixture.markerOf("unlanded", stewardUnlandedMarker)
+	for _, name := range append([]string{"unlanded"}, names...) {
+		fixture.ageWorktree(fixture.namedWorktreePath(name), 3*time.Hour)
+	}
+	release := fixture.holdsSweepOff()
+	path, said, code := fixture.namedWorktree(fixture.repository, "new")
+	if code != 0 || !sameFile(test, strings.TrimSuffix(path, "\n"), fixture.namedWorktreePath("new")) {
+		test.Errorf("the make exited %d with %q as its standard output, want its path alone:\n%s", code, path, said)
+	}
+	for _, name := range names {
+		fixture.standsAfter(name, true, said)
+	}
+	if left := fixture.attempts(); len(left) > 0 || exists(marker) || strings.Contains(said, "landed") {
+		test.Errorf("the make judged the others itself: %q are leaving, and one is marked as read: %v\n%s", left,
+			exists(marker), said)
+	}
+	release()
+
+	_, said, code = fixture.namedWorktree(fixture.repository, "next")
+	if code != 0 || !strings.Contains(said, "up to 3 landed idle worktrees are retired") ||
+		!strings.Contains(said, fixture.poolPlace(sweepLog)) {
+		test.Errorf("the next make exited %d, want 0 saying what is done in the background and its log:\n%s", code,
+			said)
+	}
+	log := fixture.swept()
+	for _, name := range names {
+		fixture.standsAfter(name, false, log)
+		fixture.leftNothing(name, library, log)
+		for _, once := range []string{worktreePrefix + name + ", landed and untouched since ",
+			"finished the removal of " + worktreePrefix + name + ", in "} {
+			if strings.Count(log, once) != 1 {
+				test.Errorf("the log doesn't say once %q:\n%s", once, log)
+			}
+		}
+	}
+	fixture.standsAfter("unlanded", true, log)
+	if !exists(marker) || strings.Count(log, worktreePrefix+"unlanded standing: it holds commits origin/main "+
+		"doesn't") != 1 {
+		test.Errorf("the sweep didn't read the one that holds a commit, or the log doesn't say so once:\n%s", log)
+	}
+	fixture.noLeavingFolder(log)
 }
 
-// A make that retires three worktrees returns with its path while their files still lie where worktrees leave
-// (#fdzey9j), out of their places and forgotten by git. Here the test holds the deleter's lock across the make. Once
-// the deleter has run nothing is left of them: no file, no folder, no registration, of theirs or of their copies.
+// The log says of each worktree the sweep judged and left why, once, and counts those it passed by without judging:
+// here one that holds a commit main doesn't, one with a change, one with a file git ignores, one its owner asks for
+// while a git standing in for the machine's holds the judging of the first, and one a program stands in, where that is
+// told. One kept, one touched within the hour and the one just made are passed by. What the Go runtime itself writes
+// reaches the log too, as the report of a panic does: here its trace of what a program sets up as it starts, once for
+// the sweep.
+func TestTheSweepSaysWhyItLeavesAWorktree(test *testing.T) {
+	test.Parallel()
+	fixture, _ := newIgnoringFixture(test)
+	reasons := map[string]string{
+		"unlanded": "it holds commits origin/main doesn't",
+		"changed":  "it holds changes or untracked files",
+		"ignoring": "it holds run.log, which git ignores",
+		"taken":    "it was touched at ",
+		"used":     "process ",
+	}
+	fixture.makeNamedWorktrees("unlanded", "changed", "ignoring", "taken", "used", "kept", "recent")
+	fixture.commit(fixture.namedWorktreePath("unlanded"), "unlanded.txt")
+	writeFixtureFile(test, filepath.Join(fixture.namedWorktreePath("changed"), "draft.txt"), "a draft\n")
+	writeFixtureFile(test, filepath.Join(fixture.namedWorktreePath("ignoring"), "run.log"), "a log\n")
+	if _, said, code := fixture.namedWorktree(fixture.repository, "keep", "kept", "a ruling"); code != 0 {
+		test.Fatalf("keeping a worktree exited %d:\n%s", code, said)
+	}
+	for name := range reasons {
+		fixture.ageWorktree(fixture.namedWorktreePath(name), 3*time.Hour)
+	}
+	fixture.ageWorktree(fixture.namedWorktreePath("unlanded"), 4*time.Hour)
+	fixture.ageWorktree(fixture.namedWorktreePath("kept"), 3*time.Hour)
+	if _, readError := workingFolders(); readError == nil {
+		_, _ = programStandsIn(test, fixture.namedWorktreePath("used"))
+	} else {
+		delete(reasons, "used")
+		fixture.ageWorktree(fixture.namedWorktreePath("used"), time.Hour)
+	}
+	passedBy := 8 - len(reasons)
+
+	whole := fixture.environment
+	held, once := filepath.Join(test.TempDir(), "held"), filepath.Join(test.TempDir(), "once")
+	fixture.environment = append(fixture.environment, "GODEBUG=inittrace=1")
+	fixture.standInGit("*' --cherry-pick '*) if [ ! -e '" + once + "' ]; then : > '" + once + "'; : > '" + held +
+		"'; while [ -f '" + held + "' ]; do sleep 0.05; done; fi ;;")
+	_, made, code := fixture.namedWorktree(fixture.repository, "new")
+	fixture.environment = whole
+	waitsUntil(test, "the sweep to read the first worktree's commits", func() bool { return exists(held) })
+	markAskedFor(fixture.namedWorktreePath("taken"))
+	if removeError := os.Remove(held); removeError != nil {
+		test.Error(removeError)
+	}
+	log := fixture.swept()
+	for name, reason := range reasons {
+		fixture.standsAfter(name, true, log)
+		said := 0
+		for line := range strings.SplitSeq(log, "\n") {
+			if strings.Contains(line, worktreePrefix+name) {
+				said++
+				if !strings.Contains(line, reason) {
+					test.Errorf("the log says of %s %q, want why it stands: %q", name, line, reason)
+				}
+			}
+		}
+		if said != 1 {
+			test.Errorf("the log says %d lines of %s, want one:\n%s", said, name, log)
+		}
+		if strings.Contains(made, worktreePrefix+name) {
+			test.Errorf("the make speaks of %s:\n%s", name, made)
+		}
+	}
+	if code != 0 || !strings.Contains(log, fmt.Sprintf(" %d worktrees were passed by without being judged: ",
+		passedBy)) {
+		test.Errorf("the make exited %d, want 0 and %d counted as passed by:\n%s", code, passedBy, log)
+	}
+	if strings.Count(log, "init runtime @") != 1 {
+		test.Errorf("what the runtime writes itself isn't in the log once:\n%s", log)
+	}
+}
+
+// Only a make retires. A move, `worktree remove` and `worktree archive` start a sweep for what an earlier steward left,
+// and that deletes it and leaves a landed idle worktree where it stands, unread. The next make's sweep retires it.
+func TestOnlyAMakeRetires(test *testing.T) {
+	test.Parallel()
+	for _, verb := range []string{"move", removeSubcommand, archiveSubcommand} {
+		test.Run(verb, func(test *testing.T) {
+			test.Parallel()
+			if verb == archiveSubcommand {
+				needsArchiving(test)
+			}
+			fixture := newRepositoryFixture(test)
+			fixture.withOrigin()
+			fixture.makeNamedWorktrees("earlier", "named", "idle")
+			if verb == archiveSubcommand {
+				writeFixtureFile(test, filepath.Join(fixture.namedWorktreePath("named"), "draft.txt"), "a draft\n")
+			}
+			fixture.ageWhole(fixture.namedWorktreePath("named"), 8*24*time.Hour)
+			fixture.ageWorktree(fixture.namedWorktreePath("idle"), 3*time.Hour)
+			fixture.stopsRemovalOutside("earlier")
+			arguments := map[string][]string{"move": {"named"}}[verb]
+			if arguments == nil {
+				arguments = []string{verb, "named"}
+			}
+			_, said, code := fixture.namedWorktree(fixture.repository, arguments...)
+			log := fixture.swept()
+			if code != 0 || !strings.Contains(log, "finished the removal of "+worktreePrefix+"earlier, in ") {
+				test.Errorf("%s exited %d, want 0 with what was left deleted:\n%s\n%s", verb, code, said, log)
+			}
+			fixture.standsAfter("idle", true, log)
+			if strings.Contains(said+log, "retir") || strings.Contains(said+log, worktreePrefix+"idle") {
+				test.Errorf("%s retires, or speaks of what it left:\n%s\n%s", verb, said, log)
+			}
+			fixture.makeNamedWorktrees("new")
+			log = fixture.swept()
+			fixture.standsAfter("idle", false, log)
+		})
+	}
+}
+
+// A make starts no sweep when nothing is left to delete and no worktree stands that could be judged: here one is kept,
+// one was found to hold a commit main doesn't, and one was touched an hour ago. The first steward to start a sweep
+// makes its lock's file, so with none started there is none.
+func TestAMakeWithNothingToSweepStartsNone(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	fixture.withOrigin()
+	fixture.makeNamedWorktrees("kept", "unlanded", "recent")
+	if _, said, code := fixture.namedWorktree(fixture.repository, "keep", "kept", "a ruling"); code != 0 {
+		test.Fatalf("keeping a worktree exited %d:\n%s", code, said)
+	}
+	unlanded := fixture.namedWorktreePath("unlanded")
+	fixture.commit(unlanded, "unlanded.txt")
+	markUnlanded(unlanded)
+	fixture.ageWorktree(fixture.namedWorktreePath("kept"), 3*time.Hour)
+	fixture.ageWorktree(unlanded, 3*time.Hour)
+	fixture.ageWorktree(fixture.namedWorktreePath("recent"), time.Hour)
+	_, said, code := fixture.namedWorktree(fixture.repository, "new")
+	if code != 0 || strings.Contains(said, "in the background") || exists(fixture.poolPlace(sweepLock)) ||
+		exists(fixture.poolPlace(sweepLog)) {
+		test.Errorf("the make exited %d, want 0 with no sweep started, and the log says %q:\n%s", code,
+			fixture.sweepLogged(), said)
+	}
+}
+
+// A make at the ceiling that retires three worktrees returns with its path while their files still lie where worktrees
+// leave (#fdzey9j), out of their places and forgotten by git. Here the test holds the sweep's lock across the make.
+// Once a sweep has run nothing is left of them: no file, no folder, no registration, of theirs or of their copies.
 func TestAMakeReturnsBeforeWhatItRetiredIsDeleted(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -92,7 +263,8 @@ func TestAMakeReturnsBeforeWhatItRetiredIsDeleted(test *testing.T) {
 	for _, name := range names {
 		fixture.ageWorktree(fixture.namedWorktreePath(name), 3*time.Hour)
 	}
-	release := fixture.holdsDeleterOff()
+	fixture.environment = append(fixture.environment, worktreeCeilingVariable+"=3")
+	release := fixture.holdsSweepOff()
 	path, said, code := fixture.namedWorktree(fixture.repository, "new")
 	if code != 0 || !sameFile(test, strings.TrimSuffix(path, "\n"), fixture.namedWorktreePath("new")) {
 		test.Errorf("the make exited %d with %q as its standard output, want its path alone:\n%s", code, path, said)
@@ -110,14 +282,14 @@ func TestAMakeReturnsBeforeWhatItRetiredIsDeleted(test *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(said, deleterLog) {
-		test.Errorf("the make doesn't name the deletion's log:\n%s", said)
+	if !strings.Contains(said, sweepLog) {
+		test.Errorf("the make doesn't name the sweep's log:\n%s", said)
 	}
 	release()
 	said += fixture.deletesWhatLeft(0)
 	for _, name := range names {
 		fixture.leftNothing(name, library, said)
-		if log := fixture.deletionLog(); !strings.Contains(log, "finished the removal of "+worktreePrefix+name+
+		if log := fixture.sweepLogged(); !strings.Contains(log, "finished the removal of "+worktreePrefix+name+
 			", in ") {
 			test.Errorf("the log doesn't say %s was deleted:\n%s", name, log)
 		}
@@ -125,19 +297,19 @@ func TestAMakeReturnsBeforeWhatItRetiredIsDeleted(test *testing.T) {
 	fixture.noLeavingFolder(said)
 }
 
-// A make starts the deleter itself, which holds its lock from before the make returns: whoever takes the lock after a
+// A make starts the sweep itself, which holds its lock from before the make returns: whoever takes the lock after a
 // make finds everything deleted. So does a make refused at the ceiling, of what an earlier one left.
-func TestAMakeStartsTheDeleterMadeOrRefused(test *testing.T) {
+func TestAMakeStartsTheSweepMadeOrRefused(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	fixture.environment = append(fixture.environment, worktreeCeilingVariable+"=1")
 	fixture.withOrigin()
 	fixture.retiresLater("old")
 	_, said, code := fixture.namedWorktree(fixture.repository, "new")
-	fixture.holdsDeleterOff()()
-	if code != 0 || strings.Count(fixture.deletionLog(), "finished the removal of ") != 1 {
+	fixture.holdsSweepOff()()
+	if code != 0 || strings.Count(fixture.sweepLogged(), "finished the removal of ") != 1 {
 		test.Errorf("the make exited %d, want 0 with what it retired deleted:\n%s\n%s", code, said,
-			fixture.deletionLog())
+			fixture.sweepLogged())
 	}
 	fixture.noLeavingFolder(said)
 
@@ -146,11 +318,11 @@ func TestAMakeStartsTheDeleterMadeOrRefused(test *testing.T) {
 	fixture.environment = append(fixture.environment, worktreeCeilingVariable+"=1")
 	fixture.stopsRemovalOutside("left")
 	_, said, code = fixture.namedWorktree(fixture.repository, "refused")
-	fixture.holdsDeleterOff()()
+	fixture.holdsSweepOff()()
 	if code != 2 || !strings.Contains(said, "1 named worktrees steward made stand beside ") {
 		test.Errorf("a make at the ceiling exited %d, want 2 refusing it:\n%s", code, said)
 	}
-	if log := fixture.deletionLog(); strings.Count(log, "finished the removal of ") != 2 {
+	if log := fixture.sweepLogged(); strings.Count(log, "finished the removal of ") != 2 {
 		test.Errorf("a make refused at the ceiling didn't have what was left deleted:\n%s\n%s", said, log)
 	}
 	fixture.noLeavingFolder(said)
@@ -177,7 +349,7 @@ func TestWhatIsLeavingIsNotCountedAndTheCeilingHolds(test *testing.T) {
 	fixture.environment = append(fixture.environment, worktreeCeilingVariable+"=3")
 	fixture.withOrigin()
 	fixture.retiresLater("one", "two", "three")
-	defer fixture.holdsDeleterOff()()
+	defer fixture.holdsSweepOff()()
 	fixture.makeNamedWorktrees("four", "five", "six")
 	_, said, code := fixture.namedWorktree(fixture.repository, "seven")
 	if code != 2 || !strings.Contains(said, "3 named worktrees steward made stand beside ") {
@@ -200,8 +372,8 @@ func TestWhatIsLeavingIsNotCountedAndTheCeilingHolds(test *testing.T) {
 }
 
 // remove and archive delete the worktree they were asked for before they return, and leave one an earlier steward left
-// to the deleter, so nobody waits for the files of a worktree they didn't name. Here the test holds the deleter's lock
-// across the verb. Each starts the deleter itself, so with the lock free what was left goes too.
+// to the sweep, so nobody waits for the files of a worktree they didn't name. Here the test holds the sweep's lock
+// across the verb. Each starts the sweep itself, so with the lock free what was left goes too.
 func TestRemoveAndArchiveDeleteTheirOwnAndLeaveTheRest(test *testing.T) {
 	test.Parallel()
 	for _, verb := range []string{removeSubcommand, archiveSubcommand} {
@@ -222,7 +394,7 @@ func TestRemoveAndArchiveDeleteTheirOwnAndLeaveTheRest(test *testing.T) {
 				fixture.ageWhole(fixture.namedWorktreePath(name), 8*24*time.Hour)
 			}
 			fixture.stopsRemovalOutside("earlier")
-			release := fixture.holdsDeleterOff()
+			release := fixture.holdsSweepOff()
 			_, said, code := fixture.namedWorktree(fixture.repository, verb, "named")
 			release()
 			if code != 0 {
@@ -238,11 +410,11 @@ func TestRemoveAndArchiveDeleteTheirOwnAndLeaveTheRest(test *testing.T) {
 			}
 
 			_, said, code = fixture.namedWorktree(fixture.repository, verb, "next")
-			fixture.holdsDeleterOff()()
-			if code != 0 || !strings.Contains(fixture.deletionLog(), "finished the removal of "+worktreePrefix+
+			fixture.holdsSweepOff()()
+			if code != 0 || !strings.Contains(fixture.sweepLogged(), "finished the removal of "+worktreePrefix+
 				"earlier, in ") {
 				test.Errorf("%s exited %d, want 0 with what was left deleted:\n%s\n%s", verb, code, said,
-					fixture.deletionLog())
+					fixture.sweepLogged())
 			}
 			for _, name := range []string{"earlier", "named", "next"} {
 				fixture.leftNothing(name, library, said)
@@ -252,7 +424,7 @@ func TestRemoveAndArchiveDeleteTheirOwnAndLeaveTheRest(test *testing.T) {
 	}
 }
 
-// A deletion that fails is in the log once and what is left stays, so the deleter ends, exiting 1, and deletes what
+// A deletion that fails is in the log once and what is left stays, so the sweep ends, exiting 1, and deletes what
 // else there is: one that holds what no removal put there, one with a file it may not delete, and one whose files go
 // and whose folder can't.
 func TestADeletionThatFailsIsLoggedAndLeft(test *testing.T) {
@@ -310,7 +482,7 @@ func TestADeletionThatFailsIsLoggedAndLeft(test *testing.T) {
 			kept := one.spoil(test, bad)
 			said := fixture.deletesWhatLeft(1)
 			// Matched by the attempt's name: git names the path through /private where the test's has /tmp.
-			if log := fixture.deletionLog(); strings.Count(log, filepath.Base(bad)+", to be tried again") != 1 ||
+			if log := fixture.sweepLogged(); strings.Count(log, filepath.Base(bad)+", to be tried again") != 1 ||
 				!strings.Contains(log, one.said) {
 				test.Errorf("the log doesn't say once that %s was left for %q:\n%s", bad, one.said, log)
 			}
@@ -325,9 +497,9 @@ func TestADeletionThatFailsIsLoggedAndLeft(test *testing.T) {
 	}
 }
 
-// What is decided on while a deleter is at work is deleted by it before it ends, since a make starts no second one:
-// here a git standing in for the machine's holds the deleter on its first deletion while another worktree leaves.
-func TestTheDeleterAtWorkTakesWhatLeavesMeanwhile(test *testing.T) {
+// What is decided on while a sweep is at work is deleted by it before it ends, since a make starts no second one:
+// here a git standing in for the machine's holds the sweep on its first deletion while another worktree leaves.
+func TestTheSweepAtWorkTakesWhatLeavesMeanwhile(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	fixture.withOrigin()
@@ -337,35 +509,35 @@ func TestTheDeleterAtWorkTakesWhatLeavesMeanwhile(test *testing.T) {
 	held, once := filepath.Join(test.TempDir(), "held"), filepath.Join(test.TempDir(), "once")
 	fixture.standInGit("'--git-dir='*' worktree list '*) if [ ! -e '" + once + "' ]; then : > '" + once + "'; : > '" +
 		held + "'; while [ -f '" + held + "' ]; do sleep 0.05; done; fi ;;")
-	deleter := exec.Command(fixture.wrapper, deleteLeavingVerb)
-	deleter.Dir, deleter.Env = fixture.repository, fixture.environment
+	sweep := exec.Command(fixture.wrapper, sweepWorktreesVerb)
+	sweep.Dir, sweep.Env = fixture.repository, fixture.environment
 	fixture.environment = whole
-	if startError := deleter.Start(); startError != nil {
+	if startError := sweep.Start(); startError != nil {
 		test.Fatal(startError)
 	}
-	// A readiness wait: the bound is only for a deleter that never asks git to forget anything.
+	// A readiness wait: the bound is only for a sweep that never asks git to forget anything.
 	for deadline := time.Now().Add(5 * time.Minute); !exists(held); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			test.Error("waited 5 minutes for the deleter to ask git what it registers, and it never did")
+			test.Error("waited 5 minutes for the sweep to ask git what it registers, and it never did")
 			break
 		}
 	}
-	// The deleter holds the registrations while its git is held, so a make would wait: what one leaves is laid by hand.
+	// The sweep holds the registrations while its git is held, so a make would wait: what one leaves is laid by hand.
 	fixture.stopsRemovalOutside("second")
 	if removeError := os.Remove(held); removeError != nil {
 		test.Error(removeError)
 	}
-	if waitError := deleter.Wait(); waitError != nil {
-		test.Errorf("the deleter ended with %v:\n%s", waitError, fixture.deletionLog())
+	if waitError := sweep.Wait(); waitError != nil {
+		test.Errorf("the sweep ended with %v:\n%s", waitError, fixture.sweepLogged())
 	}
-	fixture.noLeavingFolder(fixture.deletionLog())
+	fixture.noLeavingFolder(fixture.sweepLogged())
 }
 
-// The deleter a make starts holds its lock from its start, handed over by the make, before it has asked git anything:
+// The sweep a make starts holds its lock from its start, handed over by the make, before it has asked git anything:
 // here a git standing in for the machine's holds it on the first thing it asks, and nobody else can take the lock. The
-// stand-in tells the deleter's asking from the make's by `GOMAXPROCS`, which the make has and starts the deleter
+// stand-in tells the sweep's asking from the make's by `GOMAXPROCS`, which the make has and starts the sweep
 // without (outsideAToken).
-func TestTheDeleterHoldsItsLockFromItsStart(test *testing.T) {
+func TestTheSweepHoldsItsLockFromItsStart(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	fixture.withOrigin()
@@ -378,29 +550,30 @@ func TestTheDeleterHoldsItsLockFromItsStart(test *testing.T) {
 	if code != 0 {
 		test.Errorf("the make exited %d:\n%s", code, said)
 	}
-	// A readiness wait: the bound is only for a make that starts no deleter.
+	// A readiness wait: the bound is only for a make that starts no sweep.
 	for deadline := time.Now().Add(5 * time.Minute); !exists(held); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			test.Fatalf("waited 5 minutes for the make's deleter to ask git anything, and it never did:\n%s", said)
+			test.Fatalf("waited 5 minutes for the make's sweep to ask git anything, and it never did:\n%s", said)
 		}
 	}
-	lock, openError := os.OpenFile(fixture.poolPlace(deleterLock), os.O_RDWR, 0o644)
+	lock, openError := os.OpenFile(fixture.poolPlace(sweepLock), os.O_RDWR, 0o644)
 	if openError != nil {
 		test.Fatal(openError)
 	}
 	taken, lockError := tryLockFile(lock)
 	if taken || lockError != nil {
-		test.Errorf("with a deleter just started its lock is free: %v (%v)", taken, lockError)
+		test.Errorf("with a sweep just started its lock is free: %v (%v)", taken, lockError)
 	}
 	if stopError := errors.Join(lock.Close(), os.Remove(held)); stopError != nil {
 		test.Fatal(stopError)
 	}
-	fixture.holdsDeleterOff()()
-	fixture.noLeavingFolder(said)
+	log := fixture.swept()
+	fixture.standsAfter("old", false, log)
+	fixture.noLeavingFolder(log)
 }
 
-// An attempt another steward holds is that steward's: the deleter leaves it, writes nothing of it, and ends.
-func TestTheDeleterPassesByWhatAnotherStewardHolds(test *testing.T) {
+// An attempt another steward holds is that steward's: the sweep leaves it, writes nothing of it, and ends.
+func TestTheSweepPassesByWhatAnotherStewardHolds(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	fixture.withOrigin()
@@ -411,22 +584,22 @@ func TestTheDeleterPassesByWhatAnotherStewardHolds(test *testing.T) {
 		test.Fatalf("holding the attempt as its steward does: %v, %v", held, holdError)
 	}
 	said := fixture.deletesWhatLeft(0)
-	if fixture.stillLeaving()["old"] != attempt || fixture.deletionLog() != "" {
-		test.Errorf("the deleter touched or named what another steward holds:\n%s\n%s", said, fixture.deletionLog())
+	if fixture.stillLeaving()["old"] != attempt || fixture.sweepLogged() != "" {
+		test.Errorf("the sweep touched or named what another steward holds:\n%s\n%s", said, fixture.sweepLogged())
 	}
 	release()
 	fixture.deletesWhatLeft(0)
 	fixture.noLeavingFolder(said)
 }
 
-// Told it was handed the lock, the deleter deletes nothing unless it was: with no file handed over, or another file.
-func TestADeleterToldOfALockItWasNotHandedDeletesNothing(test *testing.T) {
+// Told it was handed the lock, the sweep deletes nothing unless it was: with no file handed over, or another file.
+func TestASweepToldOfALockItWasNotHandedDeletesNothing(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	fixture.withOrigin()
 	fixture.makeNamedWorktrees("old")
 	attempt := fixture.stopsRemovalOutside("old")
-	fixture.holdsDeleterOff()()
+	fixture.holdsSweepOff()()
 	other, createError := os.Create(filepath.Join(test.TempDir(), "another"))
 	if createError != nil {
 		test.Fatal(createError)
@@ -434,9 +607,9 @@ func TestADeleterToldOfALockItWasNotHandedDeletesNothing(test *testing.T) {
 	// Ignored: nothing is written to it.
 	defer other.Close()
 	for name, files := range map[string][]*os.File{"nothing": nil, "another file": {other}} {
-		deleter := exec.Command(fixture.wrapper, deleteLeavingVerb, lockHandedFlag)
-		deleter.Dir, deleter.Env, deleter.ExtraFiles = fixture.repository, fixture.environment, files
-		output, runError := deleter.CombinedOutput()
+		sweep := exec.Command(fixture.wrapper, sweepWorktreesVerb, lockHandedFlag)
+		sweep.Dir, sweep.Env, sweep.ExtraFiles = fixture.repository, fixture.environment, files
+		output, runError := sweep.CombinedOutput()
 		var exited *exec.ExitError
 		if !errors.As(runError, &exited) || exited.ExitCode() != 2 ||
 			!strings.Contains(string(output), lockHandedFlag+" was said, and ") {

@@ -263,7 +263,7 @@ func listNamedWorktrees(arguments []string) int {
 }
 
 // listStoppedRemovals prints each worktree that is out of its place and not deleted yet, by whether a steward is at
-// work on it now, it waits its turn with the deleter at work, or its removal was stopped.
+// work on it now, it waits its turn with the sweep at work, or its removal was stopped.
 func listStoppedRemovals(mainCheckout string) {
 	leaving := filepath.Join(filepath.Dir(mainCheckout), leavingFolderName)
 	entries, readError := os.ReadDir(leaving)
@@ -292,7 +292,7 @@ func listStoppedRemovals(mainCheckout string) {
 			// Only its folder is left, which says nothing.
 			continue
 		}
-		if holdError == nil && strings.HasSuffix(attempt, goingSuffix) && deleterAtWork() {
+		if holdError == nil && strings.HasSuffix(attempt, goingSuffix) && sweepAtWork() {
 			fmt.Fprintf(streams.Output, "waiting to be deleted in the background: %s, in %s\n",
 				strings.Join(names, ", "), attempt)
 			continue

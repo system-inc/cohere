@@ -54,8 +54,7 @@ func (fixture *repositoryFixture) hideEdit(directory string, flag string, file s
 // and git's own removal takes without a word: a make's retirement of a landed, idle worktree, remove, and a move, each
 // with the edit in the worktree and in its own copy of a submodule, and with either flag. The move is one that takes
 // the copy back to the shared checkout, to a main that changed the edited file. Each says which file, which flag, and
-// the command that clears it, but for a retirement of the worktree itself, which passes it by without a word as it
-// does any worktree that holds work.
+// the command that clears it, a retirement in the log alone.
 func TestNoRoadTakesAnEditGitWasToldToPassBy(test *testing.T) {
 	test.Parallel()
 	for _, flag := range []string{"skip-worktree", "assume-unchanged"} {
@@ -83,16 +82,16 @@ func TestNoRoadTakesAnEditGitWasToldToPassBy(test *testing.T) {
 					arguments := map[string][]string{"retirement": {"new"}, "remove": {"remove", "edited"},
 						"move": {"edited"}}[road]
 					_, said, code := fixture.namedWorktree(fixture.repository, arguments...)
+					if road == "retirement" {
+						if strings.Contains(said, "removing") || strings.Contains(said, file) {
+							test.Errorf("the make speaks of a worktree nobody asked it about:\n%s", said)
+						}
+						said = fixture.swept()
+					}
 					fixture.standsAfter("edited", true, said)
 					contents, readError := os.ReadFile(filepath.Join(directory, file))
 					if readError != nil || string(contents) != "a hidden edit\n" {
 						test.Errorf("the edit reads %q (%v):\n%s", contents, readError, said)
-					}
-					if road == "retirement" && place == "worktree" {
-						if code != 0 || strings.Contains(said, "removing") {
-							test.Errorf("the make exited %d, want 0 without a word of the worktree:\n%s", code, said)
-						}
-						return
 					}
 					if want := map[string]int{"retirement": 0, "remove": 2, "move": 2}[road]; code != want {
 						test.Errorf("it exited %d, want %d:\n%s", code, want, said)
@@ -163,12 +162,13 @@ func TestTheMarkOnALinkedSubmoduleKeepsNoWorktree(test *testing.T) {
 			test.Errorf("steward worktree %v exited %d:\n%s", arguments, code, said)
 		}
 	}
-	fixture.standsAfter("idle", false, "")
+	fixture.standsAfter("idle", false, fixture.swept())
 	fixture.standsAfter("used", false, "")
 }
 
-// keepsOnEveryRoad fails the test unless the named worktree stands after a make that finds it idle, a removal, and a
-// move with a copy of its own of the submodule and without, the last three refused with each of parts.
+// keepsOnEveryRoad fails the test unless the named worktree stands after a make whose sweep finds it idle, a removal,
+// and a move with a copy of its own of the submodule and without, the last three refused with each of parts. The log
+// says that the sweep left it.
 func (fixture *repositoryFixture) keepsOnEveryRoad(name string, parts ...string) {
 	fixture.test.Helper()
 	fixture.ageWorktree(fixture.namedWorktreePath(name), 3*time.Hour)
@@ -176,7 +176,11 @@ func (fixture *repositoryFixture) keepsOnEveryRoad(name string, parts ...string)
 	if code != 0 {
 		fixture.test.Errorf("making a worktree beside it exited %d:\n%s", code, said)
 	}
-	fixture.standsAfter(name, true, said)
+	log := fixture.swept()
+	fixture.standsAfter(name, true, log)
+	if !strings.Contains(log, worktreePrefix+name) {
+		fixture.test.Errorf("the log doesn't say the sweep left %s, so it may never have been judged:\n%s", name, log)
+	}
 	for _, arguments := range [][]string{{"remove", name}, {name}, {name, withTypeScriptFlag}} {
 		_, said, code := fixture.namedWorktree(fixture.repository, arguments...)
 		fixture.standsAfter(name, true, said)
@@ -265,11 +269,12 @@ func TestFlagsThatCantBeReadKeepTheWorktree(test *testing.T) {
 		code      int
 	}{{[]string{"new"}, 0}, {[]string{"remove", "clean"}, 2}, {[]string{"clean"}, 2}} {
 		_, said, code := fixture.namedWorktree(fixture.repository, road.arguments...)
+		said += fixture.swept()
 		fixture.standsAfter("clean", true, said)
 		if code != road.code {
 			test.Errorf("steward worktree %v exited %d, want %d:\n%s", road.arguments, code, road.code, said)
 		}
-		if code != 0 && !strings.Contains(said, "which files git was told to pass by can't be read") {
+		if !strings.Contains(said, "which files git was told to pass by can't be read") {
 			test.Errorf("steward worktree %v doesn't say what can't be read:\n%s", road.arguments, said)
 		}
 	}

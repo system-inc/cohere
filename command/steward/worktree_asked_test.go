@@ -31,7 +31,7 @@ func asksForWorktree(fixture *repositoryFixture, arguments ...string) *askedName
 	asked.command = exec.Command(fixture.wrapper, append([]string{"worktree"}, arguments...)...)
 	asked.command.Dir, asked.command.Env = fixture.repository, fixture.environment
 	asked.command.Stdout, asked.command.Stderr = output, errorStream
-	fixture.waitsForDeleter()
+	fixture.waitsForSweep()
 	startError := asked.command.Start()
 	// The steward started holds files of its own by now.
 	if closeError := errors.Join(startError, output.Close(), errorStream.Close()); closeError != nil {

@@ -28,10 +28,11 @@ func newIgnoringFixture(test *testing.T) (*repositoryFixture, string) {
 }
 
 // A landed, idle worktree holding a file git ignores that isn't a cache stands (#qyvh3p9): git's status shows nothing
-// of it, and the removal would take it. A make says why once and the next says nothing, the list says it each time, and
-// remove refuses it by the file and the command that deletes it, before it moves anything. In the worktree itself the
-// file keeps no move, which leaves it where it is. In its own copy of the library it keeps the one that would take the
-// copy back, before the worktree moves. With the file gone the worktree is retired.
+// of it, and the removal would take it. A make at the ceiling, here of one, says why once and the next says nothing. A
+// make under it says nothing, and its sweep says why in the log each time, as the list does, and remove refuses it by
+// the file and the command that deletes it, before it moves anything. In the worktree itself the file keeps no move,
+// which leaves it where it is. In its own copy of the library it keeps the one that would take the copy back, before
+// the worktree moves. With the file gone the worktree is retired.
 func TestAFileGitIgnoresKeepsItsWorktree(test *testing.T) {
 	test.Parallel()
 	for name, place := range map[string]string{"in the worktree": ".", "in its copy": "library"} {
@@ -48,13 +49,28 @@ func TestAFileGitIgnoresKeepsItsWorktree(test *testing.T) {
 			fixture.ageWorktree(path, 3*time.Hour)
 			why := "it holds traces/run.log, which git ignores"
 
+			whole := fixture.environment
+			fixture.environment = append(fixture.environment, worktreeCeilingVariable+"=1")
+			release := fixture.holdsSweepOff()
 			_, first, code := fixture.namedWorktree(fixture.repository, "one")
-			if code != 0 || strings.Count(first, why) != 1 || !strings.Contains(first, "though its work landed") {
-				test.Errorf("the first make exited %d, want 0 saying once why it stands:\n%s", code, first)
+			if code != 2 || strings.Count(first, why) != 1 || !strings.Contains(first, "though its work landed") {
+				test.Errorf("the first make exited %d, want 2 saying once why it stands:\n%s", code, first)
 			}
-			_, second, code := fixture.namedWorktree(fixture.repository, "two")
-			if code != 0 || strings.Contains(second, worktreePrefix+"used") {
-				test.Errorf("the second make exited %d, want 0 without a word of it:\n%s", code, second)
+			_, second, code := fixture.namedWorktree(fixture.repository, "one")
+			if code != 2 || strings.Contains(second, worktreePrefix+"used") {
+				test.Errorf("the second make exited %d, want 2 without a word of it:\n%s", code, second)
+			}
+			release()
+			fixture.environment = whole
+			for earlier, name := range []string{"one", "two"} {
+				_, under, code := fixture.namedWorktree(fixture.repository, name)
+				if code != 0 || strings.Contains(under, worktreePrefix+"used") {
+					test.Errorf("a make under the ceiling exited %d, want 0 without a word of it:\n%s", code, under)
+				}
+				if log := fixture.swept(); strings.Count(log, why) != earlier+1 ||
+					strings.Count(log, "though its work landed") != earlier+1 {
+					test.Errorf("after %d sweeps the log doesn't say why it stands as many times:\n%s", earlier+1, log)
+				}
 			}
 			fixture.standsAfter("used", true, first+second)
 			if listed, _, _ := fixture.namedWorktree(fixture.repository, "list"); !strings.Contains(listed, why) {
@@ -92,7 +108,7 @@ func TestAFileGitIgnoresKeepsItsWorktree(test *testing.T) {
 			}
 			fixture.ageWorktree(path, 3*time.Hour)
 			_, said, _ := fixture.namedWorktree(fixture.repository, "three")
-			fixture.standsAfter("used", false, said)
+			fixture.standsAfter("used", false, said+fixture.swept())
 		})
 	}
 }
@@ -112,6 +128,7 @@ func TestACacheAloneKeepsNoWorktree(test *testing.T) {
 	fixture.ageWorktree(fixture.namedWorktreePath("idle"), 3*time.Hour)
 	for name, arguments := range map[string][]string{"idle": {"new"}, "done": {"remove", "done"}} {
 		_, said, code := fixture.namedWorktree(fixture.repository, arguments...)
+		said += fixture.swept()
 		if code != 0 || strings.Contains(said, "git ignores") {
 			test.Errorf("steward worktree %v exited %d, want 0 without a word of the caches:\n%s", arguments, code,
 				said)

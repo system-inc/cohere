@@ -28,9 +28,9 @@ func (fixture *repositoryFixture) ageWorktree(path string, ago time.Duration) {
 	}
 }
 
-// A new worktree first retires each named worktree whose work has landed and that git hasn't touched for two hours,
-// saying so (#51bjpvt): one clean at origin/main and three hours idle goes. One as idle that holds a file git doesn't
-// track, and one clean and touched a minute ago, both stay.
+// A new worktree has each named worktree retired whose work has landed and that git hasn't touched for two hours
+// (#51bjpvt), and the log says so: one clean at origin/main and three hours idle goes. One as idle that holds a file
+// git doesn't track, and one clean and touched a minute ago, both stay.
 func TestANewWorktreeRetiresTheLandedIdleOnes(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -44,12 +44,13 @@ func TestANewWorktreeRetiresTheLandedIdleOnes(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
+	standardError += fixture.swept()
 	if _, statError := os.Lstat(fixture.namedWorktreePath("old")); !errors.Is(statError, fs.ErrNotExist) {
 		test.Errorf("the landed worktree idle three hours still stands (%v):\n%s", statError, standardError)
 	}
 	// Matched by the worktree's name: git names the path through /private where the test's has /tmp.
 	if !strings.Contains(standardError, "/"+worktreePrefix+"old, landed and untouched since ") {
-		test.Errorf("the new worktree doesn't say it retired the idle one:\n%s", standardError)
+		test.Errorf("the log doesn't say the idle one was retired:\n%s", standardError)
 	}
 	for _, name := range []string{"busy", "recent", "new"} {
 		if _, statError := os.Lstat(fixture.namedWorktreePath(name)); statError != nil {
@@ -111,30 +112,47 @@ func (fixture *repositoryFixture) standsAfter(name string, stands bool, said str
 	}
 }
 
-// A make retires at most three named worktrees, the oldest idle first, and then is made (#07h4w8g): git reads each one
-// whole before it goes, so retiring every idle one of hundreds would hold the hand making one long. Of five landed and
-// idle, the three idle longest go and the two idle least stay.
-func TestAMakeRetiresAtMostThreeWorktreesTheOldestFirst(test *testing.T) {
+// One sweep retires at most three named worktrees, the oldest idle first (#07h4w8g): git reads each one whole before it
+// goes, so retiring every idle one of hundreds would hold the disk for hours. A make at the ceiling retires at most
+// three as well, before it returns, saying first that it waits for that and why. Of five landed and idle, the three
+// idle longest go and the two idle least stay.
+func TestAtMostThreeWorktreesAreRetiredTheOldestFirst(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	fixture.withOrigin()
-	names := []string{"first", "second", "third", "fourth", "fifth"}
-	fixture.makeNamedWorktrees(names...)
-	for index, name := range names {
-		fixture.ageWorktree(fixture.namedWorktreePath(name), time.Duration(7-index)*time.Hour)
+	for name, atCeiling := range map[string]bool{"by a sweep": false, "at the ceiling": true} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newRepositoryFixture(test)
+			fixture.withOrigin()
+			names := []string{"first", "second", "third", "fourth", "fifth"}
+			fixture.makeNamedWorktrees(names...)
+			for index, name := range names {
+				fixture.ageWorktree(fixture.namedWorktreePath(name), time.Duration(7-index)*time.Hour)
+			}
+			if atCeiling {
+				fixture.environment = append(fixture.environment, worktreeCeilingVariable+"=5")
+				// So what is gone was retired by the make itself.
+				defer fixture.holdsSweepOff()()
+			}
+			_, said, code := fixture.namedWorktree(fixture.repository, "new")
+			if code != 0 {
+				test.Fatalf("making the new worktree exited %d:\n%s", code, said)
+			}
+			waits := strings.Index(said, "steward: this waits while up to 3 landed idle worktrees are retired first: "+
+				"5 named worktrees steward made stand, and the machine holds 5 at most ("+worktreeCeilingVariable+")\n")
+			if atCeiling && (waits < 0 || waits > strings.Index(said, "steward: retired ")) ||
+				!atCeiling && strings.Contains(said, "this waits") {
+				test.Errorf("the make says it waits, and why, before it retires any: %v, want %v:\n%s", waits >= 0,
+					atCeiling, said)
+			}
+			if !atCeiling {
+				said += fixture.swept()
+			}
+			for index, name := range names {
+				fixture.standsAfter(name, index >= 3, said)
+			}
+			fixture.standsAfter("new", true, said)
+		})
 	}
-	_, standardError, code := fixture.namedWorktree(fixture.repository, "new")
-	if code != 0 {
-		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
-	}
-	// Said before the first removal, so a hand waiting on the make doesn't read it as a hang.
-	if !strings.Contains(standardError, "steward: retiring up to 3 landed idle worktrees first\n") {
-		test.Errorf("the make doesn't say it is retiring before it does:\n%s", standardError)
-	}
-	for index, name := range names {
-		fixture.standsAfter(name, index >= 3, standardError)
-	}
-	fixture.standsAfter("new", true, standardError)
 }
 
 // Only the worktrees steward made count toward the ceiling, so the hundreds made before it marked them never lock a
@@ -179,6 +197,7 @@ func TestRetiringTakesACherryPickedWorktreeAndKeepsAnUnlandedOne(test *testing.T
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
+	standardError += fixture.swept()
 	fixture.standsAfter("picked", false, standardError)
 	fixture.standsAfter("unlanded", true, standardError)
 	_, standardError, code = fixture.namedWorktree(fixture.repository, "remove", "unlanded")
@@ -214,9 +233,13 @@ func TestRetiringTakesARecutWorktreeAndKeepsOneThatPutsAFileBack(test *testing.T
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
+	standardError += fixture.swept()
 	fixture.standsAfter("recut", false, standardError)
 	fixture.standsAfter("putback", true, standardError)
 	fixture.standsAfter("half", true, standardError)
+	if strings.Count(standardError, " standing: it holds commits origin/main doesn't\n") != 2 {
+		test.Errorf("the log doesn't say of the two left that they hold commits:\n%s", standardError)
+	}
 	_, standardError, code = fixture.namedWorktree(fixture.repository, "remove", "putback")
 	if code != 2 || !strings.Contains(standardError, "tools: back") {
 		test.Errorf("removing the worktree that puts a file back exited %d, want 2 naming its commit:\n%s", code,
@@ -224,8 +247,9 @@ func TestRetiringTakesARecutWorktreeAndKeepsOneThatPutsAFileBack(test *testing.T
 	}
 }
 
-// A make that finds a worktree's commits unlanded doesn't read it again for a day while its head stands: here its work
-// lands right after, and the next make passes it by. A day on, or once its head moves, a make reads it and retires it.
+// A sweep that finds a worktree's commits unlanded has it passed by for a day while its head stands: here its work
+// lands right after, and the next make's sweep, if it starts one, reads others alone. A day on, or once its head moves,
+// it is read again and retired.
 func TestAWorktreeFoundUnlandedIsReadAgainADayLaterOrOnceItsHeadMoves(test *testing.T) {
 	test.Parallel()
 	for name, change := range map[string]func(fixture *repositoryFixture, path string){
@@ -255,7 +279,7 @@ func TestAWorktreeFoundUnlandedIsReadAgainADayLaterOrOnceItsHeadMoves(test *test
 				if code != 0 {
 					test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 				}
-				return standardError
+				return standardError + fixture.swept()
 			}
 			fixture.standsAfter("work", true, remake())
 			fixture.commitOn(fixture.repository, map[string]string{"work.txt": "the work\n"}, "tools: landed")
@@ -374,15 +398,15 @@ func TestAWorktreeStewardRanInIsNotRetiredAsIdle(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
-	fixture.standsAfter("reading", true, standardError)
+	fixture.standsAfter("reading", true, standardError+fixture.swept())
 }
 
 // Retiring never takes work (#07h4w8g). Each worktree here is idle, holds no commit of its own but a merge, and is kept
-// on disk by a make: one with a tracked file changed and one with a file git doesn't track, which the retiring's own
-// status read passes by; one whose copied submodule checkout holds a change, which that read leaves out and only
-// retireWorktree's check sees; one whose copied submodule checkout holds a commit on its detached head that no ref
-// holds; and one whose only commit is a merge holding a conflict's resolution,
-// which has no patch id for origin/main to hold.
+// on disk by a make's sweep: one with a tracked file changed and one with a file git doesn't track, which the
+// retiring's own status read passes by; one whose copied submodule checkout holds a change, which that read leaves out
+// and only retireWorktree's check sees; one whose copied submodule checkout holds a commit on its detached head that no
+// ref holds; and one whose only commit is a merge holding a conflict's resolution, which has no patch id for
+// origin/main to hold.
 //
 // Each is kept by more than one guard: the retiring's own read, retireWorktree's checks, and the same checks again once
 // the worktree is out of its place (stillHoldsNoWork). So one guard dropped alone leaves this test green. The last is
@@ -421,8 +445,12 @@ func TestRetiringNeverTakesAWorktreeHoldingWork(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
+	log := fixture.swept()
 	for _, name := range names {
-		fixture.standsAfter(name, true, standardError)
+		fixture.standsAfter(name, true, log)
+		if !strings.Contains(log, worktreePrefix+name) {
+			test.Errorf("the log doesn't say why %s was left, so it may never have been judged:\n%s", name, log)
+		}
 	}
 }
 
@@ -475,5 +503,5 @@ func TestRetiringTakesACleanCopyAtAPinNoRefHolds(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
-	fixture.standsAfter("pinned", false, standardError)
+	fixture.standsAfter("pinned", false, standardError+fixture.swept())
 }

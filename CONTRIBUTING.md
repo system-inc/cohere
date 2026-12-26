@@ -259,20 +259,21 @@ A worktree steward removes is whole or gone: it is moved out of its place in one
 `.cohere-wt-leaving` beside it, and deleted there (`command/steward/worktree_removal.go`). When that was
 stopped, the next `steward worktree` puts it back or finishes it, and `worktree list` says so. `worktree remove` and
 `worktree archive` delete the worktree they were asked for before they return. A make or a move leaves what it takes
-out to one process in the background, as all of them leave what an earlier one left, and says which log tells how it
-went (`command/steward/worktree_deletion.go`).
+out to one process in the background, the sweep, as all of them leave what an earlier one left, and says which log tells
+how it went (`command/steward/worktree_sweep.go`).
 Each of these also refuses a worktree with a file git was told to pass changes by in, `skip-worktree` or
 `assume-unchanged`, as a sparse checkout has: an edit to one shows in no status, and git's own removal takes it.
 A removal and a retirement refuse one holding a file git ignores that isn't a cache, such as a log, for the same reason,
-and say which file and what deletes it. A make says it once, and `worktree list` every time.
-Before it makes a new one, it retires up to three named worktrees whose work has landed, by patch id, so a
-commit brought home by cherry-pick counts, and that have stood untouched for two hours, the oldest first. Untouched
+and say which file and what deletes it. The sweep's log says it each time, as `worktree list` does.
+Once it has made a new one, the sweep it starts retires up to three named worktrees whose work has landed, by patch id,
+so a commit brought home by cherry-pick counts, and that have stood untouched for two hours, the oldest first. Its log,
+`worktree-sweep.log` beside the pool's tokens, says which went and why each other it judged was left. Untouched
 means by git and by `steward`, which marks a worktree active at every command run in it and each time it is asked for by
 name. That is asked again as one is taken out of its place and once more when it is out, so one its owner takes back
 meanwhile stands. An owner who asks for it while it is out waits until it is back, ten minutes at most. When 20
-worktrees `steward` made stand on the machine (`COHERE_DEV_WORKTREE_CEILING`), it refuses to make another, naming the
-oldest idle ones to remove; worktrees made before it marked them don't count, and a move of one that stands is never
-refused.
+worktrees `steward` made stand on the machine (`COHERE_DEV_WORKTREE_CEILING`), a make retires up to three first, while
+its caller waits, and refuses to make another when that brings it no lower, naming the oldest idle ones to remove;
+worktrees made before it marked them don't count, and a move of one that stands is never refused, and retires none.
 
 `steward worktree archive <name>` archives a worktree nobody has touched for a week, whoever's it is, and takes it out
 once the archive is proven to restore it: its commits, its changes and its untracked files, compared file by file

@@ -67,7 +67,7 @@ func TestAKeptWorktreeStandsUntilItsKeepEnds(test *testing.T) {
 			test.Fatalf("keeping %s exited %d:\n%s", name, code, said)
 		}
 	}
-	fixture.standsAfter("landed", true, fixture.makes("one"))
+	fixture.standsAfter("landed", true, fixture.makes("one")+fixture.swept())
 	fixture.asksToArchive("draft", 2)
 	listed, _, _ := fixture.namedWorktree(fixture.repository, "list")
 	if strings.Count(listed, "; kept: waiting on a ruling") != 2 {
@@ -89,7 +89,7 @@ func TestAKeptWorktreeStandsUntilItsKeepEnds(test *testing.T) {
 		}
 	}
 	fixture.asksToArchive("draft", 0)
-	fixture.standsAfter("landed", false, fixture.makes("two"))
+	fixture.standsAfter("landed", false, fixture.makes("two")+fixture.swept())
 }
 
 // A worktree somebody keeps while its archive is being proven stands: here a git standing in for the machine's writes
@@ -178,7 +178,7 @@ func TestANameThatCameBackOnceMakesANewWorktreeNext(test *testing.T) {
 	fixture.git(fixture.repository, "pull", "-q", "--rebase", "origin", "main")
 	fixture.land()
 	fixture.ageWhole(path, 3*time.Hour)
-	fixture.standsAfter("draft", false, fixture.makes("beside"))
+	fixture.standsAfter("draft", false, fixture.makes("beside")+fixture.swept())
 	said := fixture.makes("draft", "--branch", "next-unit")
 	if strings.Contains(said, "was archived") || !strings.Contains(said, "created ") {
 		test.Errorf("the name that came back once handed its old draft out again:\n%s", said)
@@ -196,7 +196,7 @@ func TestAWorktreeThatStoodOnSettlesItsArchive(test *testing.T) {
 	for name, end := range map[string]func(fixture *repositoryFixture){
 		"retired": func(fixture *repositoryFixture) {
 			fixture.ageWhole(fixture.namedWorktreePath("draft"), 3*time.Hour)
-			fixture.standsAfter("draft", false, fixture.makes("beside"))
+			fixture.standsAfter("draft", false, fixture.makes("beside")+fixture.swept())
 		},
 		"moved": func(fixture *repositoryFixture) {
 			fixture.makes("draft")
@@ -265,9 +265,13 @@ func TestARestoreThatStoppedIsNeverHandedOutAsTheDraft(test *testing.T) {
 	}
 	fixture.asksToArchive("draft", 2)
 	made := fixture.makes("beside")
-	fixture.standsAfter("draft", true, made)
+	log := fixture.swept()
+	fixture.standsAfter("draft", true, log)
 	if strings.Contains(made, "holds only part of the archive") {
 		test.Errorf("a make speaks of a half-restored worktree nobody asked it about:\n%s", made)
+	}
+	if !strings.Contains(log, worktreePrefix+"draft standing: it holds only part of the archive ") {
+		test.Errorf("the log doesn't say why the half-restored worktree was left:\n%s", log)
 	}
 
 	// The commands it prints bring the draft back whole, and leave the half-restored one aside for its owner.
@@ -288,7 +292,7 @@ func TestARestoreThatStoppedIsNeverHandedOutAsTheDraft(test *testing.T) {
 	// Moved aside, it is clean, at main and idle, and its archive came back since. It still stands until its owner
 	// removes it.
 	fixture.ageWhole(aside, 8*24*time.Hour)
-	said = fixture.makes("beside_again")
+	said = fixture.makes("beside_again") + fixture.swept()
 	if !exists(aside) {
 		test.Fatalf("the half-restored worktree moved aside was taken:\n%s", said)
 	}
@@ -499,7 +503,12 @@ func TestAMarkerThatCantBeReadIsRefusedByName(test *testing.T) {
 			}
 			// Asking for it by its name marked it active.
 			fixture.ageWorktree(fixture.namedWorktreePath("clean"), 3*time.Hour)
-			fixture.standsAfter("clean", true, fixture.makes("beside"))
+			made := fixture.makes("beside") + fixture.swept()
+			fixture.standsAfter("clean", true, made)
+			if !strings.Contains(made, "clean standing: ") || !strings.Contains(made, stewardPartialMarker+
+				" can't be read whole") {
+				test.Errorf("the log doesn't name the marker that kept it:\n%s", made)
+			}
 
 			fixture.makeDraft("draft")
 			fixture.archive("draft")

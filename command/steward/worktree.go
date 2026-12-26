@@ -120,7 +120,8 @@ func namedWorktree(arguments []string) int {
 	}
 	finishRemovals(mainCheckout)
 	// As the verb ends, however it does, so what an earlier one left is deleted though this one is refused.
-	defer startDeleter(mainCheckout)
+	making := false
+	defer func() { startSweep(mainCheckout, making) }()
 	base, code := fetchOriginMain(mainCheckout)
 	if code != 0 {
 		return code
@@ -143,8 +144,9 @@ func namedWorktree(arguments []string) int {
 				"takes no --branch; bring it back with steward worktree %s, then start a branch in it\n", name, name)
 			return 2
 		}
-		// A worktree made or brought back is one more on the machine, so the landed and idle are retired first, and the
-		// ceiling holds (#51bjpvt). A move adds none.
+		// A worktree made or brought back is one more on the machine, so the ceiling holds, and the landed and idle are
+		// retired (#51bjpvt): by the sweep, or first when it stands at the ceiling. A move adds none, and retires none.
+		making = true
 		if code := checkWorktreeCeiling(mainCheckout, base, path); code != 0 {
 			return code
 		}
@@ -830,7 +832,7 @@ func removeNamedWorktree(arguments []string) int {
 	}
 	finishRemovals(mainCheckout)
 	// This one's own files go before it returns. What an earlier steward left isn't this caller's to wait for.
-	defer startDeleter(mainCheckout)
+	defer startSweep(mainCheckout, false)
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to remove\n", name, path)
 		return 2

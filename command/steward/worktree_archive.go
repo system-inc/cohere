@@ -104,7 +104,7 @@ func archiveNamedWorktree(arguments []string) int {
 	}
 	finishRemovals(mainCheckout)
 	// Its own files go before it returns, as a removal's do, and what an earlier steward left goes in the background.
-	defer startDeleter(mainCheckout)
+	defer startSweep(mainCheckout, false)
 	if registered, registeredError := isWorktreeOf(mainCheckout, path); registeredError != nil || !registered {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to archive%s\n", name, path,
 			unlessNil(registeredError))
