@@ -43,6 +43,10 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
     }
     export const createSlice: <S, R extends SliceCaseReducers<S>>(options: SliceOptions<S, R>) => { caseReducers: R };
 
+    export function inOrder<S, R extends CaseReducer<S>[]>(state: S, reducers: R): R;
+    export function reducersOf<S, R extends SliceCaseReducers<S>>(state: S, reducers: Validated<S, R>): R;
+    export class Slice<S, R extends SliceCaseReducers<S>> { constructor(options: SliceOptions<S, R>); caseReducers: R }
+    export function oneOf<S, F extends CaseReducer<S>>(state: S, options: { reducer: F }): F;
     export function inSteps<S>(state: S, steps: ((state: Draft<S>) => number)[]): S;
     export function named<S>(name: string, state: S, options: { step(state: Draft<S>): number }): S;
     export function mixed<S>(
@@ -69,7 +73,8 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
 `
 
 // callerDataMutationDraftImports are the names a row may use of the library, and the shapes of its state.
-const callerDataMutationDraftImports = `import { createSlice, inSteps, named, mixed, Store } from 'drafts';
+const callerDataMutationDraftImports = `import { createSlice, inOrder, reducersOf, Slice, oneOf } from 'drafts';
+import { inSteps, named, mixed, Store } from 'drafts';
 import { answers, beside, usually } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers } from 'drafts';
@@ -177,8 +182,21 @@ func TestALibrarysDraftMayBeWrittenTo(test *testing.T) {
 		},
 		"options that satisfy a type": {
 			"export const slice = createSlice({ name: 'board', initialState: board, reducers: { " +
-				"added(state: BoardType) { state.tasks.push(more); } } satisfies SliceCaseReducers<BoardType> " +
+				"added(state: BoardType) { state.tasks.push(more); } } satisfies Record<string, unknown> " +
 				"});", push,
+		},
+		"a list of reducers that keep their own types": {
+			"export const kept = inOrder(board, [(state: BoardType) => { state.tasks.push(more); }]);", push,
+		},
+		"reducers that aren't the first argument": {
+			"export const kept = reducersOf(board, { added(state: BoardType) { state.tasks.push(more); } });", push,
+		},
+		"one reducer that keeps its own type": {
+			"export const kept = oneOf(board, { reducer(state: BoardType) { state.tasks.push(more); } });", push,
+		},
+		"reducers handed to a class": {
+			"export const kept = new Slice({ name: 'board', initialState: board, " +
+				"reducers: { added(state: BoardType) { state.tasks.push(more); } } });", push,
 		},
 		"a list of steps": {
 			"export const next = inSteps(board, [(state: BoardType) => state.tasks.push(more)]);", push,
