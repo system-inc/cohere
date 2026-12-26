@@ -145,6 +145,7 @@ func TestCarryFindsWhatACommentCoversAfterARepair(test *testing.T) {
 			"a;\n§// c\nd(§e);\n// c i\nd(e);\n"},
 		{"another that says a word of it", "a; // f\n// h\nd(b);\n§// c h\nd(§e);\n",
 			"a;\n// h\nd(b);\n§// c h\n§d(§g);\n"},
+		{"an empty comment beside it", "a; // f\n//\nb;\n§// c\nd(§e);\n", "a;\n//\nb;\n§// c\n§d(§g);\n"},
 		{"two empty comments", "a;\n§//\nd(§e);\n// c\n", "a;\n§//\nd(§e);\n"},
 		{"the comment is gone", "a; // f\n§// c\nd(§e);\n", "a; // f\nd(e);\n"},
 		{"the code is gone", "§// c\n§d;", "// c"},
