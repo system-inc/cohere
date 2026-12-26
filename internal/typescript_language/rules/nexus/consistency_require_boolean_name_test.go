@@ -630,6 +630,40 @@ func TestConsistencyRequireBooleanNameTrustsEachVerb(test *testing.T) {
 	}
 }
 
+// A name that opens with even if and says what may hold tells the act to go ahead anyway, so it is a command wherever
+// one may be (#amebs15).
+func TestConsistencyRequireBooleanNameLeavesEvenIfAndWhatMayHold(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a type's member and a class's",
+			source: `export interface CancelInterface { title: string; evenIfShipped?: boolean; evenIfAnothersCard: boolean }
+export class Cancel { evenIfShipped = true; }`,
+			want: []string{},
+		},
+		{
+			name:   "a key of an untyped literal, quoted or not",
+			source: `export const cancel = { title: 'Order', evenIfShipped: true, 'evenIfAnothersCard': false };`,
+			want:   []string{},
+		},
+	})
+	runInstructionCases(test, []instructionCase{
+		{
+			name: "a schema's field, unmarked and marked",
+			source: `export const CancelFields = {
+    evenIfShipped: Schema.boolean(),
+    evenIfAnothersCard: Schema.boolean().instruction(),
+};`,
+			want: []string{},
+		},
+		{
+			name:   "a schema's field that stops at even if",
+			source: `export const CancelFields = { evenIf: Schema.boolean() };`,
+			want:   []string{"fieldQuestion evenIf"},
+		},
+	})
+}
+
 // A noun and how it went is state, though the noun is one of the verbs. A verb by itself says nothing of what it acts
 // on, and a word that as often names a thing, says how one is, or says what is true of it opens no order.
 func TestConsistencyRequireBooleanNameReportsANounAndHowItWent(test *testing.T) {
@@ -652,13 +686,15 @@ func TestConsistencyRequireBooleanNameReportsANounAndHowItWent(test *testing.T) 
 }
 
 // A name that only looks like a command is state, and is asked for a question: another form of the verb, the verb by
-// itself, a verb that names a state as well, and any name that says should, did or was.
+// itself, a verb that names a state as well, even or if without the other or with nothing after them, and any name
+// that says should, did or was.
 func TestConsistencyRequireBooleanNameReportsWhatIsNoCommand(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{
 		"showsWritten", "enabled", "enabledSorting", "allowed", "hidden", "show", "enable", "hide",
 		"open", "openPanel", "close", "closePanel", "clear", "clearFilters", "clean", "cleanOutput",
 		"empty", "emptyRows", "complete", "completeRows", "resetPending",
+		"even", "evenIf", "evenRows", "evenWhenShipped", "evenlySpaced", "ifShipped", "paidIfShipped",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -671,8 +707,11 @@ func TestConsistencyRequireBooleanNameReportsWhatIsNoCommand(test *testing.T) {
 		{
 			name: "a word no boolean says, after the verb",
 			source: `export interface ColumnInterface { showShouldWrap: boolean; hideDidLoad: boolean;
-    keepWasSet: boolean }`,
-			want: []string{"refusedWord showShouldWrap", "refusedWord hideDidLoad", "refusedWord keepWasSet"},
+    keepWasSet: boolean; evenIfWasShipped: boolean }`,
+			want: []string{
+				"refusedWord showShouldWrap", "refusedWord hideDidLoad", "refusedWord keepWasSet",
+				"refusedWord evenIfWasShipped",
+			},
 		},
 		{
 			name:     "a component's property that reports its changes",
@@ -683,6 +722,16 @@ func TestConsistencyRequireBooleanNameReportsWhatIsNoCommand(test *testing.T) {
 }
 export function Panel(properties: PanelProperties) { return <div>{String(properties.showPreview)}</div>; }`,
 			want: []string{"changeHandler showPreview"},
+		},
+		{
+			name:     "a component's property that opens with even if and reports its changes",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties {
+    evenIfOpen: boolean;
+    onEvenIfOpenChange(isEven: boolean): void;
+}
+export function Panel(properties: PanelProperties) { return <div>{String(properties.evenIfOpen)}</div>; }`,
+			want: []string{"changeHandler evenIfOpen"},
 		},
 	})
 }

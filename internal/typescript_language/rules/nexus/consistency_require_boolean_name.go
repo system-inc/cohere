@@ -154,8 +154,9 @@ const (
 // `showsWritten` and `show` by itself are still asked for a question. What follows the verb isn't read. After show a
 // participle is usually an instruction, `showArchived`, so one there is no sign of state, but after a verb that names a
 // thing that happens too, a last word that says how it went is, `loadFailed` and `pauseRequested` (booleanNounVerbs).
-// The verbs are a few hundred ordinary ones (boolean_command_verbs.go). A field's `.instruction()` is for a name whose
-// words don't tell, `overnightDelivery`.
+// The verbs are a few hundred ordinary ones (boolean_command_verbs.go). A name that opens with `even if` and at least
+// one more word, `evenIfShipped`, is a command as well, since it says to go ahead although something stands in the way.
+// A field's `.instruction()` is for a name whose words don't tell, `overnightDelivery`.
 //
 // A component's own properties hold both kinds side by side, state like `isOpen` and instructions like `showHeader` and
 // `closeOnSelect`, and one thing in the type tells them apart: a boolean with a change handler of its own beside it,

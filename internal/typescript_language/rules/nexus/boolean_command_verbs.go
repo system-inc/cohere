@@ -14,6 +14,8 @@ import (
 // as often names a thing, `email`, `account`, `vote`, `block` and `track`, or says how something is, `open`, `clear`,
 // `clean`, `close`, `empty`, `complete` and `read`, so `emailVerified` and `readOnly` are asked for a question. So are
 // the verbs that say what is true rather than what to do, `need`, `want`, `contain` and `support`.
+//
+// A name that opens with `even if` and goes on, `evenIfShipped`, is an order with no verb: go ahead although it holds.
 
 // booleanVerbSet is a set of the words of verbs.
 func booleanVerbSet(verbs string) map[string]bool {
@@ -76,13 +78,17 @@ var (
 )
 
 // isBooleanCommand reports a name that says what to do and to what, one of booleanCommandVerbs and at least one more
-// word, unless the two together say how something went, `loadFailed`.
+// word, unless the two together say how something went, `loadFailed`. One that opens with `even if` and at least one
+// more word, `evenIfShipped`, is a command too.
 func isBooleanCommand(name string) bool {
 	words := file_name_words.WordsOf(name)
 	if len(words) < 2 {
 		return false
 	}
 	verb := strings.ToLower(words[0])
+	if verb == "even" && strings.ToLower(words[1]) == "if" {
+		return len(words) > 2
+	}
 	return booleanCommandVerbs[verb] &&
 		!(booleanNounVerbs[verb] && len(words) == 2 && booleanOutcomeWords[strings.ToLower(words[1])])
 }
