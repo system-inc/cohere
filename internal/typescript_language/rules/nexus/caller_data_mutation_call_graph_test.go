@@ -111,6 +111,17 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 			"function run(entry: EntryInterface): boolean { const made: unknown = new Shelf(entry); return made instanceof Shelf; }",
 			"use(Left);",
 		}, nil, []string{"handed on Row", "run calls Shelf"}},
+		{"a function and a method with overloads, whose signatures hand them to nobody", []string{
+			"function strip(entry: EntryInterface): void;",
+			"function strip(entry: EntryInterface, at: number): void;",
+			"function strip(entry: EntryInterface, at = 0): void { entry.position = at; }",
+			"class Shelf {",
+			"    tidy(entry: EntryInterface): void;",
+			"    tidy(entry: EntryInterface, at: number): void;",
+			"    tidy(entry: EntryInterface, at = 0): void { strip(entry, at); }",
+			"    clear(entry: EntryInterface): void { this.tidy(entry); }",
+			"}",
+		}, []string{"clear calls tidy", "tidy calls strip"}, []string{"clear calls tidy", "tidy calls strip"}},
 		{"two functions of one name, each called where it's in sight", []string{
 			"const strip = (entry: EntryInterface): void => { use(entry); };",
 			"function tidy(entry: EntryInterface): void { strip(entry); }",
