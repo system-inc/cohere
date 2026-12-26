@@ -80,18 +80,9 @@ func WalkGoverned(
 				break
 			}
 		}
-		marker := filepath.Join(repository, ".git")
-		if information, statError := os.Stat(marker); statError == nil {
-			if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-				walk.IgnoreFiles = gitignore.AppendLookedFor(walk.IgnoreFiles, reads, excludePath)
-			}
-		}
-		if repositoryMatcher.IndexFile() != "" {
-			walk.IgnoreFiles = gitignore.AppendLookedFor(walk.IgnoreFiles, reads,
-				repositoryMatcher.IndexFile())
-			if repositoryMatcher.IndexFallback() == nil {
-				walk.Index, walk.IndexRoot = repositoryMatcher.IndexFile(), repositoryMatcher.Root()
-			}
+		walk.IgnoreFiles = append(walk.IgnoreFiles, repositoryMatcher.RepositoryFiles()...)
+		if repositoryMatcher.IndexFallback() == nil {
+			walk.Index, walk.IndexRoot = repositoryMatcher.IndexFile(), repositoryMatcher.Root()
 		}
 	}
 	pending := []GovernedDirectory{{

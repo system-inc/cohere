@@ -286,15 +286,8 @@ func newWalkerGovernedBy(
 			break
 		}
 	}
-	marker := filepath.Join(repository, ".git")
-	if information, statError := os.Stat(marker); statError == nil {
-		if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-			enumeration.IgnoreFiles = gitignore.AppendLookedFor(enumeration.IgnoreFiles, reads, excludePath)
-		}
-	}
+	enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, repositoryMatcher.RepositoryFiles()...)
 	if repositoryMatcher.IndexFile() != "" {
-		enumeration.IgnoreFiles = gitignore.AppendLookedFor(enumeration.IgnoreFiles, reads,
-			repositoryMatcher.IndexFile())
 		if fallback := repositoryMatcher.IndexFallback(); fallback != nil {
 			enumeration.IndexFallback = fallback.Error()
 		} else {
