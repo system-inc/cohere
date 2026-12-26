@@ -623,11 +623,6 @@ func (graph *Graph) Workers() int {
 		return 1
 	}
 
-	checkerCount := defaultCheckerCount()
-	if requested := graph.Program.Options().Checkers; requested != nil {
-		checkerCount = *requested
-	}
-
 	// The clamp is upstream's, reproduced rather than approximated, because agreeing with the
 	// compiler is the entire point of this function. It caps at the file count for the obvious reason
 	// that a fifth checker on a four-file program has nothing to check, and at 256 as a ceiling.
@@ -637,7 +632,19 @@ func (graph *Graph) Workers() int {
 	// instance than the one they would be handed. Types from two checkers cannot be mixed, so that is
 	// wrong answers rather than wasted goroutines. Measured: Workers() returned 100 against
 	// upstream's 64 before this.
-	return max(min(checkerCount, len(graph.Program.GetSourceFiles()), 256), 1)
+	return max(min(graph.CheckersAsked(), len(graph.Program.GetSourceFiles()), 256), 1)
+}
+
+// CheckersAsked is how many checkers the program was built to have, whatever its files. A few types read otherwise on
+// another number of them (defaultCheckerCount), so an answer kept by a run on one is no answer for a run on twelve.
+func (graph *Graph) CheckersAsked() int {
+	if graph.Program.SingleThreaded() {
+		return 1
+	}
+	if requested := graph.Program.Options().Checkers; requested != nil {
+		return *requested
+	}
+	return defaultCheckerCount
 }
 
 // IsOptionsDiagnostic reports whether a diagnostic is about the compiler options rather than about
