@@ -14,7 +14,7 @@ import (
 )
 
 const layoutDriftAdvice = "\n" +
-	"The mirror in shim/checker/shim.go has drifted from upstream's layout, so this accessor is " +
+	"The mirror in shim/checker has drifted from upstream's layout, so this accessor is " +
 	"reading a different field.\n" +
 	"Two causes are worth separating. If `go run ./internal/typescript_language/tools/generate_shims` now refuses, " +
 	"a substitution in shim/checker/extra-shim.json no longer matches the size or alignment of the upstream type it " +
@@ -26,7 +26,7 @@ const layoutDriftAdvice = "\n" +
 // TestShimFieldAccessorsReadTheFieldsTheyName guards every shim accessor that is reached through an
 // unsafe pointer cast rather than through a method.
 //
-// `shim/checker/shim.go` mirrors five upstream structs and reads sixteen of their fields by casting
+// `shim/checker` mirrors five upstream structs and reads sixteen of their fields by casting
 // the real struct to that mirror. Those sixteen are the whole unsafe surface: every other accessor in
 // the file is a `//go:linkname` to an upstream method and reads nothing by offset. The cast is only
 // correct while the mirror reproduces upstream's field offsets exactly, and nothing about it fails
@@ -442,7 +442,7 @@ func TestShimFlowTypeOfReferenceNarrowsAlongTheChainItIsHanded(test *testing.T) 
 		got := checker.CheckerGetFlowTypeOfReferenceEx(fileChecker, reference, declared, declared, function, chain.flow)
 		if got == nil || fileChecker.TypeToString(got) != chain.want {
 			test.Fatalf("CheckerGetFlowTypeOfReferenceEx along %s narrowed `value` to %q, want %q. The linkname in "+
-				"shim/checker/shim.go no longer matches upstream's getFlowTypeOfReferenceEx; regenerate it with "+
+				"shim/checker no longer matches upstream's getFlowTypeOfReferenceEx; regenerate it with "+
 				"`go run ./internal/typescript_language/tools/generate_shims`", chain.name, typeName(fileChecker, got),
 				chain.want)
 		}
