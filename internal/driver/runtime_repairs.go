@@ -352,6 +352,7 @@ func askRuntime(
 		Roots:                 runtime.programRoots,
 		ProjectFileNames:      projectFileNamesOf(hold.graph),
 		ContentPack:           openContentPack(hold.invocation, hold.location.Root),
+		LibraryParses:         hold.invocation.libraryParses,
 	}
 	built, buildError := program.Build(options)
 	if buildError != nil {

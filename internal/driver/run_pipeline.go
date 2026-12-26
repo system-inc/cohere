@@ -122,6 +122,7 @@ func (pipeline *runPipeline) build(
 			Yielded:               pipeline.yield.yieldedFiles(),
 			OtherProjects:         pipeline.yield.OtherProjects,
 			Listings:              invocation.discoveredListings,
+			LibraryParses:         invocation.libraryParses,
 		})
 		if buildError != nil {
 			// A program that fails to build is a loud failure and never an empty result. An empty file list

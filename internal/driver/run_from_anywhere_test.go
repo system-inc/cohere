@@ -16,6 +16,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // incrementalFixtureConfiguration is a tsconfig that names a build-info path inside the project, so a test can watch
@@ -319,6 +320,10 @@ func runInProcessApartAs(
 	return readForTest(test, output.Name()), readForTest(test, errorsFile.Name()), exitCode
 }
 
+// testLibraryParses is TypeScript's own library files, parsed once for every run in this process. A cohere a test
+// builds and starts shares nothing, and parses them itself as a released one does.
+var testLibraryParses = program.NewLibraryParses()
+
 // inProcessHomes is each test's own home for its runs in process, made on its first run and kept for the rest, so a
 // test's later run finds what its earlier ones left there and no other test's.
 var inProcessHomes = struct {
@@ -426,6 +431,7 @@ func runRequestForTest(
 	}
 	invocation := newRequestInvocation(request)
 	invocation.afterBuild, invocation.afterSettings = run.afterBuild, run.afterSettings
+	invocation.libraryParses = testLibraryParses
 	if run.afterSettingsAhead != nil {
 		invocation.afterBuild = func(string) {
 			if invocation.nestedSettingsAhead.countRead() == 0 {

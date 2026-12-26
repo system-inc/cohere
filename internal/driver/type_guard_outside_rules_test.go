@@ -17,7 +17,8 @@ import (
 // was filled, so a fix that broke such a file could be written, and an error that stood in one be taken for a fix's.
 //
 // So each project is run after every kind of run that can fill the cache, by every kind that can read it, with few of
-// its files fixed and with most, and with the cache filled when the fixed files held what the fixes make of them.
+// its files fixed and with most, and with the cache filled when the fixed files held what the fixes make of them. One
+// project is filled for all the runs that follow it, and each starts from a copy.
 func TestTheGuardAnswersAlikeForAFileOutsideTheProject(test *testing.T) {
 	test.Parallel()
 	const tsconfig = `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
@@ -80,62 +81,78 @@ func TestTheGuardAnswersAlikeForAFileOutsideTheProject(test *testing.T) {
 		{"an error that stood in an installed file", standingInstalled, guardedCounter, guardedCounter, 0},
 	} {
 		for _, filling := range [][]string{nil, {"--fix"}, {"--no-fix"}} {
-			for _, arguments := range [][]string{
-				nil, {"--fix"}, {"--fix", "--types"}, {"--no-fix"}, {"--no-cache"}, {"--no-fix", "--no-cache"},
-			} {
-				name := strings.Join(slices.Concat([]string{testCase.name + ": cohere"}, filling, []string{"then"},
-					arguments), " ")
-				test.Run(name, func(test *testing.T) {
-					test.Parallel()
-					files := otherFiles(testCase.filled)
-					files["tsconfig.json"] = tsconfig
-					for name, text := range testCase.files {
-						files[name] = text
-					}
-					root := writeGuardedProject(test, files)
-					runInProcess(test, root, nil, filling...)
-					// Whatever that run wrote is taken back, and one more file moves, so the run is not a replay.
-					writeTree(test, root, testCase.files)
-					writeTree(test, root, otherFiles(testCase.others))
-					writeTree(test, root, map[string]string{
-						"src/Use.ts": testCase.files["src/Use.ts"] + "export const more = 1;\n",
-					})
-
-					output, code := runInProcess(test, root, nil, slices.Concat(arguments, []string{"--verbose"})...)
-					// A fix held is something still wrong. A run that wrote one unseen could exit 0 over it.
-					if testCase.held != 0 && code != 1 {
-						test.Errorf("the run exited %d with a fix held, want 1", code)
-					}
-					held := strings.Count(output, "· not fixed: ")
-					if testCase.held != unsaid && held != testCase.held {
-						test.Errorf("%d findings say they weren't fixed, want %d", held, testCase.held)
-					}
-					// An error that stood is asked of the program before the fixes, with no search for its cause.
-					if testCase.held == 0 && strings.Contains(output, " trial") {
-						test.Error("the guard searched for the cause of an error that stood")
-					}
-					for name, text := range testCase.files {
-						if name == "src/Use.ts" {
-							continue
-						}
-						if got := readForTest(test, filepath.Join(root, name)); got != text {
-							test.Errorf("%s holds:\n%s\nwant it as it was", name, got)
-						}
-					}
-					want := guardedCounterFixed
-					if slices.Contains(arguments, "--no-fix") {
-						want = testCase.others
-					}
-					for name := range otherFiles("") {
-						if got := readForTest(test, filepath.Join(root, name)); got != want {
-							test.Errorf("%s holds:\n%s\nwant:\n%s", name, got, want)
-						}
-					}
-					if test.Failed() {
-						test.Log(output)
-					}
+			name := strings.Join(append([]string{testCase.name + ": cohere"}, filling...), " ")
+			test.Run(name, func(test *testing.T) {
+				test.Parallel()
+				files := otherFiles(testCase.filled)
+				files["tsconfig.json"] = tsconfig
+				maps.Copy(files, testCase.files)
+				filled := writeGuardedProject(test, files)
+				runInProcess(test, filled, nil, filling...)
+				// Whatever that run wrote is taken back, and one more file moves, so the run after is not a replay.
+				writeTree(test, filled, testCase.files)
+				writeTree(test, filled, otherFiles(testCase.others))
+				writeTree(test, filled, map[string]string{
+					"src/Use.ts": testCase.files["src/Use.ts"] + "export const more = 1;\n",
 				})
-			}
+
+				runs := [][]string{nil, {"--fix"}, {"--fix", "--types"}, {"--no-fix"}}
+				// A run with no cache reads nothing the filling left there, so it is asked after one filling alone: the
+				// plain one, which also formats the settings files and so leaves the most outside the cache.
+				if filling == nil {
+					runs = append(runs, []string{"--no-cache"}, []string{"--no-fix", "--no-cache"})
+				}
+				for _, arguments := range runs {
+					test.Run(strings.Join(append([]string{"then"}, arguments...), " "), func(test *testing.T) {
+						test.Parallel()
+						// Each run starts from the project as it was filled, whose cache a copy keeps.
+						root := filepath.Join(realPathIn(test, test.TempDir(), "."), "copied")
+						copyTree(test, filled, root)
+
+						verbose := slices.Concat(arguments, []string{"--verbose"})
+						output, code := runInProcess(test, root, nil, verbose...)
+						// A copy that lost its cache would make each of these a run with none. A run that writes
+						// nothing, after one that wrote nothing, says what it replayed, wherever the project parses.
+						wroteNothing := slices.Contains(filling, "--no-fix") && testCase.filled == testCase.others
+						if wroteNothing && slices.Equal(arguments, filling) && testCase.held != unsaid &&
+							!strings.Contains(output, "replayed from cache") {
+							test.Error("the run replayed nothing, so its copy of the project lost the cache")
+						}
+						// A fix held is something still wrong. A run that wrote one unseen could exit 0 over it.
+						if testCase.held != 0 && code != 1 {
+							test.Errorf("the run exited %d with a fix held, want 1", code)
+						}
+						held := strings.Count(output, "· not fixed: ")
+						if testCase.held != unsaid && held != testCase.held {
+							test.Errorf("%d findings say they weren't fixed, want %d", held, testCase.held)
+						}
+						// An error that stood is asked of the program before the fixes, with no search for its cause.
+						if testCase.held == 0 && strings.Contains(output, " trial") {
+							test.Error("the guard searched for the cause of an error that stood")
+						}
+						for name, text := range testCase.files {
+							if name == "src/Use.ts" {
+								continue
+							}
+							if got := readForTest(test, filepath.Join(root, name)); got != text {
+								test.Errorf("%s holds:\n%s\nwant it as it was", name, got)
+							}
+						}
+						want := guardedCounterFixed
+						if slices.Contains(arguments, "--no-fix") {
+							want = testCase.others
+						}
+						for name := range otherFiles("") {
+							if got := readForTest(test, filepath.Join(root, name)); got != want {
+								test.Errorf("%s holds:\n%s\nwant:\n%s", name, got, want)
+							}
+						}
+						if test.Failed() {
+							test.Log(output)
+						}
+					})
+				}
+			})
 		}
 	}
 }

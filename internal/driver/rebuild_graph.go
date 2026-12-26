@@ -43,6 +43,7 @@ func rebuildGraph(
 		OtherProjects:         yield.OtherProjects,
 		Overlay:               overlay,
 		Inputs:                inputs,
+		LibraryParses:         invocation.libraryParses,
 	})
 	if buildError != nil {
 		return nil, time.Since(start), buildError

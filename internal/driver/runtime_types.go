@@ -223,6 +223,7 @@ func checkRuntimes(
 			ContentPack:           openContentPack(invocation, location.Root),
 			Yielded:               yield.yieldedFiles(),
 			OtherProjects:         yield.OtherProjects,
+			LibraryParses:         invocation.libraryParses,
 		})
 		if buildError != nil {
 			return runtimePrograms{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(),

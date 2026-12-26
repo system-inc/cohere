@@ -127,6 +127,7 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 		FallbackModules:       cohereFallbackModules(),
 		CurrentDirectory:      base,
 		SingleThreaded:        *singleThreaded,
+		LibraryParses:         invocation.libraryParses,
 	})
 	if buildError != nil {
 		// A program that fails to build is a loud failure and never an empty result, for the same

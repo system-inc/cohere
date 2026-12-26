@@ -164,6 +164,7 @@ func stdinProposals(
 		Batch:                 batchFiles,
 		BatchParses:           batchParses,
 		Overlay:               map[string]string{path: text},
+		LibraryParses:         invocation.libraryParses,
 	})
 	if buildError != nil {
 		return nil, nil, nil, fmt.Errorf("building the type graph: %w", buildError)
