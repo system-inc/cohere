@@ -45,30 +45,31 @@ func callerDataMutationCopyOf(written *ast.Node, depth int, property string) cal
 	return callerDataMutationHanded{written, depth, property, callerDataMutationCopied}
 }
 
-// origin is what the value is reached from, by a walk that goes on through its expression.
-func (from callerDataMutationHanded) origin(
+// origins is everything the value is reached from, by a walk that goes on through its expression.
+func (from callerDataMutationHanded) origins(
 	ruleContext rule.Context,
 	walk *callerDataMutationWalk,
-) *callerDataMutationReached {
+) []callerDataMutationReached {
 	return from.through(
-		correctnessNoCallerDataMutationOrigin(ruleContext, from.expression, from.depth, from.property, walk),
+		correctnessNoCallerDataMutationOrigins(ruleContext, from.expression, from.depth, from.property, walk),
 	)
 }
 
 // through is what a value is reached from, told apart by this last step to it: a copy is handed on as one until a part
 // is taken out of it, which is the caller's own again. Of a copy of a copy, the first one made says what is shared.
-func (from callerDataMutationHanded) through(reached *callerDataMutationReached) *callerDataMutationReached {
-	if reached == nil {
-		return nil
+func (from callerDataMutationHanded) through(sources []callerDataMutationReached) []callerDataMutationReached {
+	if from.step == callerDataMutationSame {
+		return sources
 	}
-	arrived := *reached
-	switch from.step {
-	case callerDataMutationTaken:
-		arrived.isCopy, arrived.shared = false, ""
-	case callerDataMutationCopied:
-		if !arrived.isCopy {
-			arrived.isCopy, arrived.shared = true, from.property
+	var arrived []callerDataMutationReached
+	for _, reached := range sources {
+		switch {
+		case from.step == callerDataMutationTaken:
+			reached.isCopy, reached.shared = false, ""
+		case !reached.isCopy:
+			reached.isCopy, reached.shared = true, from.property
 		}
+		arrived = callerDataMutationJoined(arrived, []callerDataMutationReached{reached})
 	}
-	return &arrived
+	return arrived
 }

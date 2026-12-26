@@ -11,17 +11,18 @@ import (
 )
 
 // callerDataMutationGraphProbe reports what a call graph holds of the subject file, a finding for each call, `outer
-// calls inner`, where `the module` is the top level, and one for each function handed on or exported.
+// calls inner`, where `the module` is the top level, and one for each function handed on, run by a method or exported.
 func callerDataMutationGraphProbe(
-	graphOf func(ruleContext rule.Context) *callerDataMutationCallGraph,
+	graphOf func(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph,
 ) rule.Rule[rule.NoOptions] {
 	return rule.Rule[rule.NoOptions]{
 		Name:             "test/caller-data-mutation-graph",
 		NeedsTypeChecker: true,
+		ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			return rule.Listeners{
 				ast.KindSourceFile: func(node *ast.Node) {
-					graph := graphOf(ruleContext)
+					graph := graphOf(ruleContext, ruleContext.Program)
 					for call, callee := range graph.callee {
 						caller := "the module"
 						if graph.caller[call] != nil {
@@ -34,6 +35,11 @@ func callerDataMutationGraphProbe(
 					for function := range graph.escapes {
 						ruleContext.ReportNode(function, rule.Message{
 							Id: "handed on " + callerDataMutationNameOf(function).Text(),
+						})
+					}
+					for function := range graph.runs {
+						ruleContext.ReportNode(function, rule.Message{
+							Id: "run by a method " + callerDataMutationNameOf(function).Text(),
 						})
 					}
 					for function := range graph.exported {
@@ -80,7 +86,7 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 		{"an arrow that calls itself", []string{
 			"const walk = (entry: EntryInterface): void => { if(entry.child) walk(entry.child); };",
 		}, nil, []string{"walk calls walk"}},
-		{"a function handed on, by its name, in an object, through a method of its own", []string{
+		{"a function handed on, by its name to a method, in an object, through a method of its own", []string{
 			"const first = (entry: EntryInterface): void => { use(entry); };",
 			"const second = (entry: EntryInterface): void => { use(entry); };",
 			"function third(entry: EntryInterface): void { use(entry); }",
@@ -89,7 +95,7 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 			"    use({ second });",
 			"    third.call(null, entries[0]!);",
 			"}",
-		}, []string{"handed on third"}, []string{"handed on first", "handed on second", "handed on third"}},
+		}, []string{"handed on third"}, []string{"handed on second", "handed on third", "run by a method first"}},
 		{"a function exported by a statement of its own, which hands it to nobody here", []string{
 			"const first = (entry: EntryInterface): void => { use(entry); };",
 			"function second(entry: EntryInterface): void { use(entry); }",
@@ -98,6 +104,29 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 			"export default third;",
 		}, []string{"exported second", "exported third"},
 			[]string{"exported first", "exported second", "exported third"}},
+		{"a class's constructor, which a `new` calls and nothing else", []string{
+			"class Shelf { static count = 0; constructor(entry: EntryInterface) { use(entry); Shelf.count += 1; } }",
+			"class Row { constructor(entry: EntryInterface) { use(entry); } }",
+			"class Left extends Row {}",
+			"function run(entry: EntryInterface): boolean { const made: unknown = new Shelf(entry); return made instanceof Shelf; }",
+			"use(Left);",
+		}, nil, []string{"handed on Row", "run calls Shelf"}},
+		{"a function and a method with overloads, whose signatures hand them to nobody", []string{
+			"function strip(entry: EntryInterface): void;",
+			"function strip(entry: EntryInterface, at: number): void;",
+			"function strip(entry: EntryInterface, at = 0): void { entry.position = at; }",
+			"class Shelf {",
+			"    tidy(entry: EntryInterface): void;",
+			"    tidy(entry: EntryInterface, at: number): void;",
+			"    tidy(entry: EntryInterface, at = 0): void { strip(entry, at); }",
+			"    clear(entry: EntryInterface): void { this.tidy(entry); }",
+			"}",
+		}, []string{"clear calls tidy", "tidy calls strip"}, []string{"clear calls tidy", "tidy calls strip"}},
+		{"a class and a function in a `const`, each with a name of its own inside itself", []string{
+			"const Shelf = class Inner { constructor(entry: EntryInterface) { if(entry.child) new Inner(entry.child); } };",
+			"const walk = function visit(entry: EntryInterface): void { if(entry.child) visit(entry.child); };",
+			"function run(entry: EntryInterface): void { new Shelf(entry); walk(entry); }",
+		}, nil, []string{"Shelf calls Shelf", "run calls Shelf", "run calls walk", "walk calls walk"}},
 		{"two functions of one name, each called where it's in sight", []string{
 			"const strip = (entry: EntryInterface): void => { use(entry); };",
 			"function tidy(entry: EntryInterface): void { strip(entry); }",
@@ -105,7 +134,7 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 		}, nil, []string{"tidy calls strip"}},
 	} {
 		for graphName, asked := range map[string]struct {
-			graphOf func(ruleContext rule.Context) *callerDataMutationCallGraph
+			graphOf func(ruleContext rule.Context, program rule.Program) *callerDataMutationCallGraph
 			want    []string
 		}{
 			"declarations": {callerDataMutationCallGraphOf, testCase.declared},

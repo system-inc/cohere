@@ -10667,7 +10667,7 @@
             "origin": "own",
             "category": "correctness",
             "typeAware": true,
-            "messageIds": ["callerDataHandedOn", "callerDataMutation", "contractTag", "sharedInsideCopy"],
+            "messageIds": ["callerDataHandedOn", "callerDataWritten", "contractTag", "sharedInsideCopy"],
             "sets": [
                 {
                     "set": "cohere:next",

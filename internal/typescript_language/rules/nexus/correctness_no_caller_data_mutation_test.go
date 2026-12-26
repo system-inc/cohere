@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,6 +22,7 @@ var correctnessNoCallerDataMutationHost = strings.Join([]string{
 	"interface CanvasContextInterface { fillStyle: string; lineWidth: number }",
 	"interface PortInterface { onmessage: ((data: unknown) => void) | null }",
 	"interface HostElementInterface { style: { color: string }; dataset: Record<string, string>; classNames: string[] }",
+	"declare namespace Atlas { interface Map { marks: string[] } }",
 	"declare function structuredClone<Value>(value: Value): Value;",
 	"declare module 'react' {",
 	"    export function useState<State>(initial: State | (() => State)): [State, (next: State | ((held: State) => State)) => void];",
@@ -43,15 +45,17 @@ var correctnessNoCallerDataMutationPrelude = strings.Join([]string{
 }, "\n")
 
 // correctnessNoCallerDataMutationHelperSource is the prelude and lines as they are written, for a row about helpers: a
-// function that gives nothing back and only changes what it was handed is quiet, and its callers are judged.
+// function that only its file calls, or that gives nothing back and only changes what it was handed, is quiet, and its
+// calls are judged.
 func correctnessNoCallerDataMutationHelperSource(lines ...string) string {
 	return correctnessNoCallerDataMutationPrelude + strings.Join(lines, "\n") + "\n"
 }
 
 // correctnessNoCallerDataMutationSource is the prelude and lines, for a row about which writes count. Every block that
 // follows a parenthesis, so every function that gives nothing back, starts with a call of `use`, which can't be read.
-// None of them is then a quiet helper, and a row that stays silent does so for the reason it names. A block that starts
-// by giving an answer is left as it's written, since its function is no helper and may be a callback read by its shape.
+// None of them is then there for the change alone, and a row that exports its functions and stays silent does so for
+// the reason it names. A block that starts by giving an answer is left as it's written, since its function isn't there
+// for the change either and may be a callback read by its shape.
 func correctnessNoCallerDataMutationSource(lines ...string) string {
 	return correctnessNoCallerDataMutationPrelude + strings.NewReplacer(
 		") { return ", ") { return ",
@@ -97,15 +101,15 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 	if len(want) > 0 {
 		wantIds := make([]string, len(want))
 		for index := range wantIds {
-			wantIds[index] = correctnessNoCallerDataMutationId
+			wantIds[index] = callerDataMutationWritten.Id
 			if strings.HasPrefix(want[index], "@") {
 				wantIds[index] = correctnessNoCallerDataMutationContractTag.Id
 			}
 			if strings.HasPrefix(want[index], "call ") {
-				wantIds[index] = correctnessNoCallerDataMutationHandedOn.Id
+				wantIds[index] = callerDataMutationHandedOn.Id
 			}
 			if strings.HasPrefix(want[index], "copy ") {
-				wantIds[index] = correctnessNoCallerDataMutationSharedInsideCopy.Id
+				wantIds[index] = callerDataMutationSharedInsideCopy.Id
 			}
 		}
 		rule_testing.ExpectFindings(test, result, wantIds...)
@@ -119,12 +123,12 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 	for _, diagnostic := range diagnostics {
 		covered := text[diagnostic.Range.Pos():diagnostic.Range.End()]
 		switch diagnostic.Message.Id {
-		case correctnessNoCallerDataMutationId:
+		case callerDataMutationWritten.Id:
 		case correctnessNoCallerDataMutationContractTag.Id:
 			covered = strings.Fields(covered)[0]
-		case correctnessNoCallerDataMutationHandedOn.Id:
+		case callerDataMutationHandedOn.Id:
 			covered = "call " + covered
-		case correctnessNoCallerDataMutationSharedInsideCopy.Id:
+		case callerDataMutationSharedInsideCopy.Id:
 			covered = "copy " + covered
 		default:
 			test.Fatalf("unexpected message id %q", diagnostic.Message.Id)
@@ -176,7 +180,7 @@ func TestCorrectnessNoCallerDataMutationFiresOnAddCirculation(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationAddCirculation(false))
-	correctnessNoCallerDataMutationExpect(test, result, "into.checkouts", "into.returns", "into.lateFees")
+	correctnessNoCallerDataMutationExpect(test, result, "into.checkouts")
 }
 
 func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddCirculation(test *testing.T) {
@@ -189,15 +193,21 @@ func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddCirculation(test *t
 }
 
 // The ordinary case each way, in as few words as it takes, which makes them the two the documentation shows: a function
-// that answers with its caller's own list in another order, and one that's there to add to the list it's handed.
+// that answers with its caller's own list in another order, and one that's there to add to the list it's handed. Each
+// is a program by itself, since the documentation shows one of those before any that has other files.
 func TestCorrectnessNoCallerDataMutationTellsAnAnswerFromAHelper(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallerDataMutationRun(test,
-		"export function inOrder(names: string[]): string[] {\n    return names.sort();\n}\n")
+	run := func(source string) rule_testing.Result {
+		return rule_testing.RunTyped(
+			test, CorrectnessNoCallerDataMutation, correctnessNoCallerDataMutationFile, source,
+		)
+	}
+	result := run("export function inOrder(names: string[]): string[] {\n    return names.sort();\n}\n")
 	correctnessNoCallerDataMutationExpect(test, result, "names.sort")
-	rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(test,
-		"export function addName(names: string[], name: string): void {\n    names.push(name);\n}\n"))
+	rule_testing.ExpectClean(test, run(
+		"export function addName(names: string[], name: string): void {\n    names.push(name);\n}\n",
+	))
 }
 
 func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
@@ -243,25 +253,27 @@ func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
 			"}",
 		}, []string{"out[offset]"}},
 		{"updates and a delete", []string{
-			"export function step(entry: EntryInterface, cache: Record<string, number>): void {",
+			"export function step(entry: EntryInterface, other: EntryInterface, cache: Record<string, number>): void {",
 			"    entry.position++;",
-			"    --entry.position;",
+			"    --other.position;",
 			"    delete cache[entry.status];",
 			"}",
-		}, []string{"entry.position", "entry.position", "cache[entry.status]"}},
+		}, []string{"entry.position", "other.position", "cache[entry.status]"}},
 		{"a destructured parameter", []string{
 			"export function settle({ entry }: { entry: EntryInterface }): void {",
 			"    entry.status = 'done';",
 			"}",
 		}, []string{"entry.status"}},
 		{"collections reached through a state hub", []string{
-			"export function teardown(hub: HubInterface, path: string): void {",
-			"    hub.watchersByPath.delete(path);",
-			"    hub.seen.add(path);",
-			"    hub.watchersByPath.clear();",
-			"    hub.debounceTimer = null;",
+			"export function teardown(hub: HubInterface, second: HubInterface, third: HubInterface, last: HubInterface): void {",
+			"    hub.watchersByPath.delete('a');",
+			"    second.seen.add('a');",
+			"    third.watchersByPath.clear();",
+			"    last.debounceTimer = null;",
 			"}",
-		}, []string{"hub.watchersByPath.delete", "hub.seen.add", "hub.watchersByPath.clear", "hub.debounceTimer"}},
+		}, []string{
+			"hub.watchersByPath.delete", "second.seen.add", "third.watchersByPath.clear", "last.debounceTimer",
+		}},
 		{"a Set and a Map passed down a recursion", []string{
 			"export function collect(name: string, seen: Set<string>, depths: Map<string, number>): void {",
 			"    seen.add(name);",
@@ -287,14 +299,6 @@ func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
 			"    panel.label = 'Panel';",
 			"}",
 		}, []string{"panel.label"}},
-		{"a local helper's parameter", []string{
-			"export function count(rows: string[]): Record<string, number> {",
-			"    const totals: Record<string, number> = {};",
-			"    const note = function(bucket: Record<string, number>, key: string) { bucket[key] = (bucket[key] ?? 0) + 1; };",
-			"    for(const row of rows) note(totals, row);",
-			"    return totals;",
-			"}",
-		}, []string{"bucket[key]"}},
 		{"a mutating call whose result is used", []string{
 			"export function append(diffs: DiffInterface[]): number {",
 			"    return diffs.push({ path: '' });",
@@ -319,6 +323,14 @@ func TestCorrectnessNoCallerDataMutationStaysSilent(test *testing.T) {
 		name  string
 		lines []string
 	}{
+		{"a local helper's parameter, handed the function's own table", []string{
+			"export function count(rows: string[]): Record<string, number> {",
+			"    const totals: Record<string, number> = {};",
+			"    const note = function(bucket: Record<string, number>, key: string) { bucket[key] = (bucket[key] ?? 0) + 1; };",
+			"    for(const row of rows) note(totals, row);",
+			"    return totals;",
+			"}",
+		}},
 		{"a host object's property, declared in a declaration file", []string{
 			"export function paint(context: CanvasContextInterface, port: PortInterface): void {",
 			"    context.fillStyle = 'red';",
@@ -586,7 +598,9 @@ func TestCorrectnessNoCallerDataMutationHonorsAContractOfAMethodNamedInBrackets(
 			[]string{keyed, "export const shelf = { [key]" + written + " };"}, "[ key ](entry)"},
 		{"by a text, in an object",
 			[]string{"export const shelf = { ['close']" + written + " };"}, "[ 'close' ](entry)"},
-		{"by a private name", []string{"export class Shelf { #close" + written + " }"}, "Shelf.#close(entry)"},
+		{"by a private name, handed on", []string{
+			"export class Shelf { #close" + written + " closer(): unknown { return this.#close; } }",
+		}, "Shelf.#close(entry)"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -617,14 +631,14 @@ func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testin
 		want  []string
 	}{
 		{"the marked function", []string{
-			"function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
+			"export function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
 		}, nil},
 		{"the same function unmarked", []string{
-			"function fill(into: number[]): void { into[0] = 1; }",
+			"export function fill(into: number[]): void { into[0] = 1; }",
 		}, []string{"into[0]"}},
 		{"an unmarked function beside a marked one", []string{
-			"function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
-			"function clear(into: number[]): void { into[0] = 0; }",
+			"export function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
+			"export function clear(into: number[]): void { into[0] = 0; }",
 		}, []string{"into[0]"}},
 		{"the marked function's other parameter", []string{
 			"export function add(into: MutatedType<CirculationInterface>, from: CirculationInterface): void {",
@@ -653,9 +667,10 @@ func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testin
 // written root's own parameter, so the function the write sits in does not matter. Each shape runs
 // unmarked first, where the write reports, then with the parameter's annotation, written as annotation,
 // marked. A nested function's own parameter that shares the marked name is a different parameter, and
-// the outer marker does not reach it. The last two are the shapes real callers write: a counter bumped
-// on an element found inside a filter callback, and a ledger written by a nested worker draining a
-// queue of the parameter's elements (#ww5zhq2).
+// the outer marker does not reach it, here in one that is handed on and so is judged where it writes.
+// The last two are the shapes real callers write: a counter bumped on an element found inside a filter
+// callback, and a ledger written by a nested worker draining a queue of the parameter's elements
+// (#ww5zhq2).
 func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.T) {
 	test.Parallel()
 
@@ -668,32 +683,32 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 		markedWant []string
 	}{
 		{"an arrow passed to forEach", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    names.forEach((name) => { into.count += name.length; });",
 			"}",
 		}, []string{"into.count"}, nil},
 		{"a nested function declaration", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function note(name: string): void { into.log.push(name); into.count++; }",
 			"    for(const name of names) note(name);",
 			"}",
-		}, []string{"into.log.push", "into.count"}, nil},
+		}, []string{"into.log.push"}, nil},
 		{"an object literal's method", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    const tally = { add(name: string) { into.count += name.length; } };",
 			"    for(const name of names) tally.add(name);",
 			"}",
 		}, []string{"into.count"}, nil},
 		{"a nested function's own parameter of the marked name", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function reset(into: TallyInterface): void { into.count = 0; }",
 			"    const made = { count: 1, log: [] };",
 			"    reset(made);",
-			"    use([names, made, into]);",
+			"    use([names, made, into, reset]);",
 			"}",
 		}, []string{"into.count"}, []string{"into.count"}},
 		{"an element found inside a filter callback", "exclusions", "TallyInterface[]", []string{
-			"function withoutExcluded(sentences: string[], exclusions: TallyInterface[]): string[] {",
+			"export function withoutExcluded(sentences: string[], exclusions: TallyInterface[]): string[] {",
 			"    return sentences.filter(function(sentence) {",
 			"        const exclusion = exclusions.find((entry) => sentence.includes(entry.log[0] ?? ''));",
 			"        if(exclusion === undefined) return true;",
@@ -703,7 +718,7 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 			"}",
 		}, []string{"exclusion.count"}, nil},
 		{"a nested worker draining the parameter's elements", "state", "{ tallies: TallyInterface[] }", []string{
-			"async function runAll(state: { tallies: TallyInterface[] }, execute: () => Promise<number>): Promise<void> {",
+			"export async function runAll(state: { tallies: TallyInterface[] }, execute: () => Promise<number>): Promise<void> {",
 			"    const queue = state.tallies.filter((tally) => tally.count === 0);",
 			"    async function worker(): Promise<void> {",
 			"        for(let tally = queue.shift(); tally !== undefined; tally = queue.shift()) {",
@@ -741,6 +756,17 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 	}
 }
 
+// correctnessNoCallerDataMutationSettling is a function for each write, all of which are handed a list of entries and
+// start alike.
+func correctnessNoCallerDataMutationSettling(start string, writes ...string) []string {
+	functions := make([]string, len(writes))
+	for index, write := range writes {
+		functions[index] = "export function settle" + strconv.Itoa(index) + "(entries: EntryInterface[]) { " +
+			start + " " + write + " }"
+	}
+	return functions
+}
+
 // Each identity fixture is also a control for its fresh-object counterpart below: changing the
 // source of an element must change whether the write is reported (#c7r06cq).
 func TestCorrectnessNoCallerDataMutationArrayIdentity(test *testing.T) {
@@ -763,21 +789,20 @@ func TestCorrectnessNoCallerDataMutationArrayIdentity(test *testing.T) {
 		test.Run(expression, func(test *testing.T) {
 			test.Parallel()
 
+			// A parameter has one finding, so each write stands in a function of its own.
 			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-				"export function settle(entries: EntryInterface[]) {",
-				"    const queue: EntryInterface[] = "+expression+";",
-				"    const alias = queue;",
-				"    for(const entry of alias) { entry.position++; entry.status = 'done'; }",
-				"    alias[0]!.status = 'done';",
-				"    alias.find(entry => true)!.position += 1;",
-				"    alias.at(-1)!.status = 'done';",
-				"}",
+				correctnessNoCallerDataMutationSettling(
+					"const queue: EntryInterface[] = "+expression+"; const alias = queue;",
+					"for(const entry of alias) entry.position++;",
+					"alias[0]!.status = 'done';",
+					"alias.find(entry => true)!.position += 1;",
+					"alias.at(-1)!.status = 'done';",
+				)...,
 			))
 			correctnessNoCallerDataMutationExpect(
 				test,
 				result,
 				"entry.position",
-				"entry.status",
 				"alias[0]!.status",
 				"alias.find(entry => true)!.position",
 				"alias.at(-1)!.status",
@@ -802,15 +827,13 @@ func TestCorrectnessNoCallerDataMutationArrayFreshObjects(test *testing.T) {
 			test.Parallel()
 
 			fixture := func(source string) string {
-				return correctnessNoCallerDataMutationSource(
-					"export function settle(entries: EntryInterface[]) {",
-					"    const queue = "+source+";",
-					"    for(const entry of queue) entry.status = 'done';",
-					"    queue[0]!.position++;",
-					"    queue.find(entry => true)!.status = 'done';",
-					"    queue.at(0)!.position++;",
-					"}",
-				)
+				return correctnessNoCallerDataMutationSource(correctnessNoCallerDataMutationSettling(
+					"const queue = "+source+";",
+					"for(const entry of queue) entry.status = 'done';",
+					"queue[0]!.position++;",
+					"queue.find(entry => true)!.status = 'done';",
+					"queue.at(0)!.position++;",
+				)...)
 			}
 			rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(test, fixture(expression)))
 			// Plant: the same four writes now land on the original elements.
@@ -840,10 +863,11 @@ func TestCorrectnessNoCallerDataMutationArrayBoundaries(test *testing.T) {
 			nil,
 		},
 		{
-			"direct selection",
-			"entries.find(entry => true)!.status = 'done'; entries.at(0)!.position++;",
-			[]string{"entries.find(entry => true)!.status", "entries.at(0)!.position"},
+			"direct selection, by what it holds",
+			"entries.find(entry => true)!.status = 'done';",
+			[]string{"entries.find(entry => true)!.status"},
 		},
+		{"direct selection, by its place", "entries.at(0)!.position++;", []string{"entries.at(0)!.position"}},
 		{"selected local", "const entry = entries.slice()[0]!; entry.status = 'done';", []string{"entry.status"}},
 		{"direct alias", "const alias = entries; alias.push({ status: '', position: 0 });", []string{"alias.push"}},
 		{
@@ -934,7 +958,7 @@ func TestCorrectnessNoCallerDataMutationShelvingBatches(test *testing.T) {
 		"    for(const batch of queue) { batch.itemsShelved += items; batch.finished = true; }",
 		"}",
 	))
-	correctnessNoCallerDataMutationExpect(test, result, "batch.itemsShelved", "batch.finished")
+	correctnessNoCallerDataMutationExpect(test, result, "batch.itemsShelved")
 }
 
 func TestCorrectnessNoCallerDataMutationArrayDataKinds(test *testing.T) {
@@ -952,8 +976,8 @@ func TestCorrectnessNoCallerDataMutationArrayDataKinds(test *testing.T) {
 		},
 		{
 			"array elements",
-			"export function touch(entries: number[][]) { entries.slice().at(0)!.push(1); entries.find(entry => true)!.push(2); }",
-			[]string{"entries.slice().at(0)!.push", "entries.find(entry => true)!.push"},
+			"export function touch(entries: number[][], others: number[][]) { entries.slice().at(0)!.push(1); others.find(entry => true)!.push(2); }",
+			[]string{"entries.slice().at(0)!.push", "others.find(entry => true)!.push"},
 		},
 		{
 			"readonly input",
@@ -1021,7 +1045,7 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 		{
 			"shelving for header",
 			"const queue = state.batches.filter(batch => !batch.finished).sort((a, b) => a.itemsShelved - b.itemsShelved); for(let batch = queue.shift(); batch !== undefined; batch = queue.shift()) { batch.itemsShelved += items; if(items < cartLimit) batch.finished = true; }",
-			[]string{"batch.itemsShelved", "batch.finished"},
+			[]string{"batch.itemsShelved"},
 		},
 		{
 			"pop while",
@@ -1192,15 +1216,15 @@ func TestCorrectnessNoCallerDataMutationReportsAPropertyNoDecoratorInstallsAnAcc
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order): Order {",
+		"export function settle(order: Order, second: Order, third: Order, last: Order): Order {",
 		"    order.label = 'settled';",
-		"    order.customer = { name: 'Ada' };",
-		"    order.tracked = 'yes';",
-		"    order.plain = 'yes';",
+		"    second.customer = { name: 'Ada' };",
+		"    third.tracked = 'yes';",
+		"    last.plain = 'yes';",
 		"    return order;",
 		"}",
 	)
-	correctnessNoCallerDataMutationExpect(test, result, "order.label", "order.customer", "order.tracked", "order.plain")
+	correctnessNoCallerDataMutationExpect(test, result, "order.label", "second.customer", "third.tracked", "last.plain")
 }
 
 // An assignment (any operator) or an update of a property a marked decorator decorates is declined, as a
@@ -1240,15 +1264,15 @@ func TestCorrectnessNoCallerDataMutationInstalledAccessorReachesOnlyTheProperty(
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order): Order {",
+		"export function settle(order: Order, second: Order, third: Order): Order {",
 		"    order.meta.reason = 'paid';",
-		"    order.tags.push('paid');",
-		"    delete (order as { status?: string }).status;",
-		"    delete order.meta;",
+		"    second.tags.push('paid');",
+		"    delete (third as { status?: string }).status;",
+		"    delete third.meta;",
 		"    return order;",
 		"}",
 	)
-	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "order.tags.push", "order.meta")
+	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "second.tags.push", "third.meta")
 }
 
 // An `@installsAccessor` tag, reason and all, declines nothing: the write to the property its decorator
