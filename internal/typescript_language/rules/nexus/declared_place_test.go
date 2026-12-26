@@ -320,6 +320,13 @@ func TestAKeySomebodyDeclaredIsGivenInAGenericCall(test *testing.T) {
 		},
 		{"a function already given its types", "const set = hold<DeviceInterface>; set({ claimed: true });", nil},
 		{
+			"a type keyed by two names, and a key more",
+			"declare function mark<Key extends string>(name: Key, other: Key, " +
+				"read: () => { [Name in Key]: boolean }): void; " +
+				"mark('claimed', 'synced', () => ({ claimed: true, synced: true, extra: true }));",
+			[]string{"extra"},
+		},
+		{
 			"an overload that declares it",
 			"declare function load(options: DeviceInterface): void; declare function load<Value>(value: Value, " +
 				"count: number): Value; load({ claimed: true });",
