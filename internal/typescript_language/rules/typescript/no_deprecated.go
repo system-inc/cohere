@@ -389,8 +389,9 @@ func deprecationOnSymbol(ruleContext rule.Context, symbol *ast.Symbol) (string, 
 // for a call that resolved to an undeprecated one; those calls consult the resolved signature's own
 // declaration instead.
 //
-// The hop count is bounded by the chain the checker built, and each hop must produce a symbol the
-// checker itself returned, so a cycle cannot be constructed here. The guard on the alias flag is
+// A chain can lead back into itself: `export { Table }` inside the function Table names itself, as
+// it does while the function's last brace isn't typed yet, and two files can each export a name from
+// the other. So the walk ends at the first name it has been at before. The guard on the alias flag is
 // required rather than defensive: both accessors panic on a non-alias, in every build, which is
 // asserted in internal/program/shim_alias_test.go.
 func deprecationInAliasChain(ruleContext rule.Context, symbol *ast.Symbol, checkTarget bool) (string, bool) {
@@ -407,7 +408,12 @@ func deprecationInAliasChain(ruleContext rule.Context, symbol *ast.Symbol, check
 	target := checker.CheckerResolveAlias(ruleContext.TypeChecker, symbol)
 
 	chainSymbol := symbol
+	passed := map[*ast.Symbol]struct{}{}
 	for chainSymbol != nil && chainSymbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		if _, isPassed := passed[chainSymbol]; isPassed {
+			break
+		}
+		passed[chainSymbol] = struct{}{}
 		if reason, found := deprecationOnSymbol(ruleContext, chainSymbol); found {
 			return reason, true
 		}
