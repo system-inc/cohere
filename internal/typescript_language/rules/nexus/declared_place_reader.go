@@ -5,7 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // declaredPlaceReader works places out for one file.
@@ -25,6 +25,8 @@ type declaredCall struct {
 	outermost *ast.Node
 	// readings each fix the type parameters.
 	readings []*checker.TypeMapper
+	// bounds each hold them to their constraints.
+	bounds []*checker.TypeMapper
 }
 
 // placeOf is the place an expression stands in. The ordinary question comes first, since it resolves the calls around
@@ -39,18 +41,19 @@ func (reader declaredPlaceReader) placeOf(node *ast.Node, flags checker.ContextF
 			reader.wanted[argument] = wanted
 		}
 		if wanted.call != nil {
-			place := declaredPlace{call: wanted.call}
-			for _, each := range wanted.types {
-				reader.under(argument, each, func() {
-					place.add(reader.typeChecker.GetContextualType(node, flags))
-				})
+			stands := func(types []*checker.Type) []*checker.Type {
+				var standing []*checker.Type
+				for _, each := range types {
+					reader.under(argument, each, func() {
+						standing = withType(standing, reader.typeChecker.GetContextualType(node, flags))
+					})
+				}
+				return standing
 			}
-			return place
+			return declaredPlace{call: wanted.call, types: stands(wanted.types), bounds: stands(wanted.bounds)}
 		}
 	}
-	place := declaredPlace{}
-	place.add(ordinary)
-	return place
+	return declaredPlace{types: withType(nil, ordinary)}
 }
 
 // under asks with an argument's contextual type held to wanted, as the checker holds it while it infers, so the climb
@@ -76,18 +79,21 @@ func (reader declaredPlaceReader) wantedOf(argument *ast.Node) declaredPlace {
 	place := declaredPlace{call: call.outermost}
 	written := reader.parameterOf(call.signature, argument)
 	if written == nil {
-		place.add(reader.typeChecker.GetErrorType())
+		place.types = withType(nil, reader.typeChecker.GetErrorType())
 		return place
 	}
 	for _, reading := range call.readings {
-		place.add(checker.CheckerInstantiateType(reader.typeChecker, written, reading))
+		place.types = withType(place.types, checker.CheckerInstantiateType(reader.typeChecker, written, reading))
+	}
+	for _, bound := range call.bounds {
+		place.bounds = withType(place.bounds, checker.CheckerInstantiateType(reader.typeChecker, written, bound))
 	}
 	return place
 }
 
 // readCall reads a call two ways: its type parameters fixed by everything that says something of them together, as the
 // checker does, and by what each says alone, side by side, since a type two of them agree on can drop a key that one
-// declares.
+// declares. A constraint is written down too, so it holds whatever fixes the parameter.
 func (reader declaredPlaceReader) readCall(node *ast.Node) declaredCall {
 	call := declaredCall{signature: reader.inferredSignatureOf(node), outermost: node}
 	if call.signature == nil {
@@ -98,18 +104,26 @@ func (reader declaredPlaceReader) readCall(node *ast.Node) declaredCall {
 	if around.call != nil {
 		call.outermost = around.call
 	}
-	for _, each := range around.types {
-		parts = append(parts, declaredPart{
-			source:   each,
+	result := func(wanted *checker.Type) declaredPart {
+		return declaredPart{
+			source:   wanted,
 			target:   checker.CheckerGetReturnTypeOfSignature(reader.typeChecker, call.signature),
 			priority: checker.InferencePriorityReturnType,
-		})
+		}
+	}
+	for _, each := range around.types {
+		parts = append(parts, result(each))
 	}
 	together := reader.inferredFrom(call.signature, parts)
-	call.readings = append(call.readings, reader.fixedBy(call.signature, together))
-	if len(parts) > 1 {
-		alone := reader.inferredAlone(call.signature, parts, together)
-		call.readings = append(call.readings, reader.fixedBy(call.signature, alone))
+	bounded := reader.unfixedWhereBounded(call.signature, together)
+	call.readings = []*checker.TypeMapper{
+		reader.fixedBy(call.signature, together, together),
+		reader.fixedBy(call.signature, reader.inferredAlone(call.signature, parts, bounded), together),
+	}
+	call.bounds = append(call.bounds, reader.fixedBy(call.signature, bounded, together))
+	for _, each := range around.bounds {
+		inferred := reader.inferredFrom(call.signature, []declaredPart{result(each)})
+		call.bounds = append(call.bounds, reader.fixedBy(call.signature, inferred, together))
 	}
 	return call
 }
@@ -166,49 +180,79 @@ func (reader declaredPlaceReader) parameterOf(signature *checker.Signature, argu
 	return reader.typeChecker.GetTypeAtPosition(signature, index)
 }
 
-// fixedBy fixes a signature's type parameters as inferred says. One that nothing fixes is read as its constraint, with
-// the fixed ones put in, as `Change extends Partial<Entity>` is once the entity is known.
-func (reader declaredPlaceReader) fixedBy(signature *checker.Signature, inferred []*checker.Type) *checker.TypeMapper {
-	var fixed []*checker.Type
-	var loose []*checker.Type
+// fixedBy fixes a signature's type parameters as inferred says. One that it says nothing of is read as its constraint,
+// with what is known of the others put in, as `Change extends Partial<Entity>` is once the entity is known.
+func (reader declaredPlaceReader) fixedBy(
+	signature *checker.Signature,
+	inferred []*checker.Type,
+	known []*checker.Type,
+) *checker.TypeMapper {
+	var sources []*checker.Type
 	var targets []*checker.Type
 	for index, parameter := range signature.TypeParameters() {
-		if inferred[index].Flags()&checker.TypeFlagsNever != 0 {
-			loose = append(loose, parameter)
-		} else {
-			fixed, targets = append(fixed, parameter), append(targets, inferred[index])
-		}
-	}
-	sources := fixed
-	known := checker.NewTypeMapper(fixed, slices.Clone(targets))
-	for _, parameter := range loose {
-		if constraint := reader.typeChecker.GetConstraintOfTypeParameter(parameter); constraint != nil {
-			sources = append(sources, parameter)
-			targets = append(targets, checker.CheckerInstantiateType(reader.typeChecker, constraint, known))
+		if inferred[index].Flags()&checker.TypeFlagsNever == 0 {
+			sources, targets = append(sources, parameter), append(targets, inferred[index])
+		} else if constraint := reader.constraintOf(signature, index, known); constraint != nil {
+			sources, targets = append(sources, parameter), append(targets, constraint)
 		}
 	}
 	return checker.NewTypeMapper(sources, targets)
 }
 
+// constraintOf is what a signature holds one of its type parameters to, with what is known of the others put in, and
+// nil for no constraint.
+func (reader declaredPlaceReader) constraintOf(
+	signature *checker.Signature,
+	index int,
+	known []*checker.Type,
+) *checker.Type {
+	constraint := reader.typeChecker.GetConstraintOfTypeParameter(signature.TypeParameters()[index])
+	if constraint == nil {
+		return nil
+	}
+	var sources []*checker.Type
+	var targets []*checker.Type
+	for other, parameter := range signature.TypeParameters() {
+		if other != index && known[other].Flags()&checker.TypeFlagsNever == 0 {
+			sources, targets = append(sources, parameter), append(targets, known[other])
+		}
+	}
+	return checker.CheckerInstantiateType(reader.typeChecker, constraint, checker.NewTypeMapper(sources, targets))
+}
+
+// unfixedWhereBounded is inferred with nothing said of each type parameter whose constraint an object may fill, so
+// fixedBy reads that one as its constraint. One held to words alone, `Key extends string`, stays what the call says.
+func (reader declaredPlaceReader) unfixedWhereBounded(
+	signature *checker.Signature,
+	inferred []*checker.Type,
+) []*checker.Type {
+	bounded := slices.Clone(inferred)
+	for index := range bounded {
+		constraint := reader.constraintOf(signature, index, inferred)
+		if len(type_checking.ContextualAlternatives(reader.typeChecker, constraint)) != 0 {
+			bounded[index] = reader.typeChecker.GetNeverType()
+		}
+	}
+	return bounded
+}
+
 // inferredAlone is what each part says of each type parameter with no other beside it, as a union that keeps them all.
-// Only what can declare a key is in it. One any, or one unknown, would be all the union says, and a primitive has no
-// key to give, so none of them is, and a type the checker couldn't resolve is the whole answer. A parameter with
-// nothing in its union is what the parts say of it together.
+// A primitive isn't in it, since a null or a word says nothing of an object beside it, and a parameter that nothing
+// else is said of is what bounded has.
 func (reader declaredPlaceReader) inferredAlone(
 	signature *checker.Signature,
 	parts []declaredPart,
-	together []*checker.Type,
+	bounded []*checker.Type,
 ) []*checker.Type {
-	const saysNothing = checker.TypeFlagsAnyOrUnknown | checker.TypeFlagsPrimitive | checker.TypeFlagsNever
 	said := make([][]*checker.Type, len(signature.TypeParameters()))
 	for index := range parts {
 		for parameter, inferred := range reader.inferredFrom(signature, parts[index:index+1]) {
-			if inferred.Flags()&saysNothing == 0 || rule.IsUnresolvedType(inferred) {
+			if inferred.Flags()&(checker.TypeFlagsPrimitive|checker.TypeFlagsNever) == 0 {
 				said[parameter] = append(said[parameter], inferred)
 			}
 		}
 	}
-	alone := slices.Clone(together)
+	alone := slices.Clone(bounded)
 	for parameter, types := range said {
 		if len(types) != 0 {
 			alone[parameter] = reader.typeChecker.GetUnionTypeEx(types, checker.UnionReductionNone)

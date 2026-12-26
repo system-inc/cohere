@@ -21,6 +21,9 @@ import (
 type declaredPlace struct {
 	// types are the types the place is declared as, each a reading of its own: a key any of them gives is given.
 	types []*checker.Type
+	// bounds are the types a constraint holds the place to, whatever fixes its type parameter. A key one declares is
+	// given where no type gives it, and an index signature of one gives none, since the types say more.
+	bounds []*checker.Type
 	// call is the outermost generic call the literal's value flows into, whose literals declare nothing. Nil for none.
 	call *ast.Node
 }
@@ -41,8 +44,20 @@ func declaredPlaceOf(ruleContext rule.Context, literal *ast.Node) declaredPlace 
 // properties are each property named name that the place gives and somebody declared, or that has no declaration at
 // all, as a mapped type's hasn't.
 func (place declaredPlace) properties(typeChecker *checker.Checker, name string) []*ast.Symbol {
+	if given := place.propertiesOf(typeChecker, place.types, name); len(given) != 0 {
+		return given
+	}
+	return place.propertiesOf(typeChecker, place.bounds, name)
+}
+
+// propertiesOf is properties for some of the place's types.
+func (place declaredPlace) propertiesOf(
+	typeChecker *checker.Checker,
+	types []*checker.Type,
+	name string,
+) []*ast.Symbol {
 	var given []*ast.Symbol
-	for _, wanted := range place.types {
+	for _, wanted := range types {
 		for _, alternative := range type_checking.ContextualAlternatives(typeChecker, wanted) {
 			if symbol := typeChecker.GetPropertyOfType(alternative, name); place.isGiven(symbol) {
 				given = append(given, symbol)
@@ -71,11 +86,12 @@ func (place declaredPlace) isDeclaration(member *ast.Node) bool {
 	return ast.FindAncestor(owner, func(node *ast.Node) bool { return slices.Contains(handed, node) }) == nil
 }
 
-// add keeps a type the place is declared as, once.
-func (place *declaredPlace) add(wanted *checker.Type) {
-	if wanted != nil && !slices.Contains(place.types, wanted) {
-		place.types = append(place.types, wanted)
+// withType is types with one more, once.
+func withType(types []*checker.Type, wanted *checker.Type) []*checker.Type {
+	if wanted == nil || slices.Contains(types, wanted) {
+		return types
 	}
+	return append(types, wanted)
 }
 
 // argumentAround is the argument a node's value flows into, or a JSX element's attributes, and nil where a statement

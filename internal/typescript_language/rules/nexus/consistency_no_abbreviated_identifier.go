@@ -582,7 +582,7 @@ func abbreviatedInheritedContract(
 // this name does not, and neither does a key of the call's own literals (declaredPlace).
 func abbreviatedContextDeclaresProperty(ruleContext rule.Context, place declaredPlace, name string) bool {
 	// A missing contract has no declaration from which to infer ownership.
-	for _, contextual := range place.types {
+	for _, contextual := range slices.Concat(place.types, place.bounds) {
 		alternatives := type_checking.ContextualAlternatives(ruleContext.TypeChecker, contextual)
 		if rule.IsUnresolvedType(contextual) || slices.ContainsFunc(alternatives, rule.IsUnresolvedType) {
 			return true

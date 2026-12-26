@@ -554,6 +554,71 @@ func TestAKeyOfAKindInAGenericCallAsUnderAnAnnotation(test *testing.T) {
 	}
 }
 
+// What a constraint declares is given whatever else fixes the type parameter: a null or a word returned beside the
+// literal, a declared value with fewer keys, or a class. A constraint that declares no key gives none.
+func TestAKeyAConstraintDeclaresInAGenericCall(test *testing.T) {
+	test.Parallel()
+	limited := func(constraint string) string {
+		return "declare function limited<Value extends " + constraint + ">(work: () => Value): Value; " +
+			"declare function both<Value extends " + constraint + ">(first: Value, second: Value): Value; "
+	}
+	beside := func(other string, literal string) string {
+		return "limited(() => { if(flag) { return " + other + "; } return " + literal + "; });"
+	}
+	extra := []string{"extra"}
+	runPlaceCases(test, []placeCase{
+		{"beside null", limited("DeviceInterface | null") + beside("null", "{ claimed: true, synced: true }"), nil},
+		{"beside undefined", limited("DeviceInterface | undefined") + beside("undefined", "{ claimed: true }"), nil},
+		{"beside a string", limited("DeviceInterface | string") + beside("'none'", "{ claimed: true }"), nil},
+		{"beside a number", limited("DeviceInterface | number") + beside("0", "{ claimed: true }"), nil},
+		{"beside a boolean", limited("DeviceInterface | boolean") + beside("false", "{ claimed: true }"), nil},
+		{"beside null, as an argument", limited("DeviceInterface | null") + "both(null, { claimed: true });", nil},
+		{
+			"beside null, a record's entry",
+			limited("Record<string, boolean> | null") + beside("null", "{ claimed: true }"), nil,
+		},
+		{
+			"beside null, a key the constraint lacks",
+			limited("DeviceInterface | null") + beside("null", "{ claimed: true, extra: true }"), extra,
+		},
+		{
+			"beside a declared value with fewer keys",
+			limited("DeviceInterface") + beside("plain", "{ claimed: true, synced: true }"), nil,
+		},
+		{
+			"beside one, a key neither has",
+			limited("DeviceInterface") + beside("plain", "{ claimed: true, synced: true, extra: true }"), extra,
+		},
+		{
+			"a call in a call, beside one with fewer keys",
+			limited("DeviceInterface") + "both(plain, run(() => ({ claimed: true, synced: true })));", nil,
+		},
+		{
+			"a class that lacks the constraint's optional key",
+			"class User { claimed = true; } declare function find<Entity extends DeviceInterface>(entity: new () => " +
+				"Entity, read: () => Partial<Entity>): void; find(User, () => ({ claimed: true, synced: true }));",
+			[]string{"claimed"},
+		},
+		{
+			"an annotation that lacks it",
+			"declare function step<Value extends DeviceInterface>(value: Value, read: (value: Value) => void): void; " +
+				"step({ claimed: true, synced: true }, (value: PlainInterface) => { void value; });",
+			nil,
+		},
+		{"object", limited("object | null") + beside("null", "{ extra: true }"), extra},
+		{
+			"object, beside a declared value",
+			limited("object") + beside("plain", "{ claimed: true, extra: true }"), extra,
+		},
+		{"unknown", limited("unknown") + beside("null", "{ extra: true }"), extra},
+		{
+			"a record of unknown, beside a declared value",
+			limited("Record<string, unknown> | PlainInterface") + beside("plain", "{ claimed: true, extra: true }"),
+			extra,
+		},
+	})
+}
+
 // placeReducers are the calls a state is folded or held by, whose callback says the state's type: a list's own reduce,
 // and React's hooks as its 19 types them and as its 18 does, by the reducer whole.
 const placeReducers = `interface RowInterface { id: string; isTaken: boolean }
@@ -759,6 +824,12 @@ func TestAKeyInAGenericCallTheCheckerCannotResolve(test *testing.T) {
 	for _, row := range []placeCase{
 		{"a callee that doesn't resolve", "missing({ claimed: true });", nil},
 		{"a callee of a missing package", "import { load } from 'missing-kit'; load({ claimed: true });", nil},
+		{
+			"a constraint that doesn't resolve, beside a declared value",
+			"declare function limited<Value extends MissingInterface>(work: () => Value): Value; " +
+				"limited(() => { if(flag) { return plain; } return { claimed: true, extra: true }; });",
+			nil,
+		},
 		{"too few arguments", "combine({ claimed: true });", []string{"claimed"}},
 		{"too few, a declared parameter", "find({ claimed: true });", []string{"claimed"}},
 		{"a half-written call", "run(() => { return { claimed: true", []string{"claimed"}},
