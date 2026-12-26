@@ -168,6 +168,30 @@ loaders.rows(text).map((row: Row) => row.name.trim()); // nothing else speaks he
 `const load = given ?? (() => rows)`, and for a default in a pattern, `const { load = () => rows } = options`. Write
 `: unknown[]` on the function, or the type on the variable, and callers get that.
 
+## Deliberate divergence: a library that writes `any` as what it wants back
+
+```ts
+// The router's own declaration: get(path: string, handler: (context: any) => any): void
+router.get('/count', (context) => context.count); // quiet
+```
+
+Nobody is told of a type here, and whoever writes the handler has no better one to give. Upstream reports it unless the
+arrow says `: any`, which is worse code. Cohere is quiet where the declaration file of an installed package, or
+TypeScript's own, says that it wants `any` back of the function, or a promise of `any` from an `async` one (#e48t363).
+It doesn't matter how the function is handed over: by itself, in an object or a list, in a variable with the library's
+type, or given back where that type is promised.
+
+It's still reported where somebody could do better:
+
+- the `any` is worked out from what the function gives, `rows.map((row) => row.name)`, since whoever uses the list gets
+  it. So it is with a default, `handler: () => Result` where `Result` is `any` unless told;
+- the project's own type wants the `any`. That goes for a `.d.ts` file of the project, and for a package it links into
+  `node_modules`. Write the type there;
+- the library has another overload that wants a type back. TypeScript passes over that one for a function that gives
+  `any`. Write the type on the function, `(context): string => ...`, and it's taken;
+- the function stands in a table under `satisfies`, which leaves it its own type. A type written on it reaches whoever
+  calls it.
+
 ## Known limits
 
 - An arrow handed to `then` with no type of its own is reported for a checked list,
@@ -175,8 +199,11 @@ loaders.rows(text).map((row: Row) => row.name.trim()); // nothing else speaks he
   said `unknown`. Write `: unknown[]` on the arrow.
 - A table that satisfies one type in a variable of another, `const loaders: Loaders = { ... } satisfies Others`, is
   reported even where `Loaders` says `unknown[]`. With the same type in both places it's quiet.
-- An `any[]` returned as an `Iterable<unknown>` or an `object` is reported, as upstream has it. So is an `any` where the
-  place wants `any` back, `on((event) => event.name)`, unless the arrow says `: any`.
+- An `any[]` returned as an `Iterable<unknown>` or an `object` is reported, as upstream has it.
+- An `any` is reported where a library fills in the `any` of a type of its own, `on(handler: Handler<any>)` with
+  `type Handler<Result> = () => Result`, though nobody could do better there. So is an `any[]` where it wants `any[]`.
+- Where a library's function has overloads, an `any` returned by a function in an object or a list is reported, whatever
+  the overloads want of it.
 
 - A generator's `yield` isn't read: `function* read(): Generator<Person> { yield JSON.parse(text); }` passes, though
   `return JSON.parse(text)` in the same function is reported (#c9dp0bk).

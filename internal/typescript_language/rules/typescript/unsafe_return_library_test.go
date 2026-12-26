@@ -1,0 +1,254 @@
+package typescript
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// unsafeReturnRouter is an installed package that takes handlers, and wants what stands in the place of % back of each.
+const unsafeReturnRouter = `export type Handler = (context: any) => %;
+export type Answer = %;
+export type Later<T> = T | Promise<T>;
+export interface Options { run: (context: any) => %; act(context: any): %; value: any; bare?(context: any) }
+export interface Router {
+	get(path: string, handler: (context: any) => %): void;
+	alias(handler: Handler): void;
+	answer(handler: (context: any) => Answer): void;
+	maybe(handler: ((context: any) => %) | null): void;
+	later(handler: (context: any) => Later<%>): void;
+	either(handler: (context: any) => % | Promise<%>): void;
+	promised(handler: (context: any) => Promise<%>): void;
+	list(handlers: Handler[]): void;
+	rest(...handlers: Handler[]): void;
+	table(options: Partial<Options>): void;
+	then(run: (value: any) => %): Promise<any>;
+	either2(handler: ((context: any) => %) | ((context: any) => string)): void;
+	both(handler: { (first: string): %; (first: number): string }): void;
+	over(event: 'text', handler: (context: any) => string): void;
+	over(event: string, handler: (context: any) => %): void;
+	overTable(options: { run: (context: any) => string }): void;
+	overTable(options: { run: (context: any) => % }): void;
+	overLoose(event: 'ready', handler: () => void): void;
+	overLoose(event: 'path', path: string): void;
+	overLoose<R>(event: number, handler: () => R): R;
+	overLoose(event: string, handler: (context: any) => %): void;
+	given<R = %>(handler: (context: any) => R): R;
+	held<T extends (context: any) => %>(handler: T): T;
+	whole(value: %): void;
+	missing(handler: (context: any) => import('absent').Absent): void;
+}
+export declare const router: Router;
+export declare class Box<T> { constructor(value: T); on(handler: (context: any) => T): void }
+`
+
+// unsafeReturnLibraryOpening is what each program below stands after.
+const unsafeReturnLibraryOpening = `import { router, Box } from 'router';
+import type { Handler, Options } from 'router';
+declare const loose: any[];
+declare const loaded: Promise<any>;
+declare const rows: { name: any }[];
+declare const given: Handler | undefined;
+declare function mine(handler: (context: any) => any): void;
+declare function takes(handler: Handler): void;
+declare function load<T>(read: () => T): T;
+`
+
+// unsafeReturnLibraryFiles is a project whose file.ts is source after the opening, with a router that wants wanted.
+func unsafeReturnLibraryFiles(source string, wanted string) map[string]string {
+	return map[string]string{
+		"tsconfig.json": `{
+	"compilerOptions": {
+		"strict": true, "target": "ES2022", "lib": ["ES2022", "DOM"], "module": "ESNext", "moduleResolution": "Bundler",
+		"moduleDetection": "force", "types": [], "skipLibCheck": true
+	},
+	"include": ["*.ts"]
+}`,
+		"node_modules/router/package.json": `{ "name": "router", "version": "1.0.0", "types": "index.d.ts" }`,
+		"node_modules/router/index.d.ts":   strings.ReplaceAll(unsafeReturnRouter, "%", wanted),
+		"file.ts":                          unsafeReturnLibraryOpening + source,
+	}
+}
+
+// expectUnsafeReturn holds what the rule reports of file.ts in files: the text reported, or nothing where it's empty.
+func expectUnsafeReturn(test *testing.T, files map[string]string, reported string, setup func(directory string)) {
+	test.Helper()
+	result := rule_testing.RunTypedFilesWithSetup(test, NoUnsafeReturn, files, "file.ts", setup)
+	text := rule_testing.FixtureText(files["file.ts"])
+	var found []string
+	for _, diagnostic := range result.Diagnostics {
+		found = append(found, text[diagnostic.Range.Pos():diagnostic.Range.End()])
+	}
+	if got := strings.Join(found, "\n"); got != reported {
+		test.Errorf("reported %q, want %q", got, reported)
+	}
+}
+
+// TestNoUnsafeReturnGivesALibraryItsAny: where a library writes `any` as what it wants back of a function, an `any`
+// returned to it is quiet, however the function is handed over (#e48t363). Where the library wants `string` in the very
+// same place, it's reported.
+func TestNoUnsafeReturnGivesALibraryItsAny(test *testing.T) {
+	test.Parallel()
+	const count = "context.count"
+	const statement = "return context.count;"
+	for name, row := range map[string]struct{ source, reported string }{
+		"by itself":              {"router.get('/', (context) => context.count);", count},
+		"a function expression":  {"router.get('/', function (context) { return context.count; });", statement},
+		"a list":                 {"router.get('/', () => loose);", "loose"},
+		"an async one":           {"router.get('/', async (context) => context.count);", count},
+		"an async one's promise": {"router.get('/', async () => loaded);", "loaded"},
+		"a generator's end": {
+			"router.get('/', function* (context) { yield 1; return context.count; });", statement,
+		},
+		"behind the library's alias": {"router.alias((context) => context.count);", count},
+		"an alias of what's wanted":  {"router.answer((context) => context.count);", count},
+		"where nothing will do too":  {"router.maybe((context) => context.count);", count},
+		"now or later":               {"router.later((context) => context.count);", count},
+		"now or later, async":        {"router.later(async (context) => context.count);", count},
+		"or a promise":               {"router.either((context) => context.count);", count},
+		"or a promise, async":        {"router.either(async (context) => context.count);", count},
+		"a promise, async":           {"router.promised(async (context) => context.count);", count},
+		"in a list":                  {"router.list([(context) => context.count]);", count},
+		"one of the rest":            {"router.rest(() => 1 as never, (context) => context.count);", count},
+		"in a property":              {"router.table({ run: (context) => context.count });", count},
+		"as a method":                {"router.table({ act(context) { return context.count; } });", statement},
+		"in a typed variable":        {"const handler: Handler = (context) => context.count;", count},
+		"in a typed object":          {"const options: Partial<Options> = { run: (context) => context.count };", count},
+		"in a typed field":           {"class Mine { handler: Handler = (context) => context.count; }", count},
+		"given back":                 {"function make(): Handler { return (context) => context.count; }", count},
+		"handed to a function of the project's that takes the library's": {
+			"takes((context) => context.count);", count,
+		},
+		"in the place of a missing one, typed": {
+			"const handler: Handler = given ?? ((context) => context.count);", count,
+		},
+		"told as what's held": {"const same = router.held<Handler>((context) => context.count);", count},
+		"beside overloads that want nothing, a path or whatever comes": {
+			"router.overLoose('data', (context) => context.count);", count,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectUnsafeReturn(test, unsafeReturnLibraryFiles(row.source, "any"), "", nil)
+			expectUnsafeReturn(test, unsafeReturnLibraryFiles(row.source, "string"), row.reported, nil)
+		})
+	}
+}
+
+// TestNoUnsafeReturnGivesTheLanguageItsAny: TypeScript's own declarations count as a library's (#e48t363).
+func TestNoUnsafeReturnGivesTheLanguageItsAny(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"a reviver":  "const read = JSON.parse('', (key, value) => value);",
+		"a proxy":    "const seen = new Proxy({}, { get(target, key) { return Reflect.get(target, key); } });",
+		"a listener": "document.addEventListener('click', () => loose[0]);",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectUnsafeReturn(test, unsafeReturnLibraryFiles(source, "any"), "", nil)
+		})
+	}
+}
+
+// TestNoUnsafeReturnReportsAnAnyNoLibraryAskedFor: the `any` is reported where a library didn't write it as what it
+// wants back of the function, and where whoever writes the function could do better (#e48t363).
+func TestNoUnsafeReturnReportsAnAnyNoLibraryAskedFor(test *testing.T) {
+	test.Parallel()
+	const count = "context.count"
+	for name, row := range map[string]struct{ source, reported string }{
+		"worked out, a list's map":   {"const names = rows.map((row) => row.name);", "row.name"},
+		"worked out, a function":     {"const name = load(() => rows[0]!.name);", "rows[0]!.name"},
+		"worked out, a then":         {"const name = loaded.then((data) => data.name);", "data.name"},
+		"worked out, over a default": {"const same = router.given((context) => context.count);", count},
+		"handed back as it came":     {"const same = router.held((context: any) => context.count);", count},
+		"told by the project":        {"new Box<any>(1).on((context) => context.count);", count},
+		"wanted by the project":      {"mine((context) => context.count);", count},
+		"wanted by the project's own type": {
+			"const own: (context: any) => any = (context) => context.count;", count,
+		},
+		"another type on the function": {
+			"const options: Partial<Options> = { run: (context): string => context.count };", count,
+		},
+		"any where a promise of it is wanted": {"router.promised((context) => context.count);", count},
+		"one of two functions, where the other gives text": {
+			"router.either2((context: any) => context.count);", count,
+		},
+		"one of two signatures, where the other gives text": {
+			"router.both((context: any) => context.count);", count,
+		},
+		"an overload that wants text, passed over": {
+			"router.over('text', (context) => context.count);", count,
+		},
+		"an overload that wants text, passed over, in brackets": {
+			"router.over('text', ((context) => context.count));", count,
+		},
+		"an overload that wants text in an object, passed over": {
+			"router.overTable({ run: (context) => context.count });", count,
+		},
+		"a place that takes anything": {"router.whole((context: any) => context.count);", count},
+		"a getter, whose object wants any": {
+			"router.table({ get value() { return loose[0]; } });", "return loose[0];",
+		},
+		"a library that writes no type": {
+			"router.table({ bare(context) { return context.count; } });", "return context.count;",
+		},
+		"a type the library can't find": {"router.missing((context) => context.count);", count},
+		"a table that satisfies": {
+			"const table = { run: (context) => context.count } satisfies Record<string, Handler>;", count,
+		},
+		"behind a chain that takes any, where a type is promised": {
+			"function read(): Promise<string> { return router.then((data) => data.name); }",
+			"return router.then((data) => data.name);",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectUnsafeReturn(test, unsafeReturnLibraryFiles(row.source, "any"), row.reported, nil)
+		})
+	}
+}
+
+// TestNoUnsafeReturnAsksWhoseDeclarationItIs: a declaration file of the project's own, and one of a package it links
+// into node_modules, are the project's to mend, so an `any` they want is reported (#e48t363).
+func TestNoUnsafeReturnAsksWhoseDeclarationItIs(test *testing.T) {
+	test.Parallel()
+	const declared = "export declare function on(handler: (context: any) => any): void;\n"
+	const manifest = `{ "name": "shop", "version": "1.0.0", "types": "index.d.ts" }`
+	for name, row := range map[string]struct {
+		from, reported string
+		files          map[string]string
+		setup          func(directory string)
+	}{
+		"an installed package": {
+			from: "shop",
+			files: map[string]string{
+				"node_modules/shop/package.json": manifest, "node_modules/shop/index.d.ts": declared,
+			},
+		},
+		"the project's own": {
+			from: "./own", reported: "context.count", files: map[string]string{"own.d.ts": declared},
+		},
+		"a linked package": {
+			from: "shop", reported: "context.count",
+			files: map[string]string{"packages/shop/package.json": manifest, "packages/shop/index.d.ts": declared},
+			setup: func(directory string) {
+				link := filepath.Join(directory, "node_modules", "shop")
+				if linkError := os.Symlink(filepath.Join(directory, "packages", "shop"), link); linkError != nil {
+					test.Error(linkError)
+				}
+			},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := unsafeReturnLibraryFiles("on((context) => context.count);", "any")
+			files["file.ts"] = "import { on } from '" + row.from + "';\n" + files["file.ts"]
+			maps.Copy(files, row.files)
+			expectUnsafeReturn(test, files, row.reported, row.setup)
+		})
+	}
+}

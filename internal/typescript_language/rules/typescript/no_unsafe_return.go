@@ -53,6 +53,13 @@ const noUnsafeReturnName = "@typescript-eslint/no-unsafe-return"
 // `async` function, from a getter, or where the list is one type among others. The rule departs from it there and asks
 // what is wanted at the returned value (isUnsafeReturnTakenAsUnknown, #emes4g6).
 //
+// # A library that writes `any` as what it wants back
+//
+//	valid: router.get('/count', (context) => context.count); // get(path: string, handler: (context: any) => any)
+//
+// Upstream reports it unless the arrow says `: any`. The rule departs from it where an installed package or TypeScript
+// itself writes that `any` (isUnsafeReturnAskedForByLibrary, #e48t363).
+//
 // # A function expression takes its return type from the receiver, not from itself
 //
 //	const foo: () => Set<string> = () => new Set<any>();
@@ -257,7 +264,8 @@ func judgeUnsafeReturn(
 			}
 		}
 
-		if isUnsafeReturnTakenAsUnknown(ruleContext, functionNode, callSignatures, returnNode, anyType) {
+		if isUnsafeReturnTakenAsUnknown(ruleContext, functionNode, callSignatures, returnNode, anyType) ||
+			isUnsafeReturnAskedForByLibrary(ruleContext, ruleContext.Program, functionNode) {
 			return rule.Message{}, false
 		}
 
