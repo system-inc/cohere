@@ -51,6 +51,14 @@ declare namespace JSX {
 }
 `
 
+// wantedPicked is another file of the project, which hands out one of two.
+const wantedPicked = `import type { Step, PlainStep } from 'steps';
+declare const flag: boolean;
+declare const ours: { run(step: PlainStep): void };
+declare const yours: { run(step: Step): void };
+export const picked = flag ? ours : yours;
+`
+
 // wantedDeclarations is what every row reads. The function asked about is the one whose parameter is called mine, or
 // wherever the name mineByName stands.
 const wantedDeclarations = `import { step, plain, later, either, overloaded, table, list, pair, every } from 'steps';
@@ -116,6 +124,7 @@ func runWantedRows(test *testing.T, want string, rows map[string]string) {
 			result := rule_testing.RunTypedFiles(test, wantedProbe, map[string]string{
 				"file.tsx":     wantedDeclarations + program,
 				"library.d.ts": wantedLibrary,
+				"picked.ts":    wantedPicked,
 			}, "file.tsx")
 			rule_testing.ExpectFindings(test, result, want)
 		})
@@ -236,6 +245,58 @@ func TestNothingIsWantedWhereNobodyWroteIt(test *testing.T) {
 		"a return nobody typed": `function start(give: typeof make) { void give; } function make() { return other; } ` +
 			`start(() => (mine: Plain) => {});`,
 	})
+}
+
+// TestACallOfOneOfSeveralWantsNothing: a function that's called is itself one TypeScript picked, where two could stand
+// for each other. A call that isn't seen to be of one of several is trusted.
+func TestACallOfOneOfSeveralWantsNothing(test *testing.T) {
+	test.Parallel()
+	const apis = `declare const ours: { run(step: PlainStep): void; readonly deep: { run(step: PlainStep): void } };
+declare const yours: { run(step: Step): void; readonly deep: { run(step: Step): void } };
+declare const maybeOurs: typeof ours | undefined;
+declare const steps: { ours(step: PlainStep): void; yours(step: Step): void };
+declare const Shown: (props: { onStep: PlainStep }) => JSX.Element;
+class Ours { constructor(readonly step: PlainStep) {} }
+class Yours { constructor(readonly step: Step) {} }
+`
+	nothing, theirs := map[string]string{}, map[string]string{}
+	for name, program := range map[string]string{
+		"in place":              `(flag ? ours : yours).run((mine: Plain) => {});`,
+		"in place, turned":      `(flag ? yours : ours).run((mine: Plain) => {});`,
+		"in place, ??":          `(maybeOurs ?? yours).run((mine: Plain) => {});`,
+		"in place, ||":          `(maybeOurs || yours).run((mine: Plain) => {});`,
+		"in place, &&":          `(maybeOurs && yours)!.run((mine: Plain) => {});`,
+		"further in":            `(flag ? ours : yours).deep.run((mine: Plain) => {});`,
+		"by a key in quotes":    `(flag ? ours : yours)['run']((mine: Plain) => {});`,
+		"a function by itself":  `(flag ? steps.ours : steps.yours)((mine: Plain) => {});`,
+		"in a constant":         `const api = flag ? ours : yours; api.run((mine: Plain) => {});`,
+		"in a constant, turned": `const api = flag ? yours : ours; api.run((mine: Plain) => {});`,
+		"in a constant's own": `const api = flag ? ours : yours; const { deep } = api; ` +
+			`deep.run((mine: Plain) => {});`,
+		"in a let":        `let api = flag ? ours : yours; api.run((mine: Plain) => {});`,
+		"in a pattern":    `const { run } = flag ? ours : yours; run((mine: Plain) => {});`,
+		"in another file": `import { picked } from './picked'; picked.run((mine: Plain) => {});`,
+		"in a satisfies":  `((flag ? ours : yours) satisfies object).run((mine: Plain) => {});`,
+		"a class":         `new (flag ? Ours : Yours)((mine: Plain) => {});`,
+		"a component": `const Any = flag ? List : Shown; ` +
+			`const held = <Any onStep={(mine: Plain) => {}} />;`,
+		"the types written on it": `(flag ? keep : keep)<Step>((mine: Plain) => {});`,
+		// TypeScript refuses it, and a file is asked about while somebody is still writing it.
+		"one that names itself": `const api = api.deep; api.run((mine: Plain) => {});`,
+	} {
+		nothing[name] = apis + program
+	}
+	for name, program := range map[string]string{
+		"what a call gave back":    `const make = () => yours; const api = make(); api.run((mine) => {});`,
+		"a constant with a type":   `const api: typeof yours = flag ? ours : yours; api.run((mine) => {});`,
+		"a constant for another":   `const api = yours; api.run((mine) => {});`,
+		"a choice that has a type": `(((flag ? ours : yours) as typeof yours)).run((mine) => {});`,
+		"a parameter":              `function start(api: typeof yours) { api.run((mine) => {}); }`,
+	} {
+		theirs[name] = apis + program
+	}
+	runWantedRows(test, "Nothing", nothing)
+	runWantedRows(test, "Theirs", theirs)
 }
 
 // TestEveryWantedSignatureIsNamed: a place that takes one of several has them all, and one that takes another kind has

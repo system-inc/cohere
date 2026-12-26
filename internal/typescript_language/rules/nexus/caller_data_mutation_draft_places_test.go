@@ -88,6 +88,34 @@ func TestADraftIsAskedOfWhatIsWritten(test *testing.T) {
 	}
 }
 
+// TestADraftIsAskedOfNoChoice: where the function that's called is itself one of two, TypeScript keeps the one declared
+// first, so nobody is taken to hand over a draft, whichever of the two stands above the other (#90sahcq).
+func TestADraftIsAskedOfNoChoice(test *testing.T) {
+	test.Parallel()
+	const ours = "const ours = { steps(given: { added(state: BoardType): void }): void { use(given); } };\n"
+	const theirs = "const theirs = { steps(given: { added(state: Draft<BoardType>): void }): void { use(given); } };\n"
+	const reducers = "{ added(state: BoardType): void { state.tasks.push(more); } }"
+	written := []string{"state.tasks.push"}
+	for name, row := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"in place":      {"(flag ? ours : theirs).steps(" + reducers + ");\n", written},
+		"in a constant": {"const api = flag ? ours : theirs;\napi.steps(" + reducers + ");\n", written},
+		"what a call gave back": {
+			"const make = () => theirs;\nconst api = make();\napi.steps(" + reducers + ");\n", nil,
+		},
+		"a constant with a type": {
+			"const api: typeof theirs = flag ? ours : theirs;\napi.steps(" + reducers + ");\n", nil,
+		},
+	} {
+		callerDataMutationRunDraftRow(test, name+", ours above", callerDataMutationDraftPackage,
+			callerDataMutationDraftPlaces+ours+theirs+row.source, row.want...)
+		callerDataMutationRunDraftRow(test, name+", theirs above", callerDataMutationDraftPackage,
+			callerDataMutationDraftPlaces+theirs+ours+row.source, row.want...)
+	}
+}
+
 // TestAFileNobodyImportsMovesNoDraft: two files that import each other are read in an order that a third file sets by
 // naming one of them, and a reducer's answer stays the same (#90sahcq).
 func TestAFileNobodyImportsMovesNoDraft(test *testing.T) {

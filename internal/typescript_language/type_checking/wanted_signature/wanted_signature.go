@@ -241,6 +241,13 @@ func (place *wantedPlace) declaredByCall(call *ast.Node, argument *ast.Node) []*
 // function, `keep<T>(value: T)`, the types written at the call are put in, `keep<Step>(mine)`, and never ones that
 // TypeScript worked out.
 func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
+	called := call.TagName
+	if ast.IsCallOrNewExpression(call) {
+		called = call.Expression
+	}
+	if place.isChosen(called()) {
+		return nil
+	}
 	resolved := checker.CheckerGetResolvedSignature(place.typeChecker, call, nil, checker.CheckModeNormal)
 	if resolved == nil || resolved.Declaration() == nil {
 		return nil
@@ -251,6 +258,50 @@ func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
 		return place.takenBy(resolved, position)
 	}
 	return declared
+}
+
+// isChosen is whether what is called is seen to be one of several, `(flag ? ours : theirs).run(mine)`. Where two of
+// them could stand for each other, TypeScript keeps the one declared first, so which declaration is the call's rests on
+// where they stand. A choice is seen where it's written, and through a variable that has it for its value and no type
+// of its own. `getOurs().run(mine)` may give back a choice as well, and isn't looked into.
+func (place *wantedPlace) isChosen(called *ast.Node) bool {
+	seen := map[*ast.Node]bool{}
+	for called != nil && !seen[called] {
+		seen[called] = true
+		switch called.Kind {
+		case ast.KindParenthesizedExpression, ast.KindNonNullExpression, ast.KindSatisfiesExpression,
+			ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
+			called = called.Expression()
+		case ast.KindIdentifier:
+			called = place.valueOf(called)
+		case ast.KindConditionalExpression:
+			return true
+		case ast.KindBinaryExpression:
+			operator := called.AsBinaryExpression().OperatorToken.Kind
+			return operator == ast.KindBarBarToken || operator == ast.KindQuestionQuestionToken ||
+				operator == ast.KindAmpersandAmpersandToken
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// valueOf is what a variable starts as, or what a pattern takes it from, where no type is written on it. It's nil for
+// any other name.
+func (place *wantedPlace) valueOf(name *ast.Node) *ast.Node {
+	symbol := place.typeChecker.GetSymbolAtLocation(name)
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = checker.SkipAlias(symbol, place.typeChecker)
+	}
+	if symbol == nil || symbol.ValueDeclaration() == nil {
+		return nil
+	}
+	variable := ast.GetRootDeclaration(symbol.ValueDeclaration())
+	if !ast.IsVariableDeclaration(variable) || variable.Type() != nil {
+		return nil
+	}
+	return variable.Initializer()
 }
 
 // takenBy is what a signature wants of the function in the argument at a position.
