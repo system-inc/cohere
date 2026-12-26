@@ -1,0 +1,42 @@
+`Half.ts` stops naming the type at 30 deep, without which the checker can't work out the 60 deep one in `Whole.ts`.
+open: #8p8ec34 on installed
+open: #8p8ec34 on dispatched
+open: #8p8ec34 on one checker
+open: #8p8ec34 on bare
+open: #8p8ec34 on check then fix
+shows: exit code: cached 0, cold 1
+shows: cold only: finding TS2589 Whole.ts:4
+shows: cold only: finding TS5114 Whole.ts:4
+shows: summary "" gaps
+shows: summary "" phases
+shows: summary "" phasesRun
+shows: summary "" rules
+shows: summary "" typeErrors
+shows: summary "" verdict
+environment: COHERE_TEST_CHECKERS=1
+-- before/Grow.ts --
+type LessType<Size extends number, Held extends 0[] = []> = [...Held, 0]['length'] extends Size
+    ? Held['length']
+    : LessType<Size, [...Held, 0]>;
+
+export type NestType<Size extends number> = Size extends 1
+    ? { end: 1 }
+    : { next: NestType<LessType<Size>> }['next'] & { size: Size };
+-- before/Half.ts --
+import type { NestType } from './Grow';
+
+export interface HalfInterface {
+    readonly held: NestType<30>;
+}
+-- before/Whole.ts --
+import type { NestType } from './Grow';
+
+export interface WholeInterface {
+    readonly held: NestType<60>;
+}
+-- after/Half.ts --
+import type { NestType } from './Grow';
+
+export interface HalfInterface {
+    readonly held: NestType<3>;
+}
