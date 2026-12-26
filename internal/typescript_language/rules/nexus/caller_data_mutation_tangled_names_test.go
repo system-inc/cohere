@@ -17,6 +17,8 @@ func TestNamesThatRestOnEachOtherAreAskedAboutFromEachSide(test *testing.T) {
 	test.Parallel()
 
 	const level = "function level(rows: EntryInterface[]): number { rows[0]!.position = 0; return rows.length; }"
+	const row = "interface RowInterface { rows: RowInterface[]; count: number }"
+	const first = "function clear(row: RowInterface): number { row.rows[0]!.count = 0; return 1; }"
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"a list joined of two names, each written from it", []string{
 			level,
@@ -70,6 +72,25 @@ func TestNamesThatRestOnEachOtherAreAskedAboutFromEachSide(test *testing.T) {
 			"return 1; }",
 			"use(run); }",
 		}, []string{"copy level(name)"}},
+		{"an outer name that goes round through a part of itself, asked about on the way to that part", []string{
+			row, first,
+			"let outer!: RowInterface;",
+			"export function run(home: RowInterface, isNew: boolean): number {",
+			"let other!: RowInterface; let part: RowInterface = other.rows[0]!;",
+			"let name: RowInterface = isNew ? home : outer;",
+			"other = outer; name = { ...other };",
+			"const keep = (): void => { other = { ...home }.rows[0]!; }; use(keep);",
+			"const count = clear(name); outer = { ...home, ...part }; return count; }",
+		}, []string{"call clear(name)"}},
+		{"two outer names written from each other's parts, one handed over beside a copy of the caller's", []string{
+			row, first,
+			"let one!: RowInterface; let two!: RowInterface;",
+			"export function run(home: RowInterface, away: RowInterface, isNew: boolean): number {",
+			"let name: RowInterface = { ...away, ...home }; let both: RowInterface = away.rows[0]!;",
+			"one = two; both = { ...one, ...name };",
+			"while(isNew) { name = { ...name, ...one }; }",
+			"const count = clear(two ?? name); two = both; return count; }",
+		}, []string{"copy clear(two ?? name)"}},
 	})
 }
 
@@ -197,6 +218,38 @@ func TestAListMadeOfItselfComesToAnEnd(test *testing.T) {
 			"var rows: NodeInterface[] = [...first, ...rows][0]!['next']!;\nrows.push({}); return 1; }"), "rows.push")
 }
 
+// callerDataMutationTangle is sixty names that all start as a list, and what gives each of them one of three others.
+func callerDataMutationTangle(start string) (declared string, given string) {
+	const names = 60
+	var starts strings.Builder
+	var writes strings.Builder
+	for index := range names {
+		fmt.Fprintf(&starts, "let name%d = %s;\n", index, start)
+		fmt.Fprintf(&writes, "name%d = isNew ? name%d : [...name%d, ...name%d];\n",
+			index, (index+1)%names, (index+3)%names, (index+7)%names)
+	}
+	return starts.String(), writes.String()
+}
+
+// A call's second argument is walked after its first. What was found of a name on the way through the first, while
+// another was still being asked about, isn't kept for the second: past as many places as a walk may work out it would
+// be taken as it is, and what the other name holds would go unsaid.
+func TestATangleTakesNothingUnfinishedFromTheArgumentBefore(test *testing.T) {
+	test.Parallel()
+
+	declared, given := callerDataMutationTangle("spare")
+	each := "copy both(mixed, [...name0, ...inner])"
+	callerDataMutationRunRows(test, []callerDataMutationRow{{"beside a name that may be new", []string{
+		"function both(one: EntryInterface[], two: EntryInterface[]): number {",
+		"for(const entry of one) entry.position = 0; for(const entry of two) entry.position = 0; return 1; }",
+		"export function reset(",
+		"home: EntryInterface[], away: EntryInterface[], spare: EntryInterface[], isNew: boolean): number {",
+		declared, "let inner = home; let outer = away; let mixed = outer;",
+		"while(isNew) {", given, "inner = [...inner, ...outer]; outer = [...outer, ...inner];",
+		"mixed = [{ status: '', position: 1 }]; both(mixed, [...name0, ...inner]); }", "return 1; }",
+	}, []string{each, each, each}}})
+}
+
 // Names that are all written from each other are gone through in every order until the walk has worked out as many
 // places as it may, and each of them once more at most after that.
 func TestATangleOfVeryManyNamesComesToAnEnd(test *testing.T) {
@@ -205,18 +258,12 @@ func TestATangleOfVeryManyNamesComesToAnEnd(test *testing.T) {
 	const names = 60
 	// What one name may cost once the walk takes any answer: the name, what it's given, and the parts of that.
 	const perName = 10
-	var declared strings.Builder
-	var given strings.Builder
-	for index := range names {
-		fmt.Fprintf(&declared, "let name%d = home;\n", index)
-		fmt.Fprintf(&given, "name%d = isNew ? name%d : [...name%d, ...name%d];\n",
-			index, (index+1)%names, (index+3)%names, (index+7)%names)
-	}
+	declared, given := callerDataMutationTangle("home")
 	source := correctnessNoCallerDataMutationPrelude +
 		"function level(entries: EntryInterface[]): number {\n" +
 		"for(const entry of entries) entry.position = 0; return 1; }\n" +
-		"export function reset(home: EntryInterface[], isNew: boolean): number {\n" + declared.String() +
-		"while(isNew) {\n" + given.String() + "level(name0); }\nreturn 1; }"
+		"export function reset(home: EntryInterface[], isNew: boolean): number {\n" + declared +
+		"while(isNew) {\n" + given + "level(name0); }\nreturn 1; }"
 	most := callerDataMutationMostPlaces + perName*names
 	if opened := callerDataMutationOpened(test, source); opened <= callerDataMutationMostPlaces || opened > most {
 		test.Errorf("%d places were worked out, want more than %d and at most %d",
