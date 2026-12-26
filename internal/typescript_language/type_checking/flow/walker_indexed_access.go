@@ -38,7 +38,7 @@ type reachKnown struct {
 // indexed access in the steps left. Both are asked, since a parameter's pair swaps which of them is the target.
 func (walker *Walker) leadsToNoIndexedAccess(pair Pair, depth int) bool {
 	left := maximumDepth - depth
-	if left > lateSteps || len(walker.visitedSet) <= largeWalk {
+	if left > lateSteps || len(walker.visitedAt) <= largeWalk {
 		return false
 	}
 	return !walker.reachesIndexedAccess(pair.Source, left) && !walker.reachesIndexedAccess(pair.Target, left)
@@ -59,6 +59,11 @@ func (walker *Walker) leadsToNoIndexedAccess(pair Pair, depth int) bool {
  * Each question asks its parts with one step fewer, so a type that leads back to itself is asked again with fewer
  * steps, never waits for its own answer, and ends. What it says then is remembered for those fewer steps alone. The
  * memory is the walker's, so it lasts one file and serves one checker.
+ *
+ * The question knows nothing of where a walk stops at a type that makes itself (WalkOptions.StopsAtSelfMade). It looks
+ * further than such a walk goes, so its no stays true wherever the type is met again, with few pairs around it or many.
+ * Were it to stop there too, it would have to say yes at the stop, since how many are around it is no part of what is
+ * remembered.
  */
 func (walker *Walker) reachesIndexedAccess(subjectType *checker.Type, left int) bool {
 	if subjectType == nil {

@@ -179,6 +179,12 @@ type WalkOptions struct {
 	// types. A judge that reports anything else would lose findings there, so no walk does it unasked:
 	// TestOnlyAWalkForIndexedAccessesLeavesALatePair pins that.
 	IndexedAccessOnly bool
+
+	// StopsAtSelfMade has the walk judge a pair and not go into it where two pairs of its own generic around it made it
+	// themselves (#qnrcr3g, selfMadeLimit): a query builder's methods hand back a builder of another type each, and
+	// going into every one took a walk of 7,439 pairs for one site. invariant-mutable and no-indexed-access-write ask
+	// for it. A hole that shows first in what a second such call hands back is let go, so no walk does it unasked.
+	StopsAtSelfMade bool
 }
 
 // WalkWith is Walk with options.
@@ -194,12 +200,15 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 	walker.writeTypes = options.WriteTypes
 	walker.bounds = options.Bounds
 	walker.indexedAccessOnly = options.IndexedAccessOnly
+	walker.stopsAtSelfMade = options.StopsAtSelfMade
 	walker.overridden = site.Overridden
 	walker.visited, walker.literalLists, walker.path = walker.visited[:0], walker.literalLists[:0], walker.path[:0]
-	// A judge that panicked in the last walk may have left it set, and this one would go into nothing.
+	// A judge that panicked in the last walk may have left these set, and this one would go into nothing, or take
+	// itself to be inside pairs it never met.
 	walker.judgingSlots = false
-	if len(walker.visitedSet) > 0 {
-		clear(walker.visitedSet)
+	walker.within, walker.stoppedBy = walker.within[:0], 0
+	if len(walker.visitedAt) > 0 {
+		clear(walker.visitedAt)
 	}
 	found, wrong := walker.relate(top, 0)
 	walker.judge, walker.overridden = nil, nil
@@ -228,18 +237,28 @@ type Walker struct {
 	writeTypes          bool
 	bounds              bool
 	indexedAccessOnly   bool
+	stopsAtSelfMade     bool
 	// overridden is the walk in progress's top-level target properties the value does not reach. See
 	// Site.Overridden.
 	overridden []string
 
-	// visited is the pairs this walk has gone into, in a slice while it is short and in visitedSet as well past
-	// visitedListLimit: most walks go into a handful, and a map made for each walk was a quarter of the rules'
-	// objects. The judge is asked of a pair wherever it is met, and its parts are walked only the first time. So what
-	// a walk finds inside a pair can still depend on the order it meets pairs in: one first gone into near
-	// maximumDepth isn't walked again with more steps left (#y1hm78d), nor one found wrong under another member of a
-	// union (#85j4zmt), nor one whose parts a judge passed for the way the walk came to them.
-	visited    []entry
-	visitedSet map[entry]bool
+	// visited is the pairs this walk has gone into, in the order it did, and visitedAt is the last place of each there
+	// past visitedListLimit: most walks go into a handful, and a map made for each walk was a quarter of the rules'
+	// objects. The judge is asked of a pair wherever it is met, and its parts are walked only the first time, or again
+	// where fewer pairs around it stop the walk inside it (covers). So what a walk finds inside a pair can still depend
+	// on the order it meets pairs in: one first gone into near maximumDepth isn't walked again with more steps left
+	// (#y1hm78d), nor one found wrong under another member of a union (#85j4zmt), nor one whose parts a judge passed
+	// for the way the walk came to them.
+	visited   []goneInto
+	visitedAt map[entry]int
+
+	// within is the pairs the walk is inside of, the site's own first, under WalkOptions.StopsAtSelfMade alone, and
+	// stoppedBy is which of them have stopped it inside the last of them. See goInto.
+	within    []around
+	stoppedBy places
+
+	// oracle is what a test has this walker do to be held to. No rule sets it.
+	oracle oracle
 
 	// literalLists is each different list of literals this walk has met, so an entry holds a list by its number.
 	literalLists [][]*ast.Node
@@ -310,8 +329,19 @@ func (walker *Walker) numberOf(literals []*ast.Node) int {
 	return len(walker.literalLists)
 }
 
-// visitedListLimit is how many pairs a walk keeps in its slice before it looks them up in a map.
+// visitedListLimit is how many pairs a walk looks through one by one before it looks them up in a map.
 const visitedListLimit = 16
+
+/*
+ * oracle is how a test makes the walk plain, so that what it remembers can be held to a walk that remembers nothing
+ * (TestAWalkThatStopsFindsWhatOneThatKeepsNothingFinds). keepsNothing goes into a pair wherever it's met, inside itself
+ * too, for as many steps as it has. moreSteps is how many it has past maximumDepth, since what a pair met near the last
+ * step loses is another question (#y1hm78d), and would drown this one.
+ */
+type oracle struct {
+	keepsNothing bool
+	moreSteps    int
+}
 
 // walkerKey is the walker's place in a file's cache.
 const walkerKey = "flow.Walker"
@@ -383,15 +413,24 @@ func (walker *Walker) enter(pair Pair) remains {
 		return remainsNothing
 	}
 	key := walker.entryOf(pair)
+	if walker.oracle.keepsNothing {
+		return remainsAll
+	}
 	held := entry{source: key.source, target: key.target, method: key.method}
 	built := held
 	built.spared = true
-	builtBefore := walker.hasEntered(built)
-	if walker.hasEntered(held) || walker.hasEntered(key) {
-		return remainsNothing
+	for _, covering := range []entry{held, key} {
+		if by, covered := walker.covers(covering); covered {
+			walker.stoppedBy |= by
+			return remainsNothing
+		}
 	}
+	by, builtBefore := walker.covers(built)
 	walker.record(key)
 	if builtBefore {
+		// Its parts are left as the built one's were, so they rest on whatever stopped the walk in there.
+		walker.markStopped(len(walker.visited)-1, by)
+		walker.stoppedBy |= by
 		return remainsOwnSlots
 	}
 	return remainsAll
@@ -399,31 +438,37 @@ func (walker *Walker) enter(pair Pair) remains {
 
 // record adds key to the pairs the walk has gone into.
 func (walker *Walker) record(key entry) {
-	if len(walker.visited) < visitedListLimit {
-		walker.visited = append(walker.visited, key)
+	walker.visited = append(walker.visited, goneInto{entry: key})
+	if len(walker.visited) <= visitedListLimit {
 		return
 	}
-	if walker.visitedSet == nil {
-		walker.visitedSet = map[entry]bool{}
+	if walker.visitedAt == nil {
+		walker.visitedAt = map[entry]int{}
 	}
-	if len(walker.visitedSet) == 0 {
-		for _, entered := range walker.visited {
-			walker.visitedSet[entered] = true
+	if len(walker.visitedAt) == 0 {
+		for index, gone := range walker.visited {
+			walker.visitedAt[gone.entry] = index
 		}
 	}
-	walker.visitedSet[key] = true
+	walker.visitedAt[key] = len(walker.visited) - 1
 }
 
-// hasEntered is whether the walk has gone into exactly key.
-func (walker *Walker) hasEntered(key entry) bool {
-	if len(walker.visitedSet) != 0 {
-		return walker.visitedSet[key]
+// placeOf is where in visited the walk last went into exactly key, and whether it did.
+func (walker *Walker) placeOf(key entry) (int, bool) {
+	if len(walker.visitedAt) != 0 {
+		index, gone := walker.visitedAt[key]
+		return index, gone
 	}
-	return slices.Contains(walker.visited, key)
+	for index := len(walker.visited) - 1; index >= 0; index-- {
+		if walker.visited[index].entry == key {
+			return index, true
+		}
+	}
+	return 0, false
 }
 
 func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
-	if pair.Source == nil || pair.Target == nil || depth > maximumDepth {
+	if pair.Source == nil || pair.Target == nil || depth > maximumDepth+walker.oracle.moreSteps {
 		return Pair{}, false
 	}
 	// A pair whose write types split from its read types is more than its two read types, so it is judged even where
@@ -459,20 +504,32 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 	if !descend {
 		return Pair{}, false
 	}
+	// Judged, and not gone into or recorded as if it had been: met elsewhere with fewer around it, it's walked.
+	if walker.stopsAtSelfMade {
+		if by := walker.stopsAt(pair); by != 0 {
+			walker.stoppedBy |= by
+			return Pair{}, false
+		}
+	}
 	// A pair whose write types split is gone into at every meeting, and never recorded.
 	if splitWrites {
-		return walker.inside(pair, depth)
+		return walker.goInto(pair, depth, notRecorded)
 	}
-	switch walker.enter(pair) {
+	before, recorded := len(walker.visited), notRecorded
+	left := walker.enter(pair)
+	if len(walker.visited) > before {
+		recorded = before
+	}
+	switch left {
 	case remainsNothing:
 		return Pair{}, false
 	case remainsOwnSlots:
 		walker.judgingSlots, walker.slotsPath = true, len(pair.Path)
-		found, isWrong := walker.inside(pair, depth)
+		found, isWrong := walker.goInto(pair, depth, recorded)
 		walker.judgingSlots = false
 		return found, isWrong
 	}
-	return walker.inside(pair, depth)
+	return walker.goInto(pair, depth, recorded)
 }
 
 // inside relates what lies in pair, whose own slot is judged already: each member of a union or an intersection, or

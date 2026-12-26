@@ -31,6 +31,9 @@ const noIndexedAccessWriteGuard = "@typescript-eslint/no-unsafe-return"
 // noIndexedAccessWriteBoundGuard is the rule that reports a generic function's bound where this one leaves it.
 const noIndexedAccessWriteBoundGuard = invariantMutableName
 
+// noIndexedAccessWriteWalk is how NoIndexedAccessWrite walks a site.
+var noIndexedAccessWriteWalk = flow.WalkOptions{Methods: true, IndexedAccessOnly: true, StopsAtSelfMade: true}
+
 // NoIndexedAccessWrite proves a generic body for every permitted instantiation (#xzpba0r,
 // Adamic step 16). A constraint permits number, but T['value'] may be 1 at the call.
 // Only a value whose own type is that indexed access can fill the slot. The supplied
@@ -41,6 +44,10 @@ const noIndexedAccessWriteBoundGuard = invariantMutableName
 // A return in an async function is judged as the sync form is, by the returned value's awaited type
 // against the awaited type of the annotation (flow.ListenOptions.AwaitedReturns, #12qds7t), since
 // `Promise<T['value']>` hands the caller the 2 a `T['value']` return would.
+//
+// Let go (#qnrcr3g): a slot that only a second call of a method handing back its own type shows. With
+// `interface Steps<All extends readonly unknown[]> { readonly held: All[0]; next(): Steps<RestType<All>> }`, a 2 behind
+// `steps.next().held` is reported, and one behind `steps.next().next().held` isn't (flow.WalkOptions.StopsAtSelfMade).
 var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-indexed-access-write",
 	NeedsTypeChecker: true,
@@ -95,7 +102,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				return
 			}
 			sourceRoot = site.Source
-			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{Methods: true, IndexedAccessOnly: true})
+			found, wrong := walker.WalkWith(site, judge, noIndexedAccessWriteWalk)
 			if !wrong {
 				return
 			}

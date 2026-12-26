@@ -30,7 +30,13 @@ const invariantMutableClassGuard = "adamic/nominal-class"
 
 // invariantMutableWalk is how InvariantMutable walks a site, and how another rule asks what it finds there
 // (loosensAClosedBound). Object intersections are this rule's to pair, and no other's (#b9a0wgy).
-var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true, Bounds: true}
+var invariantMutableWalk = flow.WalkOptions{
+	ObjectIntersections: true,
+	Methods:             true,
+	WriteTypes:          true,
+	Bounds:              true,
+	StopsAtSelfMade:     true,
+}
 
 /*
  * InvariantMutable reports a value seen through a wider type at a place that type lets you write (#drbrp8c).
@@ -124,6 +130,14 @@ var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: 
  * no finding there: Node's Socket is a Duplex, whose `destroyed` its types declare readonly in the one and writable in
  * the other, though a write lands in both. One with nothing in it to write, a class of readonly fields alone, is
  * nominal-class's to report and no hole of this rule's.
+ *
+ * # A type that makes itself (#qnrcr3g)
+ *
+ * A chainable type hands back itself around another type, `many(): Shape<Held[]>`, so there's always one more to walk.
+ * The walk judges what a second such call gives and goes no further (flow.WalkOptions.StopsAtSelfMade). What's let go
+ * is a slot that only such a call shows. With `interface Steps<All extends readonly unknown[]> { readonly held: All[0];
+ * next(): Steps<RestType<All>> }`, a widened `steps.next().held.pet` is reported and a `steps.next().next().held.pet`
+ * isn't. A type nested as it's written, `Shape<Shape<{ pet: Dog }>>`, is walked all the way.
  *
  * # A union
  *
