@@ -33,9 +33,6 @@ type callerDataMutationDraftReader struct {
 	markers     *type_checking.ContractMarkers
 }
 
-// callerDataMutationDraftDepth is how many constraints and unions a wanted type is looked into, one in another.
-const callerDataMutationDraftDepth = 6
-
 // callerDataMutationDraftElement is the step to a list's element, on the way to where a function stands. Any other is a
 // property's name.
 const callerDataMutationDraftElement = "[]"
@@ -129,7 +126,8 @@ func (reader callerDataMutationDraftReader) wantedOf(function *ast.Node) *checke
 
 // signaturesDeclaredFor is what the declaration of a call wants of a function it's handed, or of a name for one, by
 // itself or somewhere in an object or a list: none where the function goes to no call. The names on the way in,
-// `reducers` and `added`, are followed from the parameter's declared type.
+// `reducers` and `added`, are followed from the parameter's declared type. There are only as many as the source is deep
+// there, and TypeScript itself looks through a type parameter to what it's held to.
 func (reader callerDataMutationDraftReader) signaturesDeclaredFor(function *ast.Node) []*ast.Node {
 	var steps []string
 	node := function
@@ -182,7 +180,7 @@ func (reader callerDataMutationDraftReader) signaturesDeclaredBy(
 	for _, step := range slices.Backward(steps) {
 		var within []*checker.Type
 		for _, holder := range wanted {
-			for _, part := range reader.partsOf(holder, 0) {
+			for _, part := range reader.partsOf(holder) {
 				if member := reader.memberOf(part, step); member != nil && !slices.Contains(within, member) {
 					within = append(within, member)
 				}
@@ -197,23 +195,16 @@ func (reader callerDataMutationDraftReader) signaturesDeclaredBy(
 	return signatures
 }
 
-// partsOf are the types a wanted type may be or is made of: each part of a union or an intersection, and what a type
-// parameter is held to in the place of it.
-func (reader callerDataMutationDraftReader) partsOf(wanted *checker.Type, depth int) []*checker.Type {
-	if wanted == nil || depth > callerDataMutationDraftDepth {
-		return nil
+// partsOf are the types a wanted type is made of: each part of a union or an intersection, or itself.
+func (reader callerDataMutationDraftReader) partsOf(wanted *checker.Type) []*checker.Type {
+	var parts []*checker.Type
+	if wanted != nil {
+		type_checking.TypeRecurser(wanted, func(part *checker.Type) bool {
+			parts = append(parts, part)
+			return false
+		})
 	}
-	if type_checking.IsTypeFlagSet(wanted, checker.TypeFlagsUnionOrIntersection) {
-		var parts []*checker.Type
-		for _, part := range wanted.Types() {
-			parts = append(parts, reader.partsOf(part, depth+1)...)
-		}
-		return parts
-	}
-	if held := checker.CheckerGetBaseConstraintOfType(reader.typeChecker, wanted); held != nil && held != wanted {
-		return reader.partsOf(held, depth+1)
-	}
-	return []*checker.Type{wanted}
+	return parts
 }
 
 // memberOf is the type of what lies one step in a type, nil where it declares none.
@@ -230,7 +221,7 @@ func (reader callerDataMutationDraftReader) memberOf(holder *checker.Type, step 
 // signaturesOf are the declarations of every signature a wanted type has.
 func (reader callerDataMutationDraftReader) signaturesOf(wanted *checker.Type) []*ast.Node {
 	var declarations []*ast.Node
-	for _, part := range reader.partsOf(wanted, 0) {
+	for _, part := range reader.partsOf(wanted) {
 		for _, signature := range type_checking.GetCallSignatures(reader.typeChecker, part) {
 			if declaration := signature.Declaration(); declaration != nil && ast.IsFunctionLike(declaration) {
 				declarations = append(declarations, declaration)
