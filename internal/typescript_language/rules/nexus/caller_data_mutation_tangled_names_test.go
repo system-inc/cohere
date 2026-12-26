@@ -251,23 +251,22 @@ func TestATangleTakesNothingUnfinishedFromTheArgumentBefore(test *testing.T) {
 }
 
 // Names that are all written from each other are gone through in every order until the walk has worked out as many
-// places as it may, and each of them once more at most after that.
+// places as it may (callerDataMutationMostPlaces). What sixty of them may cost is a number of its own here, so a limit
+// that lets the work grow turns this red.
 func TestATangleOfVeryManyNamesComesToAnEnd(test *testing.T) {
 	test.Parallel()
 
 	const names = 60
-	// What one name may cost once the walk takes any answer: the name, what it's given, and the parts of that.
-	const perName = 10
+	// What one name may cost: the name, what it's given, and the parts of that.
+	const perName = 8
 	declared, given := callerDataMutationTangle("home")
 	source := correctnessNoCallerDataMutationPrelude +
 		"function level(entries: EntryInterface[]): number {\n" +
 		"for(const entry of entries) entry.position = 0; return 1; }\n" +
 		"export function reset(home: EntryInterface[], isNew: boolean): number {\n" + declared +
 		"while(isNew) {\n" + given + "level(name0); }\nreturn 1; }"
-	most := callerDataMutationMostPlaces + perName*names
-	if opened := callerDataMutationOpened(test, source); opened <= callerDataMutationMostPlaces || opened > most {
-		test.Errorf("%d places were worked out, want more than %d and at most %d",
-			opened, callerDataMutationMostPlaces, most)
+	if opened := callerDataMutationOpened(test, source); opened < names || opened > perName*names {
+		test.Errorf("%d places were worked out, want from %d to %d", opened, names, perName*names)
 	}
 	if found := correctnessNoCallerDataMutationRun(test, source).Diagnostics; len(found) != 1 {
 		test.Errorf("want one finding, got %d", len(found))
