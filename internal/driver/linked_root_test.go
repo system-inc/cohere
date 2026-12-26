@@ -63,8 +63,9 @@ func TestAPlainCohereAtALinkedRootChecksWhatItsRealPathDoes(test *testing.T) {
 		return strings.Join(lines, "\n")
 	}
 	// Each run names its files under the root as it was given (#k68pw60), so the link's run reads as the real path's
-	// with the root spelled as the link.
-	if linkExit != realExit || checked(atLink) != strings.ReplaceAll(checked(atReal), real, linked) ||
+	// with the root spelled as the link. It is spelled so before a duration is taken out: a folder above may hold what
+	// reads as one, as a Loom job's J-gqnt82s does, and a line without it no longer holds the root.
+	if linkExit != realExit || checked(atLink) != checked(strings.ReplaceAll(atReal, real, linked)) ||
 		checked(atReal) == "" {
 		test.Errorf("at the link, exit %d:\n%s\nat the real path, exit %d:\n%s", linkExit, atLink, realExit, atReal)
 	}
