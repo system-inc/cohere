@@ -302,15 +302,10 @@ func callerDataMutationDoubling(links int, first string, link string, last strin
 		"links;", body.String(), "last", "all"+strconv.Itoa(links)).Replace(first+" "+last) + "\nreturn 1; }"
 }
 
-// A list made of two copies of another, made of two of a third, comes to a thousand copies of the first in ten names.
-// Each name is asked about once all the same, whether the first is the caller's, new, or still being asked about.
-func TestADoublingChainIsWalkedOnce(test *testing.T) {
-	test.Parallel()
-
-	const links = 16
-	// What one link may cost: the name, what it's declared with, and the parts of that.
-	const perLink = 8
-	// counted says how many places a walk from the value handed to `level` had to work out.
+// callerDataMutationOpened is how many places the walk works out from the value a program hands to `level`, in the one
+// call it has of it.
+func callerDataMutationOpened(test *testing.T, source string) int {
+	test.Helper()
 	counted := CorrectnessNoCallerDataMutation
 	counted.Run = func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{ast.KindCallExpression: func(node *ast.Node) {
@@ -323,6 +318,25 @@ func TestADoublingChainIsWalkedOnce(test *testing.T) {
 			ruleContext.ReportNode(node, rule.Message{Id: strconv.Itoa(walk.opened)})
 		}}
 	}
+	ids := rule_testing.RunTyped(test, counted, correctnessNoCallerDataMutationFile, source).MessageIds()
+	if len(ids) != 1 {
+		test.Fatalf("want one call of level, got %q", ids)
+	}
+	opened, wrong := strconv.Atoi(ids[0])
+	if wrong != nil {
+		test.Fatal(wrong)
+	}
+	return opened
+}
+
+// A list made of two copies of another, made of two of a third, comes to a thousand copies of the first in ten names.
+// Each name is asked about once all the same, whether the first is the caller's, new, or still being asked about.
+func TestADoublingChainIsWalkedOnce(test *testing.T) {
+	test.Parallel()
+
+	const links = 16
+	// What one link may cost: the name, what it's declared with, and the parts of that.
+	const perLink = 8
 	for _, start := range []struct {
 		name, first string
 		finds       int
@@ -346,13 +360,8 @@ func TestADoublingChainIsWalkedOnce(test *testing.T) {
 				}
 				source := correctnessNoCallerDataMutationPrelude +
 					callerDataMutationDoubling(links, start.first, link, last)
-				ids := rule_testing.RunTyped(test, counted, correctnessNoCallerDataMutationFile, source).MessageIds()
-				if len(ids) != 1 {
-					test.Fatalf("want one call of level, got %q", ids)
-				}
-				opened, wrong := strconv.Atoi(ids[0])
-				if wrong != nil || opened < links || opened > perLink*links {
-					test.Errorf("%s places were worked out, want from %d to %d", ids[0], links, perLink*links)
+				if opened := callerDataMutationOpened(test, source); opened < links || opened > perLink*links {
+					test.Errorf("%d places were worked out, want from %d to %d", opened, links, perLink*links)
 				}
 				if found := correctnessNoCallerDataMutationRun(test, source).Diagnostics; len(found) != start.finds {
 					test.Errorf("want %d findings, got %d", start.finds, len(found))

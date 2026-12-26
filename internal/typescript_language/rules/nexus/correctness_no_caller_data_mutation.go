@@ -403,7 +403,7 @@ func correctnessNoCallerDataMutationOrigins(
 	place := callerDataMutationPlace{callerDataMutationAsked{expression: expression}, depth, property}
 	return walk.once(place, func() ([]callerDataMutationReached, bool) {
 		return callerDataMutationOriginsThrough(ruleContext, expression, depth, property, walk), false
-	})
+	}).sources
 }
 
 // callerDataMutationOriginsThrough goes one step on from an expression, to everything its value may come from. Asked of
