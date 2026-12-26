@@ -53,9 +53,8 @@ import (
 //
 // It costs a machine with fewer cores nothing. Against one checker for each core, five cold whole runs each over 16,008
 // small generated files took 9% less wall on 2 cores, 5% less on 4 and 2% less on 8, in 2 to 6% less memory
-// (#vd2h129). That leaves out adamic/no-ambient-declarations, which resolves the whole program's names on each checker
-// for every file that exports a `declare`. Where 1,500 of 7,434 files did, it took nearly all of the run, and twelve
-// checkers took 9% longer on 2 cores and 15% longer on 4 (#dcfk08h).
+// (#vd2h129). That leaves out adamic/no-ambient-declarations, which reads the whole program once on each checker, so a
+// project where many files export a `declare` pays for twelve readings of it.
 const defaultCheckerCount = 12
 
 // Options controls how a graph is built.
