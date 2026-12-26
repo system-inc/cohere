@@ -12,10 +12,12 @@ func TestAHelperWithOverloadsIsJudgedAtItsCalls(test *testing.T) {
 	const mark = "function mark(entry: EntryInterface): string; " +
 		"function mark(entry: EntryInterface, status: string): string; " +
 		"function mark(entry: EntryInterface, status = 'new'): string { entry.status = status; return status; }"
-	const strip = "function strip(entry: EntryInterface): void; function strip(entry: EntryInterface, at: number): void; " +
+	const strip = "function strip(entry: EntryInterface): void; " +
+		"function strip(entry: EntryInterface, at: number): void; " +
 		"function strip(entry: EntryInterface, at = 0): void { entry.position = at; }"
 	const read = "interface CursorInterface { text: string; at: number } " +
-		"function read(cursor: CursorInterface): string; function read(cursor: CursorInterface, count: number): string; " +
+		"function read(cursor: CursorInterface): string; " +
+		"function read(cursor: CursorInterface, count: number): string; " +
 		"function read(cursor: CursorInterface, count = 1): string { " +
 		"const part = cursor.text.slice(cursor.at, cursor.at + count); cursor.at += count; return part; }"
 	const ended = "export function ended(): string[] { return add(add([]), 'b'); }"
@@ -32,7 +34,8 @@ func TestAHelperWithOverloadsIsJudgedAtItsCalls(test *testing.T) {
 			mark, "export function marked(entry: EntryInterface): string { return mark(entry, 'old'); }",
 		}, []string{"call mark(entry, 'old')"}},
 		{"a cursor the calling function made", []string{
-			read, "export function split(text: string): string[] { const cursor = { text, at: 0 }; const parts: string[] = []; " +
+			read, "export function split(text: string): string[] { " +
+				"const cursor = { text, at: 0 }; const parts: string[] = []; " +
 				"while(cursor.at < text.length) parts.push(read(cursor, 2)); return parts; }",
 		}, nil},
 		{"a cursor the calling function was handed", []string{
@@ -64,12 +67,15 @@ func TestAHelperWithOverloadsIsJudgedAtItsCalls(test *testing.T) {
 				"const copies = entries.map((entry) => ({ ...entry })); copies.forEach(strip); return copies; }",
 		}, nil},
 		{"run by a method, over the caller's", []string{
-			strip, "export function stripped(entries: EntryInterface[]): EntryInterface[] { entries.forEach(strip); return entries; }",
+			strip, "export function stripped(entries: EntryInterface[]): EntryInterface[] { " +
+				"entries.forEach(strip); return entries; }",
 		}, []string{"call entries.forEach(strip)"}},
 
 		{"exported, and it answers", []string{
-			"export function add(lines: string[]): string[]; export function add(lines: string[], line: string): string[]; " +
-				"export function add(lines: string[], line = 'end'): string[] { lines.push(line); return lines; }", ended,
+			"export function add(lines: string[]): string[]; " +
+				"export function add(lines: string[], line: string): string[]; " +
+				"export function add(lines: string[], line = 'end'): string[] { lines.push(line); return lines; }",
+			ended,
 		}, written},
 		{"exported further down, and it answers", []string{add, ended, "export { add };"}, written},
 		{"exported, and it's there for the change", []string{
@@ -116,18 +122,21 @@ func TestAMethodWithOverloadsIsJudgedAtItsCalls(test *testing.T) {
 			[]string{"call this.#add(own, 'a')"}},
 		{"a `private static` one, handed a new list", []string{
 			"export class Printer { static print(): string[] { return Printer.add([]); } " +
-				"private static add(lines: string[]): string[]; private static add(lines: string[], line: string): string[]; " +
+				"private static add(lines: string[]): string[]; " +
+				"private static add(lines: string[], line: string): string[]; " +
 				"private static add(lines: string[], line = 'end'): string[] { lines.push(line); return lines; } }",
 		}, nil},
 		{"a `private` one that's handed on", []string{
-			"export class Printer { private add(lines: string[]): string[]; private add(lines: string[], line: string): string[]; " +
+			"export class Printer { private add(lines: string[]): string[]; " +
+				"private add(lines: string[], line: string): string[]; " +
 				"private add(lines: string[], line = 'end'): string[] { lines.push(line); return lines; } " +
 				"listen(): void { use(this.add); } }",
 		}, written},
 		{"one that others can call, and it answers", []string{printer("", "add", "[]")}, written},
 		{"a `protected` one, which a subclass can call", []string{printer("protected ", "add", "[]")}, written},
 		{"one a subclass overrides, there for the change, handed a copy", []string{
-			shelf + "clean(entry: EntryInterface): EntryInterface { const own = { ...entry }; this.settle(own); return own; } }",
+			shelf + "clean(entry: EntryInterface): EntryInterface { " +
+				"const own = { ...entry }; this.settle(own); return own; } }",
 			tall,
 		}, nil},
 		{"one a subclass overrides, there for the change, handed the caller's", []string{
