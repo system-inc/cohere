@@ -112,15 +112,16 @@ func TestCorrectnessNoCallerDataMutationDeclinesAnAccumulatorARecursionOwns(test
 	}
 }
 
-// Each near miss keeps its write reported: a partner on the cycle that reassigns the value it passes back, a
+// Each near miss is judged as any other write is: a partner on the cycle that reassigns the value it passes back, a
 // call on the cycle that passes a copy, a caller outside the cycle that passes a set the module keeps, one that
 // passes its own parameter, a recursion through a callback the checker can't tie to a declaration, an exported
-// function with no fresh default, whose callers can't all be seen, and a public method with none.
+// function with no fresh default, whose callers can't all be seen, and a public method with none. The two that only
+// the file calls are judged at their calls, where the module's set is quiet and the caller's own is reported.
 func TestCorrectnessNoCallerDataMutationReportsAnAccumulatorsNearMisses(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
-		"function first(node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void {",
+		"export function first(node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void {",
 		"    seen.add(node);",
 		"    for(const child of node.children) second(child, seen);",
 		"}",
@@ -163,7 +164,7 @@ func TestCorrectnessNoCallerDataMutationReportsAnAccumulatorsNearMisses(test *te
 		"}",
 	))
 	correctnessNoCallerDataMutationExpect(test, result,
-		"seen.add", "seen.add", "seen.add", "seen.add", "seen.add", "seen.add", "seen.add")
+		"seen.add", "seen.add", "call handed(root, seen)", "seen.add", "seen.add", "seen.add")
 }
 
 // A recursion entered with a new set owns it only while the file shows every caller. Handed on in an object or
@@ -210,10 +211,34 @@ func TestCorrectnessNoCallerDataMutationSeesARecursionHandedOn(test *testing.T) 
 	}
 }
 
+// A partner that stands in a record the file keeps to itself may be handed any set by a call through the record, which
+// isn't followed, so the recursion doesn't own the one it goes round with.
+func TestCorrectnessNoCallerDataMutationSeesAPartnerInARecord(test *testing.T) {
+	test.Parallel()
+
+	lines := []string{
+		"const shared = new Set<TreeNodeInterface>();",
+		"export function visit(node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): number {",
+		"    seen.add(node);",
+		"    return step(node, seen);",
+		"}",
+		"function step(node: TreeNodeInterface, seen: Set<TreeNodeInterface>): number {",
+		"    return node.children.map((child) => visit(child, seen)).length;",
+		"}",
+	}
+	rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(
+		test, correctnessNoCallerDataMutationTreeSource(lines...)))
+	correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRun(
+		test, correctnessNoCallerDataMutationTreeSource(append(lines,
+			"const steps = { step };",
+			"export function run(root: TreeNodeInterface): number { return steps.step(root, shared); }",
+		)...)), "seen.add")
+}
+
 // A recursion through a `const` that holds an arrow owns nothing: the graph its ownership is read from holds the file's
 // function and method declarations alone, so its write reports. An arrow inside a declared function takes no call away
-// from that function, so the recursion through it still owns its set. The first is exported, since one the file keeps
-// to itself is quiet for only ever being handed new sets (callerDataMutationOnlyNew).
+// from that function, so the recursion through it still owns its set. Both are exported, since one the file keeps to
+// itself is judged at its calls, which hand over nothing of a caller's.
 func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *testing.T) {
 	test.Parallel()
 
@@ -222,7 +247,7 @@ func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *test
 		"    seen.add(node);",
 		"    for(const child of node.children) visit(child, seen);",
 		"};",
-		"function walk(node: TreeNodeInterface, passed = new Set<TreeNodeInterface>()): void {",
+		"export function walk(node: TreeNodeInterface, passed = new Set<TreeNodeInterface>()): void {",
 		"    passed.add(node);",
 		"    const next = (child: TreeNodeInterface): void => walk(child, passed);",
 		"    for(const child of node.children) next(child);",
@@ -235,9 +260,8 @@ func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *test
 // An ECMAScript private method is read as its TypeScript-private twin: a call to it is an edge of the call graph,
 // resolved through the checker as any call is, so a recursion through `#subquery` owns its accumulator as one
 // through `private subquery` does. Every case runs in both spellings and expects one verdict, `{declare}` and
-// `{declareStatic}` standing where a member is declared and `{access}` where it is reached; want is the writes that
-// report. In two of those the caller reads its set again, since a set that nothing reads is nobody's to miss
-// (callerDataMutationOnlyNew).
+// `{declareStatic}` standing where a member is declared and `{access}` where it is reached; want is what
+// reports. A call that does is written as it stands, with `{access}` in it.
 func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *testing.T) {
 	test.Parallel()
 
@@ -328,7 +352,7 @@ func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *test
 			"        return [node.name, ...node.children.flatMap((child) => this.{access}visit(child, seen))];",
 			"    }",
 			"}",
-		}, []string{"seen.add"}},
+		}, nil},
 		{"a private method entered with its caller's own parameter", []string{
 			"export class Walker {",
 			"    names(root: TreeNodeInterface, seen: Set<TreeNodeInterface>): string[] { return this.{access}visit(root, seen); }",
@@ -337,7 +361,7 @@ func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *test
 			"        return [node.name, ...node.children.flatMap((child) => this.{access}visit(child, seen))];",
 			"    }",
 			"}",
-		}, []string{"seen.add"}},
+		}, []string{"call this.{access}visit(root, seen)"}},
 		{"a private method whose recursion passes a copy", []string{
 			"export class Walker {",
 			"    names(root: TreeNodeInterface): string[] {",
@@ -351,7 +375,7 @@ func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *test
 			"        return [node.name, ...node.children.flatMap((child) => this.{access}visit(child, new Set(seen)))];",
 			"    }",
 			"}",
-		}, []string{"seen.add"}},
+		}, nil},
 		{"a private method that never calls itself", []string{
 			"export class Walker {",
 			"    names(root: TreeNodeInterface): void {",
@@ -363,7 +387,7 @@ func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *test
 			"        seen.add(node);",
 			"    }",
 			"}",
-		}, []string{"seen.add"}},
+		}, nil},
 		{"a private field holding a function that calls itself, which the call graph does not hold", []string{
 			"export class Walker {",
 			"    names(root: TreeNodeInterface): string[] { return this.{access}visit(root, new Set()); }",
@@ -379,20 +403,24 @@ func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *test
 		for _, spelling := range spellings {
 			test.Run(testCase.name+", "+spelling.name, func(test *testing.T) {
 				test.Parallel()
-				lines := make([]string, len(testCase.lines))
-				for index, line := range testCase.lines {
-					lines[index] = strings.NewReplacer(
-						"{declareStatic}", spelling.declareStatic,
-						"{declare}", spelling.declare,
-						"{access}", spelling.access,
-					).Replace(line)
+				spelled := func(written []string) []string {
+					lines := make([]string, len(written))
+					for index, line := range written {
+						lines[index] = strings.NewReplacer(
+							"{declareStatic}", spelling.declareStatic,
+							"{declare}", spelling.declare,
+							"{access}", spelling.access,
+						).Replace(line)
+					}
+					return lines
 				}
-				result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(lines...))
+				result := correctnessNoCallerDataMutationRun(
+					test, correctnessNoCallerDataMutationTreeSource(spelled(testCase.lines)...))
 				if len(testCase.want) == 0 {
 					rule_testing.ExpectClean(test, result)
 					return
 				}
-				correctnessNoCallerDataMutationExpect(test, result, testCase.want...)
+				correctnessNoCallerDataMutationExpect(test, result, spelled(testCase.want)...)
 			})
 		}
 	}

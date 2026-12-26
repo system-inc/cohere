@@ -9,8 +9,8 @@
                 "column": 12,
                 "endLine": 2,
                 "endColumn": 22,
-                "messageId": "callerDataMutation",
-                "message": "This writes into data the caller passed in. The change reaches the caller, and nothing at the call site says it will: the call reads like it hands data over, and the caller's data comes back different. Return what changed and let the caller write it, or build a new value from the parameter."
+                "messageId": "callerDataWritten",
+                "message": "This changes `names`, which belongs to this function's caller: if that's meant, say so in its type, `names: MutatedType<...>`. If it isn't, change a copy, or return what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs."
             }
         ]
     },
@@ -18,5 +18,5 @@
         "file": "/repository/source/CorrectnessNoCallerDataMutation.ts",
         "source": "export function addName(names: string[], name: string): void {\n    names.push(name);\n}\n"
     },
-    "assertedMessageIds": ["callerDataHandedOn", "callerDataMutation", "contractTag", "sharedInsideCopy"]
+    "assertedMessageIds": ["callerDataHandedOn", "callerDataWritten", "contractTag", "sharedInsideCopy"]
 }

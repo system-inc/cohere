@@ -15,7 +15,15 @@ A write through a parameter into data project code declares: an assignment (any 
 WeakSet's `add` and `delete`, and `clear`), on a chain of property accesses, element accesses and
 non-null assertions whose root is a parameter, or a name the parameter's own pattern takes from it,
 `function shorten({ stops }: RouteType)`. Unreassigned local aliases and `for...of` bindings preserve that
-origin too.
+origin too. In a function that only its own file calls, such a write is judged at the calls and not where it stands
+(below).
+
+Each parameter has one finding, at the first place in the file that changes what it holds, since one answer settles all
+of them. The finding names the parameter and gives both answers. Where the change is meant, its type says so,
+`stops: MutatedType<StopType[]>`. Where it isn't, change a copy, or give back what changed and let the caller write it.
+
+A value may come from two parameters, `[...home, ...away]`, and each of them has a finding of its own, even at the same
+place. Marking one leaves the other's.
 
 A name that a pattern takes in the body is judged as its dotted form is. `const { stops } = route; stops.pop();` is
 reported as `const stops = route.stops; stops.pop();` is, and so is `const [first] = route.list; first.note = '';`, and
@@ -24,7 +32,8 @@ forms are:
 
 - a part with a default, `const { stops = [] } = route`, which may be the new list;
 - what `...rest` makes, `const [first, ...others] = route.list; others.reverse();`, since that's a new list. It's as new
-  in the parameter's own pattern, `function deal([first, ...rest]: StopType[])`. A stop in it is still the caller's, so
+  in the parameter's own pattern, `function deal([first, ...rest]: StopType[])`, and so is the list of a parameter that
+  takes every argument, `function newest(...stops: StopType[])`. A stop in any of them is still the caller's, so
   `others[0].note = ''` is reported;
 - a host's own part, `const { dataset } = element; dataset.open = 'yes';`;
 - a name that is written again, `let { stops } = route; stops = [...stops]; stops.pop();`.
@@ -97,32 +106,81 @@ declared property (an array element, an index-signature key) counts when the rec
 caller's data and is an array, a tuple, a `Record`, `Partial`, `Required`, `Pick` or `Omit`, or a type a
 source file declares.
 
-## A helper that only changes what it was handed
+## A helper is judged where it's called
 
-`addItem(cart, item)`, `turn(game, heading)` and `strip(member)` give nothing back, so the change is all they can be
-there for, and whoever calls one by name asked for it. The rule is quiet about the writes in such a helper, and judges
-its calls in the same file instead. One that hands the helper data its own caller passed in has changed that data as
-surely as if it had written it itself:
+A helper is a function that only its own file calls. Nothing is said where it writes, whether it gives something back,
+prints or saves. Each of its calls is asked one thing instead: did what the helper changes come in from outside the
+function that makes the call?
 
 ```ts
-// Quiet: the change is what it's for.
-function strip(member: MemberType): void {
+// Quiet: only this file calls it.
+function strip(member: MemberType): MemberType {
     delete member.password;
-}
-
-// Reported at the call: whoever asks for a public profile loses the password.
-function toPublicProfile(member: MemberType): MemberType {
-    strip(member);
     return member;
 }
 
+// Reported at the call: whoever asks for a public profile loses the password.
+export function toPublicProfile(member: MemberType): MemberType {
+    return strip(member);
+}
+
 // Silent: the copy is this function's own.
-function toPublicCopy(member: MemberType): MemberType {
-    const copy = { ...member };
-    strip(copy);
-    return copy;
+export function toPublicCopy(member: MemberType): MemberType {
+    return strip({ ...member });
 }
 ```
+
+It came in from outside where it's a parameter of that function or lies in one, where a copy still shares it with one,
+and where React holds it as state. Everything else is the function's own to have changed, so the call is quiet:
+
+- what the function made, even if it reads it again afterwards or calls in a loop,
+  `const kept = [...cards]; const deck = withJoker(kept);`;
+- what the module holds, or a class through `this`;
+- what a call gave it, `strip(findMember(id))`.
+
+Where the function that makes the call is a helper too, its own calls are asked in turn, however many there are. The
+finding stands at the first call in a function that isn't one.
+
+A sort shows the difference. This one changes the caller's list, and is reported at `sort(list)`:
+
+```ts
+function sort(list: number[]): void {
+    // ... puts the elements in order, in place
+}
+
+export function sorted(list: number[]): number[] {
+    sort(list);
+    return list;
+}
+```
+
+With `const copy = [...list]; sort(copy); return copy;` it's silent.
+
+### Which functions are helpers
+
+- A function that isn't exported, however its export is spelled. So is one written inside another function, and an arrow
+  or a function expression that a `const` holds, in parentheses, with `as` or with `satisfies` as well,
+  `const mark = ((member) => { ... }) satisfies MarkType`.
+- A `private` or a `#` method that the file only calls by a dot. One that's also reached by `hand['add']` or
+  `const { add } = this` isn't. What another file does with `hand['add'](cards)` can't be seen, so `private` is taken at
+  its word there. Nor is a call seen that goes round `private` by a cast, `(hand as unknown as AdderType).add(cards)`.
+- The constructor of a class that isn't exported, judged at each `new`. The class may be one that a `const` holds,
+  `const Stack = class { ... }`.
+
+One with overloads is a helper like any other, and its implementation speaks for all of them: what it does and gives
+back counts, and what a signature alone says doesn't. So `MutatedType` goes on the implementation's parameter.
+
+A method of the language's that runs a helper, `members.forEach(strip)`, `map`, `filter`, `find` and their kin, `sort`
+and `reduce`, is a call of it, judged as if the call were written there. It hands over the elements, and `reduce` what it
+starts from: `names.reduce(count, {})` is quiet, and `names.reduce(count, kept)` is reported where `kept` is a parameter.
+
+One that's handed on anywhere else, `listen(strip)`, can be called with anybody's data and is judged where it writes. So
+are a method written in an object that others can reach, an arrow or a class kept in a `let` or a class property, a
+class that another extends, a method or a class with a decorator, and a component that its own file shows by JSX, since
+React hands it its properties. A function in a list or a record that the file keeps to itself,
+`const steps = [addTax, addShipping]`, is quiet: nobody else calls it, and its calls can't be followed.
+
+### What still belongs to the caller
 
 A part that a pattern took is the caller's as well: `const { address } = member; moveOut(address);` is reported, and so is
 `members.forEach(({ address }) => moveOut(address))`. More is followed to a helper than to a write: a part with a default,
@@ -130,8 +188,9 @@ A part that a pattern took is the caller's as well: `const { address } = member;
 
 A spread copies one level, and the objects inside stay the caller's. Where a helper writes `member.address.street`,
 `moveOut({ ...member })` is reported, and so is a copy kept in a variable first. The finding names what the copy still
-shares (`sharedInsideCopy`): its `address` here, or its elements for a list. A copy with an address of its own is
-silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's given it by `copy.address = ...`.
+shares, and with what (`sharedInsideCopy`): its `address` here, or its elements for a list. A copy with an address of
+its own is silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's given it by
+`copy.address = ...`.
 `Object.assign({}, member)` copies as `{ ...member }` does, and `Array.from(members)`, `toSorted`, `toReversed`,
 `toSpliced` and `with` as `[...members]` does: a new list, whose members are still the caller's. So are the members in
 `Object.values(table)`, `lists.flat()`, `new Set(members)` and `new Map(table)`. A helper that only sorts such a list, or
@@ -148,60 +207,65 @@ The copy has to come first, in a statement of its own that no `if` can pass by, 
 `cart.items = cart.items ?? []` may still be the caller's list. An element of the copied list, `cart.items[0].count = 1`,
 is the caller's as well.
 
-A `let` handed to a helper is followed where every value it's given is the caller's, a value it takes from itself aside:
-`let stop = first; while (stop) { visit(stop); stop = stop.next; }`. So is a parameter that's written again. One that may
-hold something of the function's own, `member = { ...member }`, is silent.
+A name that's written again, a parameter among them, is followed where every value it may hold at the call is the
+caller's, a value it takes from itself aside: `let stop = first; while (stop) { visit(stop); stop = stop.next; }`. What
+it's only given once the call has run doesn't count, so `lines = expand(lines);` is reported, and so is
+`expand(lines); lines = [];`. A name that may hold something of the function's own is silent,
+`lines = [...lines]; expand(lines);`, and so is `expand(lines); lines = [];` in a loop, whose second turn hands over the
+new list.
 
-A call inside another such helper is quiet as well, and that one's calls are judged in turn, however many there are.
-The finding stands at the first call in a function that isn't one.
+### React's state and a component's properties
 
-What React holds as state is React's to change, by its setter. A helper that some call in the file hands that state, or a
-part of it, changes it with nothing redrawn, so its write is reported where it stands, and none of its calls is, through
-however many helpers the state came:
+What React holds as state is React's to change, by its setter. Where a helper changes it, the old state changes too, and
+React may see nothing to draw again. So the call that hands it over is reported, once for each state:
 
 ```tsx
 function addItem(cart: CartType, item: ItemType): void {
-    cart.items.push(item); // Reported: the cart below is React's.
+    cart.items.push(item);
 }
 
 const [cart, setCart] = useState<CartType>(emptyCart);
-setCart((current) => { addItem(current, item); return current; }); // The same object, so React sees no change.
+// Reported: it gives back the same object, so React sees no change.
+setCart((current) => { addItem(current, item); return current; });
 ```
 
 State is what React's own `useState` or `useReducer` gives back, by import, and what a `useState` setter hands its
-function, where the setter is taken as well and the value is a plain object or a list. `useRef`'s `current` is there to
-be changed, and so is an object of a class or a Map kept by `useState`. A copy made first is as good here as it is
+function, where the setter is taken as well and the value is a plain object, a list, a Set or a Map. `useRef`'s `current`
+is there to be changed, and so is an object of a class kept by `useState`. A copy made first is as good here as it is
 above: `{ ...current }` still shares its `items`, and `{ ...current, items: [...current.items] }` doesn't.
 
-A function is such a helper when all three hold. A write in any other function is reported where it's written, unless
-nobody outside the function can see it (the next section).
+No marker makes such a change right, so the finding asks for a copy, and for the setter. A component's properties belong
+to the component that rendered it, and there it asks for a copy, or to call back with what should change.
+
+### A function that's there for the change
+
+An exported function, or a method that others can call, may be handed anybody's data, so what it changes is reported in
+its own body, where it writes or where it hands the data to a helper. One kind is quiet: `addItem(cart, item)` and
+`turn(game, heading)` give nothing back, so the change is all they can be there for, and whoever calls one asked for it.
+Its calls in its own file are judged as a helper's are. Both of these hold for it:
 
 - **It gives nothing back**: `void`, `undefined`, or a promise of either, written or worked out by the checker. One that
   asserts, `asserts parcel is SealedParcelType`, gives an answer: its caller goes on from there knowing something new.
   So does an arrow with no braces, by what its one expression gives: `(tags, tag) => tags.push(tag)` gives back a number,
   and `(tags, tag) => { tags.push(tag); }` nothing.
 - **It does nothing more**, and neither does any function of the file it runs. These are something more:
-    - a call that can't be read: `console.log`, `fetch`, an imported function, one it was handed, a `new` of a class from
-      another file or of one that extends another, `import()`, a tagged template, or a method reached by brackets. The
-      language's own `Math.max` or `names.map(...)` is fine, as long as each function handed to it can be read. Throwing
-      is fine as well: `throw new RangeError(...)`, and `throw new OrderError(...)` where `class OrderError extends Error`
-      is written in the same file. An error class from another file can't be read, and one that extends another of the
-      project's isn't, so a helper that throws one of those is still reported;
+    - a call that can't be read: `console.log`, `fetch`, an imported function, one it was handed, a `new` of a class
+      from another file, of one that extends another or of one that a `const` holds, `import()`, a tagged template, or a
+      method reached by brackets. The language's own `Math.max` or `names.map(...)` is fine, as long as each function
+      handed to it can be read. Throwing is fine as well: `throw new RangeError(...)`, and `throw new OrderError(...)`
+      where `class OrderError extends Error` is written in the same file. An error class from another file can't be
+      read, and one that extends another of the project's isn't, so a function that throws one of those is reported;
     - a write to anything it wasn't handed and didn't make: `this`, a module's variable or what it holds, or a parameter
       whose default is a module's value. Handing a module's table to a function that only reads it is fine;
     - a write to a property a browser or a package declares, `element.textContent = total`;
     - a getter or a setter of the project's, `using`, a class, and a loop over an `Iterable` that isn't one of the
       language's own collections.
-- **The file shows who calls it.** One handed on as a value, `members.forEach(strip)`, `{ strip }` or
-  `const clean = strip`, and a method written in an object, can be called anywhere with anybody's data. So can an arrow
-  kept in a `let` or a class property, and a decorated method can be another function altogether. An exported one
-  counts, however its export is spelled, and is judged by its calls in its own file.
 
-A function written inside another is asked by itself. One that changes what's around it is still reported, though the
-function around it only changes what it was handed:
+A function written inside another is asked by itself. One that changes what's around it does something more, and so does
+the function around it, though that one only changes what it was handed:
 
 ```ts
-function wrap(words: string[], lines: string[]): void {
+export function wrap(words: string[], lines: string[]): void {
     let current = '';
     const flush = () => { lines.push(current); current = ''; }; // Reported: flush was handed neither.
     for (const word of words) {
@@ -214,101 +278,19 @@ function wrap(words: string[], lines: string[]): void {
 
 Hand `flush` the list, and set `current` where it's declared, and nothing is reported:
 `const flush = (into: string[]) => { into.push(current); };`, called as `flush(lines); current = '';`. Handing it the list
-alone isn't enough, since `current` isn't `flush`'s own either.
+alone isn't enough, since `current` isn't `flush`'s own either. If the file keeps `wrap` to itself, it's a helper, and its
+calls are judged.
 
-Such a helper needs no `MutatedType` (below) on the parameter it changes. The marker says more there: the calls that hand
-the helper a caller's data are silent too. Each quiet write is counted in `--coverage` under its helper.
+### Where the change is meant
 
-What this lets go:
+`MutatedType` (below) goes on the parameter of the function that makes the call, `member: MutatedType<MemberType>` in
+`toPublicProfile`, or in the type of the pattern that takes the value. That answers for every call and every write of that
+parameter, a copy that still shares something with it among them: `const top = cards.slice(0, 3); see(top);` keeps its
+copy, and `cards` is marked. On the helper's own parameter it says more: every call of that helper is silent. A helper
+needs none otherwise. Each quiet write is counted in `--coverage` under its helper.
 
-- a call from another file;
-- what a module or `this` holds, by any road: a shared value, `fillCard(blankCard, name)`, an entry of a module's Map, or
-  a list of the class's own. `splitIntoTeams(guests, red, blue)` may take each guest out of a module's `guests` as it
-  deals them, and `guests.length` on the next line is then 0. A direct write to such a value was never reported either;
-- what another function of the file gives back, `strip(findMember(members, name))`, whether a part of what it was handed
-  or a copy one level deep;
-- a new list filled with the caller's elements one by one, `for(const member of members) late.push(member)`, or made by a
-  callback, `members.map((member) => ({ ...member }))` or `members.flatMap((member) => member.children)`;
-- a copy made by `Object.fromEntries`, by `flat` with a depth of its own, `lists.flat(2)`, or by `flat` of a list whose
-  elements aren't all lists;
-- a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced`, `with`, `flat`, `new Set` or
-  `new Map`, `members.toSorted()[0].name = ''`, or through `values` or `entries`,
-  `for(const member of table.values()) member.name = ''`. Only what is handed to a helper is followed there;
-- a `let` that also holds something new, whichever it holds at the call, and one written by a pattern, by a loop's head or
-  by `??=`;
-- a copy given some new member, written in or by its key, where the helper changes another;
-- React's state from a hook that another file exports under a name of its own, neither `useState` nor `useReducer`;
-- a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
-  the rule doesn't ask which comes first;
-- a copy that's given the caller's address again, `copy = { ...member }; copy.address = member.address; moveOut(copy)`;
-- a value handed over through something else: `strip(held = member)`, `(log(name), member)`, `await member`,
-  `Object.seal(member)`, `new Proxy(member, {})` or `arguments[0]`, and a call by a name in quotes,
-  `this['strip'](member)`;
-- a method a subclass overrides, which is read as the class wrote it;
-- a `toString` or a `toJSON` of the project's that `String(order)` or `JSON.stringify(order)` runs;
-- a `Date`'s setter on a module's own value, which the rule doesn't read as a write;
-- a helper that is generic over what it changes, `merge<Target extends object>(target: Target, patch: Partial<Target>)`,
-  whether it writes `Object.assign(target, patch)` or `target[key] = patch[key]`. Its type says nothing of whose data
-  that is, so neither the write nor a call that hands it a caller's data is reported. One that is generic over a type
-  of the project's, `<Target extends MemberType>`, is judged as any other.
-
-## A change nobody outside the helper can see
-
-Any other helper may print, save or give an answer. For those the rule asks one question: can anybody outside the helper
-see the change?
-
-```ts
-function withJoker(items: CardType[]): CardType[] {
-    items.push({ name: 'Joker' });
-    return items;
-}
-
-// Quiet: the copy is made in the call, and nobody else has it.
-const deck = withJoker([...cards]);
-```
-
-Hand it a list that's read again, and the `push` in `withJoker` is reported. `withJoker` looks as if it made a second
-list, and `compare` is handed one list twice:
-
-```ts
-const kept = [...cards];
-const deck = withJoker(kept);
-compare(kept, deck);
-```
-
-Nobody can see the change when all three hold:
-
-- **The file keeps the helper to itself.** It isn't exported, nor handed on by its name, and isn't a method that code
-  outside the class can call. A `private` method counts where the file only calls it by a dot, and not where it's also
-  reached by `hand['add']` or `const { add } = this`. What another file does with `hand['add'](cards)` can't be seen, so
-  `private` is taken at its word there. Nor is a call seen that goes round `private` by a cast to another type,
-  `(hand as unknown as AdderType).add(cards)`, in this file or by a decorator that keeps the class or its prototype.
-- **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
-  `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
-  `withJoker(freshDeck())`. So does `new Dial()` where the file declares the class with no base class, decorator or
-  accessor, and nothing in it hands on `this` as the object is made. An accessor put on the class later, by
-  `Object.defineProperty(Dial.prototype, ...)`, isn't seen. A name counts where the call is the only thing that reads it,
-  or where it takes the answer back, `deck = withJoker(deck)`. Filling the value first, `deck.push(card);` as a statement
-  of its own, isn't reading it. These are reported:
-    - a call in a loop, with the list made outside it or kept in a `var`, which hands over a changed list on the second
-      turn;
-    - `try { deck = withJoker(deck); } catch {} show(deck);`. A call that fails gives no answer, so `deck` may still be
-      the old list, half changed. Only what follows the call in the same block may read it;
-    - an object with a getter, a setter or a `__proto__` of its own, since writing to it runs code;
-    - a value that may be missing, where the parameter has a default that isn't new, `function fill(table = totals)`.
-- **The helper lets nobody else have it.** Reading it, taking parts of it, copying it and giving it back are fine. These
-  hand it on:
-    - giving it to a function that can't be read, `console.log(items)` or an imported `save(items)`. A function of the
-      file is read in turn;
-    - putting it in a list, an object, a field or a variable outside the helper, `return { items }` among them;
-    - using it in a function that may run after the call: a timer's, a listener's, or one that is given back.
-
-Only the new value itself counts. In `cards[0].isSeen = true` the card is still the caller's, however new the list is, so
-that is reported.
-
-What it can't tell is that a change is meant. `takeLine(words)` below uses up a list its caller made, line by line, and
-gives an answer besides. It's reported, since the caller goes on reading `words`. Where that is the plan, the type can say
-so, `words: MutatedType<string[]>` (below):
+`takeLine(words)` uses up a list line by line and gives an answer besides. It's quiet over a list the calling function
+made, and where that function was handed `words` itself, `words: MutatedType<string[]>` says that it uses them up:
 
 ```ts
 function takeLine(words: string[]): string {
@@ -317,16 +299,67 @@ function takeLine(words: string[]): string {
     return line;
 }
 
-const words = text.split(' ');
-while (words.length > 0) lines.push(takeLine(words));
+export function wrapped(text: string): string[] {
+    const words = text.split(' ');
+    const lines: string[] = [];
+    while (words.length > 0) lines.push(takeLine(words));
+    return lines;
+}
 ```
 
-What this lets go: a callback from another file, or one the helper is handed, is taken to be what its type says. In
-`items.filter(isLive)` the language hands `isLive` the whole list as a third argument, so one that keeps it, behind a type
-that shows only the first, isn't seen.
+### What this lets go
 
-`cohere-go/correctness-no-caller-data-mutation` is stricter: it reports every such write, and a Go function whose
-contract is to fill a parameter says so in its doc comment.
+The promise is that somebody else's data doesn't change unasked. **A mistake in data the calling function owns itself is
+let go**, however wrong the result. These seven days are one object, and what is noted on Monday shows on all of them:
+
+```ts
+const day: DayType = { notes: [] };
+const days = Array.from({ length: 7 }, () => day);
+note(days[0], 'Water the plants'); // Quiet.
+```
+
+So are these, where the data is somebody else's and the rule doesn't see it:
+
+- a call from another file;
+- what a module or `this` holds, by any road: a shared value, `fillCard(blankCard, name)`, an entry of a module's Map, or
+  a list of the class's own. `splitIntoTeams(guests, red, blue)` may take each guest out of a module's `guests` as it
+  deals them, and `guests.length` on the next line is then 0. A direct write to such a value isn't reported either;
+- what a call gave back, `strip(findMember(members, name))`, even where it's the very thing the call was handed;
+- a method of a record the file keeps to itself, `selection.flip(chosen, id)`, React's state among what it's handed;
+- a method reached by a key that's worked out, `hand[key](cards)`;
+- a default inside a pattern that is the caller's, `function fill(rows: string[], { into = rows }: OptionsType)`, and an
+  argument that turns out to be `undefined` where the parameter's default is the caller's;
+- a new list filled with the caller's elements one by one, `for(const member of members) late.push(member)`, or made by a
+  callback, `members.map((member) => ({ ...member }))` or `members.flatMap((member) => member.children)`;
+- a copy made by `Object.fromEntries`, by `flat` with a depth of its own, `lists.flat(2)`, or by `flat` of a list whose
+  elements aren't all lists;
+- a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced`, `with`, `flat`, `new Set` or
+  `new Map`, `members.toSorted()[0].name = ''`, or through `values` or `entries`,
+  `for(const member of table.values()) member.name = ''`. Only what is handed to a helper is followed there;
+- a direct write to a value that is one of two, `const own = lines ?? []; own.push('')`, whichever side of the `??` the
+  caller's list stands on, and the same with `||` or a conditional, in a helper too. Handed to a helper, `end(own)`,
+  it's followed;
+- a name that may also hold something new, whichever it holds at the call, and one written by a pattern, by a loop's head,
+  by `??=` or by `&&=`, `lines &&= expand(lines)`;
+- a value that comes from very many names written from each other, sixty in one loop, which may be followed only in part;
+- a copy given some new member, written in or by its key, where the helper changes another;
+- a direct write to React's state, `cart.items.push(item)` in the component that holds it, where no helper is handed it;
+- React's state from a hook that another file exports under a name of its own, neither `useState` nor `useReducer`;
+- a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
+  the rule doesn't ask which comes first;
+- a copy that's given the caller's address again, `copy = { ...member }; copy.address = member.address; moveOut(copy)`;
+- a value handed over through something else: `strip(held = member)`, `(log(name), member)`, `await member`,
+  `Object.seal(member)`, `new Object(member)`, `new Proxy(member, {})` or `arguments[0]`;
+- a method a subclass overrides, which is read as the class wrote it;
+- a `toString` or a `toJSON` of the project's that `String(order)` or `JSON.stringify(order)` runs;
+- a `Date`'s setter on a module's own value, which the rule doesn't read as a write;
+- a helper that is generic over what it changes, `merge<Target extends object>(target: Target, patch: Partial<Target>)`,
+  whether it writes `Object.assign(target, patch)` or `target[key] = patch[key]`. Its type says nothing of whose data
+  that is, so neither the write nor a call that hands it a caller's data is reported. One that is generic over a type
+  of the project's, `<Target extends MemberType>`, is judged as any other.
+
+`cohere-go/correctness-no-caller-data-mutation` is stricter: it reports every such write where it stands, and a Go
+function whose contract is to fill a parameter says so in its doc comment.
 
 ## The contracts, said in the type
 
@@ -395,8 +428,8 @@ protected abstract run(entity: MutatedType<JobRecordInterface>, context: Context
 ```
 
 A write through that parameter is then exempt in the marked method and in every method that overrides or
-implements it, at any depth. The marker goes on a parameter of a method declaration, an interface's
-method signature or a function declaration (below).
+implements it, at any depth. The marker goes on a parameter of a method, of an interface's method signature or
+of any other function (below).
 
 - **Overrides are found through the checker**, from the class's and interface's base types and its
   implemented interfaces, never by name. A method that shares the marked method's name, or its
@@ -407,19 +440,22 @@ method signature or a function declaration (below).
 - Each write a contract excuses is counted in `--coverage`, under the contract's method or function, its
   parameter and the file declaring them.
 
-### On a function declaration
+### On any other function
 
-A function declaration declares its own parameters and overrides nothing, so its own parameter may
-carry the marker too, as a kernel handed a buffer to fill does:
+Any other function declares its own parameters and overrides nothing, so its own parameter may carry the
+marker too, as a kernel handed a buffer to fill does, however it's written:
 
 ```ts
 function times(into: MutatedType<number[]>, vector: number[]): void { ... }
+const times = (into: MutatedType<number[]>, vector: number[]): void => { ... };
 ```
 
 That exempts writes through the marked parameter in that function alone: every other parameter of it
 still reports, and so does every other function in the file. It is the same contract
 `cohere-go/correctness-no-caller-data-mutation` reads from a Go function's doc comment,
-`// Mutates: <parameter> <why>`. A function expression or an arrow bound to a variable is not read.
+`// Mutates: <parameter> <why>`. A method in an object, a constructor and a setter are read too. So is a
+callback written in place: `rows.forEach((row: MutatedType<RowType>) => strip(row))` hands `strip` a row to
+change, and is quiet.
 
 ## A property written through an accessor: `InstallsAccessorType<Value>`
 
@@ -458,7 +494,8 @@ Each is a missed finding, never a false one.
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
 - **A parameter the function gives another value** anywhere, `stops = stops ?? []`: a write may land in the new one. A
-  default in the function's head, `stops = []`, is no such thing, and the write is reported.
+  default in the function's head, `stops = []`, is no such thing, and the write is reported. This is for a write where it
+  stands. A name that's handed to a helper is asked what it holds at the call (above).
 - **A chain through `this`, an unknown call's result, or a cast**, and a target typed `any`.
   The array contracts above are the supported call results.
 - **`list.length = 0`**: `length` is declared by the default library, so the truncation of a caller's

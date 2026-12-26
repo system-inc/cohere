@@ -153,8 +153,8 @@ func TestAHelperThatOnlyChangesWhatItWasHandedIsQuiet(test *testing.T) {
 	}
 }
 
-// A helper that also does something more may be there for that, so its change is reported where it's written. Each row
-// puts one line, or one parameter, into a helper that is quiet without it, which the first row is.
+// An exported function that also does something more may be there for that, so its change is reported where it stands.
+// Each row puts one line, or one parameter, into one that is quiet without it, which the first row is.
 func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 	test.Parallel()
 
@@ -305,7 +305,7 @@ func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 			for _, diagnostic := range result.Diagnostics {
 				covered := text[diagnostic.Range.Pos():diagnostic.Range.End()]
 				reported = reported ||
-					covered == "entry.status" && diagnostic.Message.Id == correctnessNoCallerDataMutationId
+					covered == "entry.status" && diagnostic.Message.Id == callerDataMutationWritten.Id
 			}
 			if reported == row.quiet {
 				test.Errorf("the write to entry.status is reported: %t, want %t", reported, !row.quiet)
@@ -314,8 +314,8 @@ func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 	}
 }
 
-// Each shape that keeps a function from being a quiet helper by what it is rather than by what it does: it gives an
-// answer, an asynchronous loop waits on somebody's sequence, or its `this` is written.
+// Each shape of a function that others can call and that isn't there for its change alone, by what it is rather than by
+// what it does: it gives an answer, an asynchronous loop waits on somebody's sequence, or its `this` is written.
 func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 	test.Parallel()
 
@@ -355,13 +355,13 @@ func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 			"}",
 		}, []string{"entry.status"}},
 		{"it stands in another and changes what's around it", []string{
-			"export function wrap(words: string[], lines: string[]): void {",
+			"export function wrap(words: string[], lines: string[], others: string[]): void {",
 			"    let current = '';",
 			"    const flush = () => { lines.push(current); };",
 			"    const flushInto = (into: string[]) => { into.push(current); current = ''; };",
-			"    for(const word of words) { current += word; flush(); flushInto(lines); }",
+			"    for(const word of words) { current += word; flush(); flushInto(others); }",
 			"}",
-		}, []string{"lines.push", "into.push"}},
+		}, []string{"lines.push", "call flushInto(others)"}},
 		{"it writes its own object as well", []string{
 			"export class Shelf {",
 			"    count = 0;",
@@ -409,7 +409,7 @@ func TestAHelperHandedOnReportsAndAnExportedOneDoesNot(test *testing.T) {
 		{"handed to a method that runs it", []string{
 			strip,
 			"export function toPublic(entries: EntryInterface[]): EntryInterface[] { entries.forEach(strip); return entries; }",
-		}, []string{"entry.status"}},
+		}, []string{"call entries.forEach(strip)"}},
 		{"run through a method of its own", []string{
 			strip,
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip.call(null, entry); return entry; }",
@@ -417,8 +417,8 @@ func TestAHelperHandedOnReportsAndAnExportedOneDoesNot(test *testing.T) {
 	})
 }
 
-// A call that hands a quiet helper its own caller's data makes the change itself, and is judged as the write would be:
-// quiet in a helper, and reported in anything else, at the first call that is.
+// A call that hands a helper its own caller's data makes the change itself, and is judged as the write would be: left
+// to the next call in a helper, and reported in anything else, at the first call that is.
 func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 	test.Parallel()
 
@@ -461,9 +461,9 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 			"export class Shelf {",
 			"    #strip(entry: EntryInterface): void { entry.status = ''; }",
 			"    clear(entry: EntryInterface): void { entry.position = 0; }",
-			"    toPublic(entry: EntryInterface): EntryInterface { this.#strip(entry); this.clear(entry); return entry; }",
+			"    toPublic(entry: EntryInterface, other: EntryInterface): number { this.#strip(entry); this.clear(other); return 1; }",
 			"}",
-		}, []string{"call this.#strip(entry)", "call this.clear(entry)"}},
+		}, []string{"call this.#strip(entry)", "call this.clear(other)"}},
 		{"to an exported helper", []string{
 			"export " + strip,
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
@@ -514,9 +514,9 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 		}, []string{"call strip(entry)"}},
 		{"the first element, which a reduce with nothing to start from adds into", []string{
 			"function add(into: EntryInterface, from: EntryInterface): void { into.position += from.position; }",
-			"export function total(entries: EntryInterface[]): number {",
+			"export function total(entries: EntryInterface[], others: EntryInterface[]): number {",
 			"    const all = entries.reduce((sum, entry) => { add(sum, entry); return sum; });",
-			"    const again = entries.reduceRight((sum, entry) => { add(sum, entry); return sum; });",
+			"    const again = others.reduceRight((sum, entry) => { add(sum, entry); return sum; });",
 			"    return all.position + again.position;",
 			"}",
 		}, []string{"call add(sum, entry)", "call add(sum, entry)"}},
@@ -556,15 +556,16 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 		}, []string{"call strip(byName.get('a')!)", "call strip(entry)"}},
 		{"through a cast, or one of two", []string{
 			strip,
-			"export function toPublic(entry: EntryInterface, spare: EntryInterface): EntryInterface {",
+			"export function toPublic(entry: EntryInterface, spare: EntryInterface, last: EntryInterface): number {",
+			"    const made = { status: '', position: 0 };",
 			"    strip(entry as EntryInterface);",
-			"    strip(entry.child ?? spare);",
-			"    strip(entry.position > 0 ? { ...entry } : spare);",
-			"    return entry;",
+			"    strip(spare.child ?? made);",
+			"    strip(entry.position > 0 ? { ...entry } : last);",
+			"    return 1;",
 			"}",
 		}, []string{
-			"call strip(entry as EntryInterface)", "call strip(entry.child ?? spare)",
-			"call strip(entry.position > 0 ? { ...entry } : spare)",
+			"call strip(entry as EntryInterface)", "call strip(spare.child ?? made)",
+			"call strip(entry.position > 0 ? { ...entry } : last)",
 		}},
 
 		{"a copy, which is the caller's no more", []string{
@@ -803,10 +804,10 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 	})
 }
 
-// A helper handed what React holds as state changes it behind React's back, so its write is reported where it stands,
-// once, and none of its calls is. A value that isn't React's to change by a setter keeps the helper quiet, and so does
-// a copy made first, as far as it goes.
-func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
+// A helper handed what React holds as state changes it behind React's back, so the call that hands it over is reported.
+// One that hands over a value that isn't React's to change by a setter is quiet, and so is one that hands over a copy
+// made first, as far as it goes.
+func TestACallThatHandsOnReactsStateReports(test *testing.T) {
 	test.Parallel()
 
 	const hooks = "import { useReducer, useRef, useState } from 'react';"
@@ -815,6 +816,7 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 	const item = "const item: EntryInterface = { status: '', position: 0 };"
 	const start = "const start: CartInterface = { items: [], owner: { name: '' } };"
 	const held = "const [cart, setCart] = useState<CartInterface>(start);"
+	added := []string{"call add(cart, item)"}
 	// inComponent is a component around the lines, which gives something to show.
 	inComponent := func(lines ...string) string {
 		return "export function Page(): string {\n" + strings.Join(lines, "\n") + "\nreturn 'page'; }"
@@ -822,60 +824,60 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"the state, in a handler", []string{hooks, add, item, start, inComponent(
 			held, "const onClick = (): void => { add(cart, item); setCart(cart); };", "use(onClick);",
-		)}, []string{"cart.items.push"}},
+		)}, added},
 		{"the state, in its updater", []string{hooks, add, item, start, inComponent(
 			held, "setCart((current) => { add(current, item); return current; });", "use(cart);",
-		)}, []string{"cart.items.push"}},
+		)}, []string{"call add(current, item)"}},
 		{"the state in its updater, taken by nothing else", []string{hooks, add, item, start, inComponent(
 			"const [, setCart] = useState<CartInterface>(start);",
 			"setCart((current) => { add(current, item); return current; });",
-		)}, []string{"cart.items.push"}},
+		)}, []string{"call add(current, item)"}},
 		{"a copy in the updater, which shares its list", []string{hooks, add, item, start, inComponent(
 			held, "setCart((current) => { const next = { ...current }; add(next, item); return next; });", "use(cart);",
-		)}, []string{"cart.items.push"}},
+		)}, []string{"copy add(next, item)"}},
 		{"a reducer's state", []string{hooks, add, item, start, inComponent(
 			"const [cart, dispatch] = useReducer((current: CartInterface, action: string) => ({ ...current, action }), start);",
 			"add(cart, item);", "dispatch('add');",
-		)}, []string{"cart.items.push"}},
+		)}, added},
 		{"by React's own name", []string{"import * as React from 'react';", add, item, start, inComponent(
 			"const [cart, setCart] = React.useState<CartInterface>(start);", "add(cart, item);", "setCart(cart);",
-		)}, []string{"cart.items.push"}},
+		)}, added},
 		{"by an import under another name", []string{"import { useState as useHeld } from 'react';", add, item, start,
 			inComponent("const [cart, setCart] = useHeld<CartInterface>(start);", "add(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push"}},
+		}, added},
 		{"an element of a list in it, in a callback", []string{hooks, strip, start, inComponent(
 			held, "cart.items.forEach((entry) => strip(entry));", "setCart(cart);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(entry)"}},
 		{"state that may be missing", []string{hooks, strip, inComponent(
 			"const [entry, setEntry] = useState<EntryInterface | null>(null);",
 			"if(entry) strip(entry);", "setEntry(entry);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(entry)"}},
 		{"a table", []string{hooks,
 			"function reset(counts: Record<string, number>): void { counts['a'] = 0; }",
 			inComponent(
 				"const [counts, setCounts] = useState<Record<string, number>>({});",
 				"reset(counts);", "setCounts(counts);",
 			),
-		}, []string{"counts['a']"}},
+		}, []string{"call reset(counts)"}},
 		{"what a pattern takes from it", []string{hooks, strip, start, inComponent(
 			"const [{ items }, setCart] = useState<CartInterface>(start);", "strip(items[0]!);", "setCart(start);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(items[0]!)"}},
 		{"a `let` that only holds parts of it", []string{hooks, strip, start, inComponent(
 			held, "let last = cart.items[0];", "for(const each of cart.items) last = each;",
 			"if(last) strip(last);", "setCart(cart);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(last)"}},
 		{"through another helper", []string{hooks, add, item, start,
 			"function addTwice(cart: CartInterface, item: EntryInterface): void { add(cart, item); add(cart, { ...item }); }",
 			inComponent(held, "addTwice(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push"}},
+		}, []string{"call addTwice(cart, item)"}},
 		{"through a helper that writes as well", []string{hooks, add, item, start,
 			"function refill(cart: CartInterface, item: EntryInterface): void { cart.items = []; add(cart, item); }",
 			inComponent(held, "refill(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push", "cart.items"}},
+		}, []string{"call refill(cart, item)"}},
 		{"beside a call that hands on its caller's own", []string{hooks, add, item, start,
 			"export function withItem(cart: CartInterface): CartInterface { add(cart, item); return cart; }",
 			inComponent(held, "add(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push"}},
+		}, []string{"call add(cart, item)", "call add(cart, item)"}},
 
 		{"with no setter taken", []string{hooks, add, item, start, inComponent(
 			"const [cart] = useState<CartInterface>(start);", "add(cart, item);",
@@ -893,7 +895,7 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 			inComponent(
 				"const [names, setNames] = useState(new Map<string, number>());", "keep(names);", "setNames(names);",
 			),
-		}, nil},
+		}, []string{"call keep(names)"}},
 		{"what a ref holds", []string{hooks, add, item, start, inComponent(
 			"const cart = useRef<CartInterface>(start);", "add(cart.current, item);",
 		)}, nil},
@@ -936,6 +938,77 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 	})
 }
 
+// React's state may be a Set or a Map of the language's, which a helper that gives it back changes as surely. No other
+// thing with methods of its own is React's to have changed by its setter alone.
+func TestACallThatHandsOnReactsSetOrMapReports(test *testing.T) {
+	test.Parallel()
+
+	const hooks = "import { useState } from 'react';"
+	const toggle = "function toggle(chosen: Set<string>, id: string): Set<string> { chosen.add(id); return chosen; }"
+	const cast = "function cast(votes: Map<string, number>, id: string): Map<string, number> { " +
+		"votes.set(id, (votes.get(id) ?? 0) + 1); return votes; }"
+	const chosen = "const [chosen, setChosen] = useState<Set<string>>(() => new Set());"
+	in := func(statements string) string {
+		return "export function Page(): string { " + statements + " return 'page'; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a Set, in a handler", []string{
+			hooks, toggle, in(chosen + " use(() => { setChosen(toggle(chosen, 'a')); });"),
+		}, []string{"call toggle(chosen, 'a')"}},
+		{"a new Set of it, in a handler", []string{
+			hooks, toggle, in(chosen + " use(() => { setChosen(toggle(new Set(chosen), 'a')); });"),
+		}, nil},
+		{"a Set that may be missing", []string{
+			hooks, toggle, in("const [chosen, setChosen] = useState<Set<string> | null>(null); " +
+				"if(chosen) setChosen(toggle(chosen, 'a'));"),
+		}, []string{"call toggle(chosen, 'a')"}},
+		{"a Set with no setter taken", []string{
+			hooks, toggle, in("const [chosen] = useState<Set<string>>(() => new Set()); toggle(chosen, 'a');"),
+		}, nil},
+		{"a Map, in its updater", []string{
+			hooks, cast, in("const [votes, setVotes] = useState(new Map<string, number>()); use(votes); " +
+				"setVotes((votes) => cast(votes, 'a'));"),
+		}, []string{"call cast(votes, 'a')"}},
+		{"a new Map of it, in its updater", []string{
+			hooks, cast, in("const [votes, setVotes] = useState(new Map<string, number>()); use(votes); " +
+				"setVotes((votes) => cast(new Map(votes), 'a'));"),
+		}, nil},
+		{"a value the Map holds", []string{
+			hooks, "function strip(entry: EntryInterface): string { entry.status = ''; return entry.status; }",
+			in("const [entries, setEntries] = useState(new Map<string, EntryInterface>()); " +
+				"const entry = entries.get('a'); if(entry) strip(entry); setEntries(entries);"),
+		}, []string{"call strip(entry)"}},
+
+		{"a Set under a name that takes the answer back", []string{
+			hooks, toggle, in(chosen + " let next = chosen; next = toggle(next, 'a'); setChosen(next);"),
+		}, []string{"call toggle(next, 'a')"}},
+
+		{"a host's object that is called a Map", []string{
+			hooks,
+			"function mark(held: { marks: string[] }): number { held.marks.push('a'); return held.marks.length; }",
+			"declare const atlas: Atlas.Map;",
+			in("const [map, setMap] = useState<Atlas.Map>(atlas); mark(map); setMap(map);"),
+		}, nil},
+		{"a Set of the project's own", []string{
+			hooks,
+			"class Set<Item> { items: Item[] = []; add(item: Item): this { this.items = [item]; return this; } }",
+			"function toggle(chosen: Set<string>, id: string): Set<string> { chosen.items.push(id); return chosen; }",
+			in(chosen + " setChosen(toggle(chosen, 'a'));"),
+		}, nil},
+		{"an object of a class that extends a Set", []string{
+			hooks, "class Names extends Set<string> {}",
+			"function toggle(chosen: Names, id: string): Names { chosen.add(id); return chosen; }",
+			in("const [chosen, setChosen] = useState(() => new Names()); setChosen(toggle(chosen, 'a'));"),
+		}, nil},
+		{"a WeakSet", []string{
+			hooks,
+			"function mark(seen: WeakSet<EntryInterface>, entry: EntryInterface): unknown { return seen.add(entry); }",
+			in("const [seen, setSeen] = useState(() => new WeakSet<EntryInterface>()); " +
+				"mark(seen, { status: '', position: 0 }); setSeen(seen);"),
+		}, nil},
+	})
+}
+
 // A name written again holds the caller's data where every value it's given is the caller's. One value of the
 // function's own among them, and which it holds at the call isn't known, so nothing is said.
 func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T) {
@@ -963,23 +1036,25 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 		)}, []string{"call strip(stop)"}},
 		{"a walk down a chain by the parameter itself", []string{strip,
 			"export function changed(entry: EntryInterface): number {",
-			"    strip(entry);",
 			"    while(entry.child) { entry = entry.child; strip(entry); }",
 			"    return 1;",
 			"}",
-		}, []string{"call strip(entry)", "call strip(entry)"}},
+		}, []string{"call strip(entry)"}},
 		{"one kept by a loop, with no first value", []string{strip, inFunction(
 			"let first: EntryInterface | undefined;",
 			"for(const each of entries) if(!first || each.position < first.position) first = each;",
 			"if(first) strip(first);",
 		)}, []string{"call strip(first)"}},
-		{"one kept by a loop, from `null` or `undefined`", []string{strip, inFunction(
+		{"one kept by a loop, from `null`", []string{strip, inFunction(
 			"let first: EntryInterface | null = null;",
-			"let last: EntryInterface | undefined = undefined;",
-			"for(const each of entries) { first = first ?? each; last = each; }",
+			"for(const each of entries) first = first ?? each;",
 			"if(first) strip(first);",
+		)}, []string{"call strip(first)"}},
+		{"one kept by a loop, from `undefined`", []string{strip, inFunction(
+			"let last: EntryInterface | undefined = undefined;",
+			"for(const each of entries) last = each;",
 			"if(last) strip(last);",
-		)}, []string{"call strip(first)", "call strip(last)"}},
+		)}, []string{"call strip(last)"}},
 		{"one kept by a callback", []string{strip, inFunction(
 			"let last: EntryInterface | undefined;",
 			"entries.forEach((each) => { last = each; });",
@@ -991,7 +1066,7 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"one = other;",
 			"other = one;",
 			"strip(other);",
-		)}, []string{"call strip(other)"}},
+		)}, []string{"call strip(other)", "call strip(other)"}},
 		{"each of several written from each other", []string{strip, inFunction(
 			"let one = entry;",
 			"let other = entries[0]!;",
@@ -1002,7 +1077,16 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"strip(one);",
 			"strip(other);",
 			"strip(third);",
-		)}, []string{"call strip(one)", "call strip(other)", "call strip(third)"}},
+		)}, []string{"call strip(one)", "call strip(one)"}},
+		{"the last of several written from each other", []string{strip, inFunction(
+			"let one = entry;",
+			"let other = entries[0]!;",
+			"let third: EntryInterface | undefined;",
+			"one = other;",
+			"other = third ?? one;",
+			"third = one;",
+			"strip(third);",
+		)}, []string{"call strip(third)", "call strip(third)"}},
 		{"a list narrowed again and again", []string{
 			"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
 			inFunction(
@@ -1011,13 +1095,15 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 				"settleAll(left);",
 			),
 		}, []string{"copy settleAll(left)"}},
-		{"a loop's own name, a callback's and a pattern's", []string{strip, inFunction(
-			"for(let each of entries) { each = each.child!; strip(each); }",
+		{"a callback's own name", []string{strip, inFunction(
 			"entries.forEach((each) => { each = each.child!; strip(each); });",
+		)}, []string{"call strip(each)"}},
+		{"a loop's own name, and a pattern's", []string{strip, inFunction(
+			"for(let each of entries) { each = each.child!; strip(each); }",
 			"let { child } = entry;",
 			"child = child!.child;",
 			"strip(child!);",
-		)}, []string{"call strip(each)", "call strip(each)", "call strip(child!)"}},
+		)}, []string{"call strip(each)", "call strip(child!)"}},
 		{"what a copy of itself still shares", []string{rename,
 			"export function renamed(cart: CartInterface): number { cart = { ...cart }; rename(cart); return 1; }",
 		}, []string{"call rename(cart)"}},
@@ -1227,7 +1313,7 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 		{"Object.assign onto the caller's own", []string{
 			"function strip(entry: EntryInterface): void { entry.status = ''; }",
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(Object.assign(entry, { position: 0 })); return entry; }",
-		}, []string{"call strip(Object.assign(entry, { position: 0 }))", "entry"}},
+		}, []string{"call strip(Object.assign(entry, { position: 0 }))"}},
 		{"Object.assign with something after that may leave the object as it is", []string{
 			rename,
 			inFunction("const made: Partial<CartInterface> = {}; rename(Object.assign({}, cart, made));"),
@@ -1371,8 +1457,11 @@ func TestANewCollectionSharesWhatItHoldsAndNotItself(test *testing.T) {
 		}, nil},
 
 		{"what a table's values share", []string{settleAll,
-			inFunction("settleAll(Object.values(table)); const own = Object.values(table); settleAll(own);"),
-		}, []string{"copy settleAll(Object.values(table))", "copy settleAll(own)"}},
+			inFunction("settleAll(Object.values(table));"),
+		}, []string{"copy settleAll(Object.values(table))"}},
+		{"what a table's values share, kept first", []string{settleAll,
+			inFunction("const own = Object.values(table); settleAll(own);"),
+		}, []string{"copy settleAll(own)"}},
 		{"what an iterator over a Map's values goes through", []string{strip,
 			inFunction("for(const entry of held.values()) strip(entry);"),
 		}, []string{"call strip(entry)"}},
@@ -1514,8 +1603,8 @@ func TestACopyGivenAMemberByItsKeyIsSilent(test *testing.T) {
 				"other[0] = { ...copy[0]! }; clearFirst(copy);"),
 		}, []string{"copy clearFirst(copy)"}},
 		{"a list's copy whose element is only changed", []string{
-			inList("const copy = entries.map((entry) => entry); copy[0]!.position = 0; clearFirst(copy);"), clearFirst,
-		}, []string{"copy[0]!.position", "copy clearFirst(copy)"}},
+			inList("const copy = entries.map((entry) => entry); clearFirst(copy); copy[0]!.position = 0;"), clearFirst,
+		}, []string{"copy clearFirst(copy)"}},
 		{"the caller's own table", []string{table, clearAt,
 			inTable("entries[key] = { ...entries[key]! }; clearAt(entries, key);"),
 		}, []string{"call clearAt(entries, key)"}},
@@ -1523,8 +1612,8 @@ func TestACopyGivenAMemberByItsKeyIsSilent(test *testing.T) {
 			inTable("const held = entries; held[key] = { ...held[key]! }; clearAt(held, key);"),
 		}, []string{"call clearAt(held, key)"}},
 		{"the caller's own list", []string{
-			inList("entries[0] = { ...entries[0]! }; clearFirst(entries);"), clearFirst,
-		}, []string{"entries[0]", "call clearFirst(entries)"}},
+			inList("clearFirst(entries); entries[0] = { ...entries[0]! };"), clearFirst,
+		}, []string{"call clearFirst(entries)"}},
 		{"a copy whose object by a name is changed", []string{
 			"function rename(cart: CartInterface): void { cart.owner.name = ''; }",
 			"export function renamed(cart: CartInterface, key: 'items'): number { const copy = { ...cart }; copy[key] = []; rename(copy); return 1; }",
@@ -1591,22 +1680,6 @@ func TestAShallowCopyTheRuleLetsGo(test *testing.T) {
 	})
 }
 
-// The finding at a call names the helper that makes the change and says what to do about it.
-func TestTheFindingAtACallNamesTheHelper(test *testing.T) {
-	test.Parallel()
-
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationHelperSource(
-		"function strip(entry: EntryInterface): void { entry.status = ''; }",
-		"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
-	))
-	correctnessNoCallerDataMutationExpect(test, result, "call strip(entry)")
-	want := "This hands `strip` data that this function's own caller passed in, and `strip` changes it, so that " +
-		"caller's data comes back different. "
-	if got := result.Diagnostics[0].Message.Description; !strings.HasPrefix(got, want) {
-		test.Errorf("the finding reads %q, want it to start %q", got, want)
-	}
-}
-
 // Where a copy is handed over, the finding names what the copy still shares, as the first copy left it. A part taken
 // out of a copy is the caller's own again, and is told as such.
 func TestTheFindingAtACopyNamesWhatItStillShares(test *testing.T) {
@@ -1619,8 +1692,8 @@ func TestTheFindingAtACopyNamesWhatItStillShares(test *testing.T) {
 		"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
 		"function settle(entry: EntryInterface): void { if(entry.child) entry.child.position = 0; }",
 	}
-	const property = " a copy, and the copy still shares its `%` with this function's own caller. "
-	const elements = " a copy, and the copy still shares its elements with this function's own caller. "
+	const property = " changes `%`, which a copy still shares with `cart`, and `cart` belongs to this function's caller: "
+	const elements = " changes elements that a copy still shares with `cart`, which belongs to this function's caller: "
 	for _, row := range []struct {
 		name string
 		call string
