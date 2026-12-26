@@ -4,21 +4,39 @@
         "Swift": "cohere-swift/consistency-no-boolean-outcome",
         "Go": "cohere-go/consistency-no-boolean-outcome"
     },
+    "phrases": {
+        "suggestion": {
+            "named": " Suggested name: {{suggested}}.",
+            "none": ""
+        },
+        "state": {
+            "named": " If `{{name}}` says what something is now, and not how an operation went, end its name in State.",
+            "unnamed": " If what is promised says what something is now, and not how an operation went, give it a type whose name ends in State.",
+            "none": ""
+        }
+    },
     "messages": {
         "booleanOutcome": {
+            "languages": ["Swift", "Go"],
             "text": "[[flag]] on {{declaration}} collapses every outcome into one bit, at the moment the distinction is cheapest to keep. [[repairAndWhy]]",
             "terms": {
                 "flag": {
-                    "TypeScript": "`{{flagName}}: boolean`",
                     "Swift": "{{flagName}}: Bool",
                     "Go": "`{{flagName}} bool`"
                 },
                 "repairAndWhy": {
-                    "TypeScript": "Return a named outcome instead: a union of `outcome` members naming each way the operation can turn out, with the payload on the arm that carries it. Suggested name: {{suggested}}OutcomeType.",
                     "Swift": "It also leaves the reader to know which other fields hold for which value of the flag. Return a named outcome instead: an enum with a case for each way the operation can turn out and the payload on the case that carries it, or Result, or a throw for the failure. Suggested name: {{suggested}}Outcome.",
                     "Go": "It also leaves the reader to know which other fields hold for which value of the flag. Say the failure the way Go does instead: return the value and an error, or, when there are more than two ways the operation can turn out, give the outcome a named type with a constant for each and keep the payload beside it. Suggested name: {{suggested}}Outcome."
                 }
             }
+        },
+        "booleanOutcomeType": {
+            "text": "`{{flagName}}: boolean` on {{declaration}} collapses every outcome into one bit, at the moment the distinction is cheapest to keep. Return a named outcome instead: a union of `outcome` members naming each way the operation can turn out, with the payload on the arm that carries it.<<suggestion>><<state>>",
+            "languages": ["TypeScript"]
+        },
+        "loneBooleanOutcome": {
+            "text": "`{{flagName}}: boolean` is all that {{declaration}} holds, so whoever reads it learns that something went wrong and not what. Name each way it can end instead: a union of `outcome` members, `{ outcome: 'Success' } | { outcome: 'NotFound' }`, so the caller sees which one happened and can act on it.<<suggestion>>",
+            "languages": ["TypeScript"]
         }
     }
 }

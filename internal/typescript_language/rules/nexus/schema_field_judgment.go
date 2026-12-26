@@ -351,12 +351,12 @@ func (judgment *schemaFieldJudgment) isSchema(expression *ast.Node) bool {
 
 // builderOf is the name of the Schema builder a call calls, by its callee's symbol, and empty for any other call.
 func (judgment *schemaFieldJudgment) builderOf(call *ast.Node) string {
-	return judgment.builders[judgment.calleeSymbol(call.AsCallExpression().Expression)]
+	return judgment.builders[schemaCalleeSymbol(judgment.ruleContext.TypeChecker, call.AsCallExpression().Expression)]
 }
 
-// calleeSymbol is the declaration a callee names, followed through any import alias: the property's symbol for
+// schemaCalleeSymbol is the declaration a callee names, followed through any import alias: the property's symbol for
 // `Schema.input`, and the name's own for `input`.
-func (judgment *schemaFieldJudgment) calleeSymbol(callee *ast.Node) *ast.Symbol {
+func schemaCalleeSymbol(typeChecker *checker.Checker, callee *ast.Node) *ast.Symbol {
 	if callee == nil {
 		return nil
 	}
@@ -364,7 +364,6 @@ func (judgment *schemaFieldJudgment) calleeSymbol(callee *ast.Node) *ast.Symbol 
 	if named.Kind == ast.KindPropertyAccessExpression {
 		named = named.AsPropertyAccessExpression().Name()
 	}
-	typeChecker := judgment.ruleContext.TypeChecker
 	symbol := typeChecker.GetSymbolAtLocation(named)
 	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = checker.SkipAlias(symbol, typeChecker)
