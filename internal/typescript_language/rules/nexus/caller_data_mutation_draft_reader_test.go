@@ -431,7 +431,8 @@ func TestAReducerWhoseNameIsHalfWritten(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			// Whether it's reported isn't held, since what TypeScript makes of such code may change. That it comes back is.
+			// Whether it's reported isn't held, since what TypeScript makes of such code may change. That it comes back
+			// is.
 			rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, contractMarkerProgram(map[string]string{
 				correctnessNoCallerDataMutationFile:     callerDataMutationDraftImports + source + "\n",
 				correctnessNoCallerDataMutationHostFile: correctnessNoCallerDataMutationHost,
