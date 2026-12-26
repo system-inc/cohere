@@ -326,8 +326,8 @@ func judgeUnsafeReturn(
 	}, true
 }
 
-// isUnsafeReturnTakenAsUnknown is whether what is wanted at returnNode is `unknown`, or for an `any[]` a list of it, and
-// callers get it as that (isUnsafeReturnGivenWhatIsWanted), so they have to check it before they use it (#emes4g6).
+// isUnsafeReturnTakenAsUnknown is whether what is wanted at returnNode is `unknown`, or for an `any[]` a list of it,
+// and callers get it as that (isUnsafeReturnGivenWhatIsWanted), so they have to check it before they use it (#emes4g6).
 //
 // It is TypeScript's own answer to what a return wants: the function's annotation, a getter's among them, and only
 // without one what the place around it wants. Of an `async` function it is what the promise resolves to, and of a

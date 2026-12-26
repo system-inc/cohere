@@ -133,8 +133,8 @@ func TestNoUnsafeReturnHearsThatCallersGetUnknown(test *testing.T) {
 		"a parameter in what satisfies": "const all = { all: take({ rows: () => loose }) } " +
 			"satisfies { all: Loaders };",
 		"a promised type in what satisfies": "const make = ((): Load => () => loose) satisfies () => Load;",
-		"a typed field in what satisfies": "const Store = (class { static rows: Load = () => loose; }) " +
-			"satisfies { rows: Load };",
+		"a typed field in what satisfies": "const Store = (class { static all: Loaders = { rows: () => loose }; }) " +
+			"satisfies { all: Loaders };",
 		"a typed variable in what satisfies": "const job = { start() { " +
 			"const load: () => Promise<unknown[]> = async () => loose; " +
 			"return load; } } satisfies Record<string, () => () => Promise<unknown[]>>;",
