@@ -21,8 +21,8 @@
             "properties": "belongs to the component that rendered this one, and nothing tells it: change a copy, or call back with what should change."
         },
         "shared": {
-            "callerProperty": "`{{property}}`, which a copy still shares with `{{value}}`, and `{{value}}` belongs to this function's caller: copy `{{property}}` as well. If the change is meant, keep the copy and mark `{{value}}`'s parameter `MutatedType<...>`.",
-            "callerElements": "elements that a copy still shares with `{{value}}`, which belongs to this function's caller: copy each one as well. If the change is meant, keep the copy and mark `{{value}}`'s parameter `MutatedType<...>`.",
+            "callerProperty": "`{{property}}`, which a copy still shares with `{{value}}`, and `{{value}}` belongs to this function's caller: copy `{{property}}` as well. If the change is meant, keep the copy and mark `{{value}}`'s parameter `MutatedType<...>`. `type MutatedType<Value> = Value` is all the declaration it needs.",
+            "callerElements": "elements that a copy still shares with `{{value}}`, which belongs to this function's caller: copy each one as well. If the change is meant, keep the copy and mark `{{value}}`'s parameter `MutatedType<...>`. `type MutatedType<Value> = Value` is all the declaration it needs.",
             "stateProperty": "`{{property}}`, which a copy still shares with `{{value}}`, and React holds `{{value}}` as state: copy `{{property}}` as well.",
             "stateElements": "elements that a copy still shares with `{{value}}`, which React holds as state: copy each one as well.",
             "propertiesProperty": "`{{property}}`, which a copy still shares with `{{value}}`, and `{{value}}` belongs to the component that rendered this one: copy `{{property}}` as well.",
