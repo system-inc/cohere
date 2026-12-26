@@ -996,24 +996,21 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 	for _, directory := range enumeration.Directories {
 		read = append(read, settings_file.CandidatesIn(directory)...)
 	}
-	// The settings the root itself resolves to can sit above it, in a directory the walk never listed, and so
-	// can the directories between: a settings file created in one of those would take over the options.
+	// The settings the root itself resolves to can sit above it, in a directory the walk never listed. So each file
+	// asked for on the way up is an input, there or not: one appearing takes the options over, or is refused.
 	// The walk resolved them too, so settings that can't be read here moved since, a base deleted say. What the walk
 	// read can't be named then, and a record that named less would be replayed over another tree.
 	resolution, resolveError := format_options.Resolve(enumeration.Root)
 	if resolveError != nil {
 		declineRunCache(invocation, "a settings file the format walk read can't be read any more")
 	}
-	if resolveError == nil && resolution.Source != "" {
-		read = append(read, resolution.Source)
-		for directory := filepath.Clean(
-			enumeration.Root,
-		); directory != filepath.Dir(resolution.Source); directory = filepath.Dir(directory) {
-			session.extraDirectories = append(session.extraDirectories, directory)
-			if parent := filepath.Dir(directory); parent == directory {
-				break
-			}
+	if resolveError == nil {
+		if resolution.Source != "" {
+			read = append(read, resolution.Source)
 		}
+		above, missing := resolution.Climb.LookedForAbove(filepath.Clean(enumeration.Root))
+		session.extraFiles = append(session.extraFiles, above...)
+		session.extraAbsent = append(session.extraAbsent, missing...)
 	}
 	for _, path := range read {
 		if !isOnDisk(invocation, path) {
