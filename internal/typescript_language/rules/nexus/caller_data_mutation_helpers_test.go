@@ -1066,7 +1066,7 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"one = other;",
 			"other = one;",
 			"strip(other);",
-		)}, []string{"call strip(other)"}},
+		)}, []string{"call strip(other)", "call strip(other)"}},
 		{"each of several written from each other", []string{strip, inFunction(
 			"let one = entry;",
 			"let other = entries[0]!;",
@@ -1077,7 +1077,7 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"strip(one);",
 			"strip(other);",
 			"strip(third);",
-		)}, []string{"call strip(one)", "call strip(other)"}},
+		)}, []string{"call strip(one)", "call strip(one)"}},
 		{"the last of several written from each other", []string{strip, inFunction(
 			"let one = entry;",
 			"let other = entries[0]!;",
@@ -1086,7 +1086,7 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"other = third ?? one;",
 			"third = one;",
 			"strip(third);",
-		)}, []string{"call strip(third)"}},
+		)}, []string{"call strip(third)", "call strip(third)"}},
 		{"a list narrowed again and again", []string{
 			"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
 			inFunction(

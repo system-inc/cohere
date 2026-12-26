@@ -105,7 +105,7 @@ func callerDataMutationKnownPlaces(ruleContext rule.Context, element *ast.Node) 
 	} else if initializer := holder.Initializer(); initializer != nil {
 		lists = []*ast.Node{initializer}
 	} else if elements := callerDataMutationLoopedOver(holder); elements != nil {
-		lists = correctnessNoCallerDataMutationKnownSlots(ruleContext, elements, map[*ast.Node]bool{})
+		lists = correctnessNoCallerDataMutationKnownSlots(ruleContext, elements, 0, map[*ast.Node][]*ast.Node{})
 	}
 	index := slices.Index(element.Parent.Elements(), element)
 	var places []*ast.Node

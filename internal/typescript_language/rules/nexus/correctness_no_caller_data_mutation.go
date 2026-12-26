@@ -112,6 +112,8 @@ var correctnessNoCallerDataMutationContractTags = []struct {
 //     keeps to itself, whose calls can't be followed, is quiet too.
 //  5. Once for each parameter, at the first write or call in the file that changes what it holds, and once for each
 //     of React's states. One answer, a marker or a copy, answers for all of them (callerDataMutationFindings).
+//     A value that may come from more than one, `[...home, ...away]` or `home ?? away`, is judged for each by itself,
+//     so a marker on one answers for no other.
 //
 // # What it declines
 //
@@ -317,8 +319,8 @@ func correctnessNoCallerDataMutationCheckWrite(
 	}
 	// The holder, not the slot being replaced, must be shared. A copied array owns its
 	// slots even when those slots still contain the caller's objects.
-	reached := correctnessNoCallerDataMutationReach(ruleContext, write.holder, 0)
-	if reached == nil || !write.isMade(ruleContext) {
+	sources := correctnessNoCallerDataMutationReach(ruleContext, write.holder, 0)
+	if len(sources) == 0 || !write.isMade(ruleContext) {
 		return
 	}
 	isData, accessor := write.landsInData(ruleContext, markers)
@@ -326,7 +328,7 @@ func correctnessNoCallerDataMutationCheckWrite(
 		ruleContext.Note(accessor)
 	}
 	if isData {
-		callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, findings, reached, write)
+		callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, findings, sources, write)
 	}
 }
 
@@ -374,40 +376,57 @@ type callerDataMutationReached struct {
 
 // correctnessNoCallerDataMutationReach follows value identity, keeping the array container separate from its elements,
 // for a value depth elements down in expression. A shallow copy shares elements only: it cannot establish identity at
-// depth zero. Symbols and a recursion stack keep aliases shadow-safe and cycles bounded.
+// depth zero. Symbols and what is under way keep aliases shadow-safe and cycles bounded.
 func correctnessNoCallerDataMutationReach(
 	ruleContext rule.Context,
 	expression *ast.Node,
 	depth int,
-) *callerDataMutationReached {
+) []callerDataMutationReached {
 	walk := callerDataMutationNewWalk(ruleContext.Program, nil, false)
-	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", walk)
+	return correctnessNoCallerDataMutationOrigins(ruleContext, expression, depth, "", walk)
 }
 
-// correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, by way of
-// property where that is named, or nil. Asked of an argument handed to a helper, it also follows the ways
-// callerDataMutationHandedSource knows, and a name that is written again. A walk that asks after React's state ends
-// there instead, with no parameter in what it gives back.
-//
-// Mutates: walk the recursion marks each expression on the way down and unmarks it on the way back, so one walk
-// bounds its own cycles
-func correctnessNoCallerDataMutationOrigin(
+// correctnessNoCallerDataMutationOrigins are the parameters an expression's value may be reached from at depth, by way
+// of property where that is named, each once, and none where nothing says it's the caller's. Two of one parameter that
+// lie at different places in it are two. A walk that asks after React's state ends there instead, with no parameter in
+// what it gives back.
+func correctnessNoCallerDataMutationOrigins(
 	ruleContext rule.Context,
 	expression *ast.Node,
 	depth int,
 	property string,
 	walk *callerDataMutationWalk,
-) *callerDataMutationReached {
-	if expression == nil || walk.expressions[expression] {
+) []callerDataMutationReached {
+	if expression == nil {
 		return nil
 	}
-	walk.expressions[expression] = true
-	defer delete(walk.expressions, expression)
-	follow := func(from callerDataMutationHanded) *callerDataMutationReached {
-		return from.origin(ruleContext, walk)
+	place := callerDataMutationPlace{callerDataMutationAsked{expression: expression}, depth, property}
+	return walk.once(place, func() ([]callerDataMutationReached, bool) {
+		return callerDataMutationOriginsThrough(ruleContext, expression, depth, property, walk), false
+	})
+}
+
+// callerDataMutationOriginsThrough goes one step on from an expression, to everything its value may come from. Asked of
+// an argument handed to a helper, it also follows the ways callerDataMutationHandedSource knows, and a name that is
+// written again.
+func callerDataMutationOriginsThrough(
+	ruleContext rule.Context,
+	expression *ast.Node,
+	depth int,
+	property string,
+	walk *callerDataMutationWalk,
+) []callerDataMutationReached {
+	var found []callerDataMutationReached
+	follow := func(from callerDataMutationHanded) []callerDataMutationReached {
+		return from.origins(ruleContext, walk)
+	}
+	followAll := func(handed []callerDataMutationHanded) {
+		for _, from := range handed {
+			found = callerDataMutationJoined(found, follow(from))
+		}
 	}
 	// At the same depth the node holds the value itself, and at another one an element is taken from it or put in it.
-	next := func(node *ast.Node, nodeDepth int) *callerDataMutationReached {
+	next := func(node *ast.Node, nodeDepth int) []callerDataMutationReached {
 		if nodeDepth == depth {
 			return follow(callerDataMutationHanded{expression: node, depth: depth, property: property})
 		}
@@ -417,7 +436,7 @@ func correctnessNoCallerDataMutationOrigin(
 		return follow(callerDataMutationHanded{expression: node, depth: nodeDepth})
 	}
 	// A new list of the node's elements.
-	copyOf := func(node *ast.Node) *callerDataMutationReached {
+	copyOf := func(node *ast.Node) []callerDataMutationReached {
 		return follow(callerDataMutationCopyOf(node, depth, property))
 	}
 	unwrapped := ast.SkipParentheses(expression)
@@ -425,18 +444,18 @@ func correctnessNoCallerDataMutationOrigin(
 		if unwrapped.Kind == ast.KindIdentifier {
 			symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 			if symbol != nil && correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
-				return walk.originOfWrittenAgain(ruleContext, symbol, depth, property)
+				return walk.sourcesOfWrittenAgain(ruleContext, symbol, depth, property)
 			}
 		}
 		if walk.isStateAsked && depth > 0 && unwrapped.Kind == ast.KindCallExpression &&
 			callerDataMutationIsStateCall(ruleContext, walk.program, unwrapped) {
-			return &callerDataMutationReached{state: unwrapped, depth: depth, property: property}
+			return []callerDataMutationReached{{state: unwrapped, depth: depth, property: property}}
 		}
-		sources := callerDataMutationHandedSource(ruleContext, walk.program, unwrapped, depth, property)
-		for _, source := range sources {
-			if origin := follow(source); origin != nil {
-				return origin
-			}
+		followAll(callerDataMutationHandedSource(ruleContext, walk.program, unwrapped, depth, property))
+		if len(found) != 0 {
+			// What is followed by one of those ways is followed by none below, but for `Object.assign`, whose first
+			// argument was among them.
+			return found
 		}
 	}
 	switch unwrapped.Kind {
@@ -467,11 +486,9 @@ func correctnessNoCallerDataMutationOrigin(
 		}
 		for _, element := range unwrapped.AsArrayLiteralExpression().Elements.Nodes {
 			if element.Kind == ast.KindSpreadElement {
-				if origin := copyOf(element.AsSpreadElement().Expression); origin != nil {
-					return origin
-				}
-			} else if origin := next(element, depth-1); origin != nil {
-				return origin
+				found = callerDataMutationJoined(found, copyOf(element.AsSpreadElement().Expression))
+			} else {
+				found = callerDataMutationJoined(found, next(element, depth-1))
 			}
 		}
 	case ast.KindCallExpression:
@@ -534,20 +551,16 @@ func correctnessNoCallerDataMutationOrigin(
 			if depth == 0 {
 				return nil
 			}
-			if origin := copyOf(access.Expression); origin != nil {
-				return origin
-			}
+			found = callerDataMutationJoined(found, copyOf(access.Expression))
 			for _, argument := range call.Arguments.Nodes {
 				// concat flattens array arguments one level, but also accepts single elements.
 				if checker.CheckerIsArrayOrTupleType(
 					ruleContext.TypeChecker,
 					ruleContext.TypeChecker.GetTypeAtLocation(argument),
 				) {
-					if origin := copyOf(argument); origin != nil {
-						return origin
-					}
-				} else if origin := next(argument, depth-1); origin != nil {
-					return origin
+					found = callerDataMutationJoined(found, copyOf(argument))
+				} else {
+					found = callerDataMutationJoined(found, next(argument, depth-1))
 				}
 			}
 		}
@@ -558,7 +571,7 @@ func correctnessNoCallerDataMutationOrigin(
 			if !isCallbacks && !walk.isStateAsked &&
 				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) &&
 				!callerDataMutationIsRestItself(ruleContext, symbol, depth, property) {
-				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
+				return []callerDataMutationReached{{parameter: symbol, depth: depth, property: property}}
 			}
 			if !isCallbacks || !walk.isHandedOver {
 				return nil
@@ -584,7 +597,7 @@ func correctnessNoCallerDataMutationOrigin(
 				if isInPattern {
 					return nil
 				}
-				return correctnessNoCallerDataMutationRemovalBindingOrigin(
+				return correctnessNoCallerDataMutationRemovalBindingOrigins(
 					ruleContext,
 					function,
 					declaration,
@@ -605,7 +618,7 @@ func correctnessNoCallerDataMutationOrigin(
 				if isGivenOne && property != "" {
 					return nil
 				}
-				if isGivenOne && follow(callerDataMutationHanded{expression: given}) == nil {
+				if isGivenOne && len(follow(callerDataMutationHanded{expression: given})) == 0 {
 					// Another name for the caller's own table is still the caller's, whatever is put in it.
 					return nil
 				}
@@ -616,27 +629,19 @@ func correctnessNoCallerDataMutationOrigin(
 			}
 		}
 	case ast.KindBindingElement:
-		for _, source := range callerDataMutationUnpatterned(
+		followAll(callerDataMutationUnpatterned(
 			ruleContext,
 			walk.program,
 			unwrapped,
 			depth,
 			property,
 			walk.isHandedOver,
-		) {
-			if origin := follow(source); origin != nil {
-				return origin
-			}
-		}
+		))
 	case ast.KindParameter:
 		if walk.isOutParameter(unwrapped) {
 			return nil
 		}
-		for _, source := range callerDataMutationTakenFrom(ruleContext, walk.program, unwrapped, depth, property) {
-			if origin := follow(source); origin != nil {
-				return origin
-			}
-		}
+		followAll(callerDataMutationTakenFrom(ruleContext, walk.program, unwrapped, depth, property))
 	case ast.KindVariableDeclaration:
 		// What a variable is declared with, or an element of what a loop goes through.
 		if initializer := unwrapped.Initializer(); initializer != nil {
@@ -644,21 +649,30 @@ func correctnessNoCallerDataMutationOrigin(
 		}
 		return next(callerDataMutationLoopedOver(unwrapped), depth+1)
 	}
-	return nil
+	return found
 }
 
 // A removal loop can assign its element binding repeatedly without changing whose objects it
 // holds. Require its initializer (if present) and every binding write to be a default-library
-// shift/pop call with the same caller origin. Any fresh value, arbitrary assignment or update
-// invalidates the binding; this is a narrow identity contract, not general assignment flow analysis.
-func correctnessNoCallerDataMutationRemovalBindingOrigin(
+// shift/pop call with the same caller origin. Where a list is made of more than one of the caller's, only
+// those that every call may take from count. Any fresh value, arbitrary assignment or update invalidates the
+// binding; this is a narrow identity contract, not general assignment flow analysis.
+func correctnessNoCallerDataMutationRemovalBindingOrigins(
 	ruleContext rule.Context,
 	function, declaration *ast.Node,
 	symbol *ast.Symbol,
 	depth int,
-	originOf func(*ast.Node, int) *callerDataMutationReached,
-) *callerDataMutationReached {
-	var origin *callerDataMutationReached
+	originsOf func(*ast.Node, int) []callerDataMutationReached,
+) []callerDataMutationReached {
+	var origins []callerDataMutationReached
+	// heldBy are those of sources whose parameter is among other's as well.
+	heldBy := func(sources []callerDataMutationReached, other []callerDataMutationReached) []callerDataMutationReached {
+		return slices.DeleteFunc(slices.Clone(sources), func(source callerDataMutationReached) bool {
+			return !slices.ContainsFunc(other, func(reached callerDataMutationReached) bool {
+				return reached.parameter == source.parameter
+			})
+		})
+	}
 	valid := true
 	accept := func(value *ast.Node) {
 		unwrapped := ast.SkipParentheses(value)
@@ -677,12 +691,13 @@ func correctnessNoCallerDataMutationRemovalBindingOrigin(
 			valid = false
 			return
 		}
-		candidate := originOf(unwrapped, depth)
-		if candidate == nil || (origin != nil && candidate.parameter != origin.parameter) {
-			valid = false
-			return
+		candidates := originsOf(unwrapped, depth)
+		if origins == nil {
+			origins = candidates
+		} else {
+			origins = callerDataMutationJoined(heldBy(origins, candidates), heldBy(candidates, origins))
 		}
-		origin = candidate
+		valid = len(origins) != 0
 	}
 	if initializer := declaration.Initializer(); initializer != nil {
 		accept(initializer)
@@ -725,64 +740,96 @@ func correctnessNoCallerDataMutationRemovalBindingOrigin(
 	if !valid {
 		return nil
 	}
-	return origin
+	return origins
 }
 
 // A known slot takes precedence over an array's possible shared elements. In particular,
 // [fresh, ...caller][0] and [...caller, fresh].at(-1) write to fresh, not to caller data.
 func correctnessNoCallerDataMutationKnownElement(ruleContext rule.Context, array *ast.Node, index int) *ast.Node {
-	slots := correctnessNoCallerDataMutationKnownSlots(ruleContext, array, map[*ast.Node]bool{})
-	// The position in slots to read: index itself, or, for a negative index, its place in the reversed slots.
-	slotIndex := index
+	// The place counted from the end the index counts from: 0 and -1 are the first there.
+	wanted, place := index+1, index
 	if index < 0 {
-		for left, right := 0, len(slots)-1; left < right; left, right = left+1, right-1 {
-			slots[left], slots[right] = slots[right], slots[left]
-		}
-		slotIndex = -index - 1
+		wanted, place = index, -index-1
 	}
-	for position, slot := range slots {
-		if slot == nil { // An unknown-length spread prevents resolving positions beyond it.
-			return nil
-		}
-		if position == slotIndex {
-			return slot
-		}
+	slots := correctnessNoCallerDataMutationKnownSlots(ruleContext, array, wanted, map[*ast.Node][]*ast.Node{})
+	if place >= len(slots) {
+		return nil
 	}
-	return nil
+	return slots[place]
 }
 
-// nil is an unknown-length segment; non-nil slots are the expressions placed into a new array.
-// This is deliberately limited to literal construction and concat, not arbitrary array evaluation.
+// callerDataMutationPiece is a part of a new array: one element, or a list whose elements are all put there, nil for
+// one that isn't known.
+type callerDataMutationPiece struct {
+	node   *ast.Node
+	isList bool
+}
+
+// correctnessNoCallerDataMutationKnownSlots is what a new array is made of: the expression in each slot, and nil for
+// an unknown-length segment. Only as many are given as are wanted, the first ones, or from the end back where wanted is
+// negative, and none past a nil, since no position beyond one is known. Where wanted is 0 it's each different one, in
+// no position: a list made of two copies of another, made of two of a third, has more slots than can be counted.
 //
-// Mutates: seen the recursion marks each array on the way down and unmarks it on the way back, so one set
-// bounds a whole walk's cycles
+// Mutates: known what each array is made of is kept there, so that each is read once
 func correctnessNoCallerDataMutationKnownSlots(
 	ruleContext rule.Context,
 	array *ast.Node,
-	seen map[*ast.Node]bool,
+	wanted int,
+	known map[*ast.Node][]*ast.Node,
 ) []*ast.Node {
 	unknown := []*ast.Node{nil}
-	if array == nil || seen[array] {
+	if array == nil {
 		return unknown
 	}
-	seen[array] = true
-	defer delete(seen, array)
+	if slots, isKnown := known[array]; isKnown {
+		return slots
+	}
+	// What an array that is made of itself has there isn't known.
+	known[array] = unknown
+	pieces := callerDataMutationPiecesOf(ruleContext, array)
+	if wanted < 0 {
+		slices.Reverse(pieces)
+	}
+	var slots []*ast.Node
+	held := map[*ast.Node]bool{}
+	isDone := func() bool {
+		return wanted != 0 && len(slots) != 0 && (slots[len(slots)-1] == nil || len(slots) == max(wanted, -wanted))
+	}
+	for _, piece := range pieces {
+		more := []*ast.Node{piece.node}
+		if piece.isList {
+			more = correctnessNoCallerDataMutationKnownSlots(ruleContext, piece.node, wanted, known)
+		}
+		for _, slot := range more {
+			if !isDone() && (wanted != 0 || !held[slot]) {
+				slots = append(slots, slot)
+				held[slot] = true
+			}
+		}
+		if isDone() {
+			break
+		}
+	}
+	known[array] = slots
+	return slots
+}
+
+// callerDataMutationPiecesOf are the parts a new array is written with. This is deliberately limited to literal
+// construction and concat, not arbitrary array evaluation.
+func callerDataMutationPiecesOf(ruleContext rule.Context, array *ast.Node) []callerDataMutationPiece {
+	unknown := []callerDataMutationPiece{{nil, true}}
 	unwrapped := ast.SkipParentheses(array)
-	slots := []*ast.Node{}
+	var pieces []callerDataMutationPiece
 	switch unwrapped.Kind {
 	case ast.KindArrayLiteralExpression:
 		for _, element := range unwrapped.AsArrayLiteralExpression().Elements.Nodes {
 			if element.Kind == ast.KindSpreadElement {
-				slots = append(slots, correctnessNoCallerDataMutationKnownSlots(
-					ruleContext,
-					element.AsSpreadElement().Expression,
-					seen,
-				)...)
+				pieces = append(pieces, callerDataMutationPiece{element.AsSpreadElement().Expression, true})
 			} else {
-				slots = append(slots, element)
+				pieces = append(pieces, callerDataMutationPiece{element, false})
 			}
 		}
-		return slots
+		return pieces
 	case ast.KindIdentifier:
 		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped)
 		for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
@@ -794,7 +841,7 @@ func correctnessNoCallerDataMutationKnownSlots(
 				function = function.Parent
 			}
 			if function != nil && !correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
-				return correctnessNoCallerDataMutationKnownSlots(ruleContext, declaration.Initializer(), seen)
+				return []callerDataMutationPiece{{declaration.Initializer(), true}}
 			}
 		}
 	case ast.KindCallExpression:
@@ -807,18 +854,15 @@ func correctnessNoCallerDataMutationKnownSlots(
 		if access.Name().Text() != "concat" || !correctnessNoCallerDataMutationArrayMethod(ruleContext, access.Name()) {
 			return unknown
 		}
-		slots = append(slots, correctnessNoCallerDataMutationKnownSlots(ruleContext, access.Expression, seen)...)
+		pieces = append(pieces, callerDataMutationPiece{access.Expression, true})
 		for _, argument := range call.Arguments.Nodes {
-			if checker.CheckerIsArrayOrTupleType(
+			isList := checker.CheckerIsArrayOrTupleType(
 				ruleContext.TypeChecker,
 				ruleContext.TypeChecker.GetTypeAtLocation(argument),
-			) {
-				slots = append(slots, correctnessNoCallerDataMutationKnownSlots(ruleContext, argument, seen)...)
-			} else {
-				slots = append(slots, argument)
-			}
+			)
+			pieces = append(pieces, callerDataMutationPiece{argument, isList})
 		}
-		return slots
+		return pieces
 	}
 	return unknown
 }
@@ -1061,7 +1105,7 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 	case ast.KindCallExpression:
 		// A selected element can itself be a collection. Origin has already checked the
 		// default-library array contract and every intervening host/project boundary.
-		return correctnessNoCallerDataMutationReach(ruleContext, written, 0) != nil
+		return len(correctnessNoCallerDataMutationReach(ruleContext, written, 0)) != 0
 	default:
 		return false
 	}
@@ -1095,7 +1139,7 @@ func correctnessNoCallerDataMutationHoldsData(ruleContext rule.Context, receiver
 		owner = owner.AsNonNullExpression().Expression
 	}
 	if owner.Kind == ast.KindCallExpression || owner.Kind == ast.KindArrayLiteralExpression {
-		if correctnessNoCallerDataMutationReach(ruleContext, owner, 1) == nil {
+		if len(correctnessNoCallerDataMutationReach(ruleContext, owner, 1)) == 0 {
 			return false
 		}
 	} else if owner.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, owner) {
