@@ -155,10 +155,12 @@ func TestTheGuardAsksEveryFileAFixCanBreak(test *testing.T) {
 // same run, so a run that wrote nothing at all doesn't pass for one that held the other.
 func TestAFixThatBreaksAnInstalledFileIsHeldBesideOneThatDoesNotParse(test *testing.T) {
 	test.Parallel()
+	installed := 0
 	for name, route := range guardedRoutes() {
 		if !strings.HasPrefix(name, "an installed ") {
 			continue
 		}
+		installed++
 		for _, arguments := range [][]string{nil, {"--fix"}, {"--no-cache"}} {
 			test.Run(strings.Join(append([]string{name + ": cohere"}, arguments...), " "), func(test *testing.T) {
 				test.Parallel()
@@ -184,6 +186,10 @@ func TestAFixThatBreaksAnInstalledFileIsHeldBesideOneThatDoesNotParse(test *test
 				}
 			})
 		}
+	}
+	// The routes are chosen by their names, so one reworded would drop out and take its rows with it.
+	if installed != 3 {
+		test.Errorf("%d routes lead to an installed file, want 3", installed)
 	}
 }
 
