@@ -623,7 +623,7 @@ func (graph *Graph) Workers() int {
 		return 1
 	}
 
-	checkerCount := defaultCheckerCount()
+	checkerCount := defaultCheckerCount
 	if requested := graph.Program.Options().Checkers; requested != nil {
 		checkerCount = *requested
 	}

@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -33,6 +32,29 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
+
+// defaultCheckerCount is how many checkers a build asks for unless it is told otherwise, the same on every machine.
+//
+// A few projects' type errors rest on which files share a checker, in tsc too. One file may name a type sixty deep,
+// which the checker works out only once another has named one thirty deep: on one checker the project is clean, and on
+// two it is refused. Where types are inferred from each other in a circle, the one called `any` is the one the checker
+// met twice. So a count that followed the machine's cores would judge the same bytes otherwise on another machine
+// (#wk5xs83). The compiler's own default is a fixed 4 for all of them.
+//
+// Twelve is where a whole run stops getting faster. Measured 2026-10-05 on a 16-core machine (#xwv641q): a cold run
+// of a large project, pinned at one commit, on interleaved pairs, medians of 4 rounds at load about 4 to 8:
+//
+//	checkers   wall    user     sys     allocated   objects
+//	       8   2.23s   16.58s   3.77s   10.15 GB    112.8M
+//	      10   2.02s   18.03s   4.12s   10.29 GB    113.3M
+//	      12   1.93s   18.75s   4.22s   10.37 GB    113.6M
+//	      14   1.94s   18.94s   4.24s   10.49 GB    113.9M
+//	      16   1.92s   19.28s   4.24s   10.64 GB    114.4M
+//
+// A machine with fewer cores pays for checkers it can't run at once, each of which works the shared types out for
+// itself: on 2 to 8 cores a type check of 7,434 small files took 1 to 3% longer than with one checker for each core,
+// and 3 to 7% more memory (#vd2h129).
+const defaultCheckerCount = 12
 
 // Options controls how a graph is built.
 type Options struct {
@@ -587,7 +609,7 @@ func buildOnce(options Options) (*Graph, error) {
 	// can drift from the one the checkers were actually built with.
 	checkerCount := options.Checkers
 	if checkerCount <= 0 {
-		checkerCount = defaultCheckerCount()
+		checkerCount = defaultCheckerCount
 	}
 	parsedCommandLine.CompilerOptions().Checkers = &checkerCount
 
@@ -705,55 +727,6 @@ func projectFilesMismatchMessage(named int, matched int) string {
 			"Linting the %d that matched would silently skip the other %d.",
 		named, matched, matched, named-matched,
 	)
-}
-
-// defaultCheckerCount is how many checkers we ask for when nobody says otherwise.
-//
-// The compiler's own default is a fixed 4, which was chosen for a machine we are not on: on a
-// 16-core box it leaves the checking phase at a 2.6x speedup where the hardware allows more, so the
-// ceiling was the setting rather than the workload. Measured on a large project, 9,982 files:
-//
-//	checkers   types    allocated
-//	       4   942ms      2,150MB
-//	       8   758ms      2,483MB
-//	      16   686ms      2,944MB
-//	      32   762ms      3,467MB
-//
-// The curve turns over after core count, so this tracks `GOMAXPROCS` rather than hardcoding 16: a
-// fixed 16 would oversubscribe a 4-core machine for the same reason a fixed 4 undersubscribes this
-// one. The diagnostic count was 2 at every setting, which is the part that makes the speed
-// trustworthy: a checking phase that got faster by checking less reports fewer findings, and this
-// one does not.
-//
-// Memory is the trade and it is real: 37% more allocated between 4 and 16. That is affordable on a
-// developer machine and worth watching if this ever runs somewhere small.
-//
-// And it stops at checkerCeiling, where the whole run's wall stops improving. Measured 2026-10-05 on this
-// 16-core machine (#xwv641q): a cold run of a large project, pinned at one commit, on cache's interleaved pairs,
-// medians of 4 rounds at load about 4 to 8:
-//
-//	checkers   wall    user     sys     allocated   objects
-//	       8   2.23s   16.58s   3.77s   10.15 GB    112.8M
-//	      10   2.02s   18.03s   4.12s   10.29 GB    113.3M
-//	      12   1.93s   18.75s   4.22s   10.37 GB    113.6M
-//	      14   1.94s   18.94s   4.24s   10.49 GB    113.9M
-//	      16   1.92s   19.28s   4.24s   10.64 GB    114.4M
-//
-// Past 12 a checker buys no wall and costs CPU and memory, and a profile pair put that cost in the runtime
-// acquiring memory (madvise, page zeroing), not in checkers repeating each other's types. A machine with
-// 12 cores or fewer, most laptops, runs one per core as before; whether their knee sits lower is
-// unmeasured.
-func defaultCheckerCount() int {
-	return checkerCountFor(runtime.GOMAXPROCS(0))
-}
-
-// checkerCeiling is the most checkers a build asks for unasked. See defaultCheckerCount.
-const checkerCeiling = 12
-
-// checkerCountFor is the default checker count for a machine with this many cores: one per core, from one
-// to checkerCeiling.
-func checkerCountFor(cores int) int {
-	return min(max(cores, 1), checkerCeiling)
 }
 
 // toPath normalizes a file name the way the compiler keys its file table, so a lookup by path finds

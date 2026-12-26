@@ -14,9 +14,8 @@ const testCheckersVariable = "COHERE_TEST_CHECKERS"
 const testForeignCheckersVariable = "COHERE_TEST_FOREIGN_CHECKERS"
 
 // testCheckerCount is how many checkers the run's graphs are built with under the COHERE_TEST_CHECKERS instrument,
-// read from the run's own environment, and zero, the build's default of one per core, without it or for a value that
-// is no count. The foreign checker test compares one checker against several, which a process's `GOMAXPROCS` decided
-// for a run as a binary and cannot for several runs in one process at once.
+// read from the run's own environment, and zero, the build's default, without it or for a value that is no count. The
+// foreign checker test compares one checker against several.
 func testCheckerCount(invocation *cohereInvocation) int {
 	// Ignored: a value that is no number is no count, which the build reads as its default.
 	count, _ := strconv.Atoi(invocation.environmentValue(testCheckersVariable))

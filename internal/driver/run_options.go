@@ -86,7 +86,9 @@ func defineRunOptions(commandLine *flag.FlagSet, options *runOptions) {
 	)
 	commandLine.StringVar(&options.lintConfigFileName, "lint-configuration", settings_file.FileName,
 		"the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the project root's Cohere.ts, or its Cohere.jsonc where it holds no Cohere.ts")
-	commandLine.BoolVar(&options.singleThreaded, "single-threaded", false, "use one checker instead of several")
+	commandLine.BoolVar(&options.singleThreaded, "single-threaded", false,
+		"use one type checker instead of 12, which may read otherwise a type nested close to TypeScript's limit, or "+
+			"types inferred from each other in a circle")
 	// The whole mutating phase, fixes and format, narrowed from the rest of the run; --no-format
 	// leaves formatting out.
 	commandLine.BoolVar(&options.fixOnly, "fix",

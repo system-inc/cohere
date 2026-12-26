@@ -599,8 +599,8 @@ func printGraphTiming(
 			"and the loader's own work together)\n",
 		formatMilliseconds(timing.Program),
 	)
-	// The count every later phase runs at, said where a reader timing the run looks: by default one per core
-	// up to 12, where the measured wall stops improving (program.defaultCheckerCount, #xwv641q).
+	// The count every later phase runs at, said where a reader timing the run looks: 12 on every machine
+	// unless the program has fewer files (program.defaultCheckerCount).
 	fmt.Fprintf(out, "  checkers: %d, on %d cores\n", checkers, runtime.GOMAXPROCS(0))
 }
 
