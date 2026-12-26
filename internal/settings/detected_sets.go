@@ -180,11 +180,18 @@ func loadDetectedSets(
 		}
 	}
 
+	// The sets are read and each key's rules looked up once, for the five loads below.
+	sets, readDetectedSetsError := readDetectedSets()
+	if readDetectedSetsError != nil {
+		return nil, readDetectedSetsError
+	}
+	reach := newRuleReach(registeredNames)
 	tailwind := detection.TailwindEntryPoint != ""
 	whole, loadDetectedSetsVariantError := loadDetectedSetsVariant(
 		ownLayers,
 		root,
-		registeredNames,
+		sets,
+		reach,
 		detectedSetsVariant{react: true, next: true},
 		true,
 	)
@@ -200,7 +207,8 @@ func loadDetectedSets(
 		loaded, loadDetectedSetsVariantError := loadDetectedSetsVariant(
 			ownLayers,
 			root,
-			registeredNames,
+			sets,
+			reach,
 			variant,
 			tailwind,
 		)
@@ -293,13 +301,28 @@ func relativeTo(root string, path string) string {
 	return path
 }
 
+// readDetectedSets is the layers of each set a project can have detected, by the set's name.
+func readDetectedSets() (map[string][]settings_file.Layer, error) {
+	read := map[string][]settings_file.Layer{}
+	for _, set := range []string{TypeScriptSetName, ReactSetName, NextSetName, TailwindSetName} {
+		layers, readLayersError := settings_chain.ReadLayers(set, "", "", nil)
+		if readLayersError != nil {
+			return nil, readLayersError
+		}
+		read[set] = layers
+	}
+	return read, nil
+}
+
 // loadDetectedSetsVariant loads cohere:typescript, the per-file sets variant names, cohere:tailwind when
 // tailwind is true, and the project's own layers on top, each of which extends every set so a rule it
-// writes replaces the set's ruling rather than colliding with it.
+// writes replaces the set's ruling rather than colliding with it. setLayers is the sets as readDetectedSets reads
+// them, and reach what the loads of one project share (loadLayers).
 func loadDetectedSetsVariant(
 	ownLayers []settings_file.Layer,
 	root string,
-	registeredNames []string,
+	setLayers map[string][]settings_file.Layer,
+	reach *ruleReach,
 	variant detectedSetsVariant,
 	tailwind bool,
 ) (*Configuration, error) {
@@ -316,11 +339,7 @@ func loadDetectedSetsVariant(
 	var layers []settings_file.Layer
 	read := map[string]bool{}
 	for _, set := range sets {
-		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(set, "", "", nil)
-		if readConfigurationLayersError != nil {
-			return nil, readConfigurationLayersError
-		}
-		for _, setLayer := range setLayers {
+		for _, setLayer := range setLayers[set] {
 			if !read[setLayer.Path] {
 				read[setLayer.Path] = true
 				layers = append(layers, setLayer)
@@ -331,7 +350,7 @@ func loadDetectedSetsVariant(
 		ownLayer.Extended = append(append([]string(nil), ownLayer.Extended...), sets...)
 		layers = append(layers, ownLayer)
 	}
-	loaded, loadLayersError := loadLayers(layers, root, registeredNames)
+	loaded, loadLayersError := loadLayers(layers, root, reach)
 	if loadLayersError != nil {
 		return nil, loadLayersError
 	}

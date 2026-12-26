@@ -302,7 +302,7 @@ func loadFor(
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
-	return loadLayers(layers, root, registeredNames)
+	return loadLayers(layers, root, newRuleReach(registeredNames))
 }
 
 // loadLayers merges a chain already read, outermost base first, the project's own file last.
@@ -315,7 +315,9 @@ func loadFor(
 // options with no reason, and coverage counts each unreasoned off by rule so the choice stays visible. The
 // sets cohere carries are ours wherever they are read, so an off, a departure or an ignore written in one is
 // held to a reason in every chain.
-func loadLayers(layers []settings_file.Layer, root string, registeredNames []string) (*Configuration, error) {
+//
+// reach is the caller's, so the loads of one project ask what each key reaches once between them.
+func loadLayers(layers []settings_file.Layer, root string, reach *ruleReach) (*Configuration, error) {
 	layerPaths := make([]string, 0, len(layers))
 	for _, layer := range layers {
 		layerPaths = append(layerPaths, layer.Path)
@@ -338,7 +340,6 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 	}
 	declaredPlugins := map[string]bool{}
 	pluginDeclaredBy := map[string]string{}
-	reach := newRuleReach(registeredNames)
 	ancestors := ancestorsByLayer(layers)
 	// Which layer last wrote each top-level rule, so a rule two unrelated sets both configure is caught.
 	writtenBy := map[string]string{}
@@ -373,7 +374,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 		// What the layers below wrote, frozen before this one writes anything. Comparing against the
 		// live map would let two spellings in this same file read as one inheriting from the other, in
 		// whichever order Go's map iteration happened to yield them.
-		fromBases := maps.Clone(loaded.Rules)
+		fromBases := newInheritedRules(loaded.Rules, reach)
 		saidBy := maps.Clone(writtenBy)
 		departed := map[string]bool{}
 		restated := newRestatedRules(layer)
@@ -390,7 +391,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				return nil, fmt.Errorf("rule %q in %s: %w", name, layer.Path, parseRuleSettingError)
 			}
 
-			inheritedName, inherited, isInherited, replacesInherited := inheritedRuleSetting(fromBases, name, reach)
+			inheritedName, inherited, isInherited, replacesInherited := fromBases.settingOf(name)
 			inheritedOffReason, inheritedIsReasoned := loaded.OffReasons[inheritedName]
 			// Layers that do not extend one another are composed side by side, `cohere:react` beside
 			// `cohere:next`. Each rule belongs to one of them: if both wrote it, which one wins would be
@@ -493,7 +494,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				if !coversEverything {
 					continue
 				}
-				inheritedName, inherited, isInherited, _ := inheritedRuleSetting(fromBases, name, reach)
+				inheritedName, inherited, isInherited, _ := fromBases.settingOf(name)
 				if !isInherited {
 					continue
 				}
@@ -528,7 +529,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				overrideIndex,
 				rawOverride,
 				root,
-				registeredNames,
+				reach,
 			)
 			if narrowingOfError != nil {
 				return nil, narrowingOfError
@@ -615,7 +616,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 	loaded.Sources = settings_file.SourcesOfLayers(layers)
 	loaded.SourceDigests = settings_file.SourceDigestsOfLayers(layers)
 	loaded.Detection = layers[len(layers)-1].Detection
-	loaded.reach = reach
+	loaded.reach = reach.ownCopy()
 	return loaded, nil
 }
 
@@ -636,7 +637,7 @@ func narrowingOf(
 	overrideIndex int,
 	rawOverride settings_file.RawOverride,
 	root string,
-	registeredNames []string,
+	reach *ruleReach,
 ) (map[string]RuleSetting, []Override, error) {
 	where := fmt.Sprintf("lint config %s: override %d", path, overrideIndex)
 	if settings_file.IsSet(path) {
@@ -683,7 +684,7 @@ func narrowingOf(
 		for _, setLayer := range setLayers {
 			setLayerPaths[setLayer.Path] = true
 		}
-		set, loadLayersError := loadLayers(setLayers, root, registeredNames)
+		set, loadLayersError := loadLayers(setLayers, root, reach)
 		if loadLayersError != nil {
 			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\": %w", where, name, loadLayersError)
 		}
@@ -773,39 +774,6 @@ func ancestorsByLayer(layers []settings_file.Layer) map[string]map[string]bool {
 		collect(layer.Path, ancestors[layer.Path])
 	}
 	return ancestors
-}
-
-// inheritedRuleSetting finds the entry an earlier layer wrote for the same ruling as name, and says
-// whether name replaces that entry outright.
-//
-// The same key is always the same ruling. A different spelling is the same ruling when the two keys
-// reach a registered rule in common (see sameRuling), so a project cannot step around the ruling it extends
-// by spelling the key differently. Without registered names only the same key matches.
-func inheritedRuleSetting(
-	rules map[string]RuleSetting,
-	name string,
-	reach *ruleReach,
-) (string, RuleSetting, bool, bool) {
-	if setting, found := rules[name]; found {
-		return name, setting, true, true
-	}
-	matches := make([]string, 0, 1)
-	for inheritedName := range rules {
-		if reach.sameRuling(inheritedName, name) {
-			matches = append(matches, inheritedName)
-		}
-	}
-	if len(matches) == 0 {
-		return "", RuleSetting{}, false, false
-	}
-	// Sorted so two spellings in one base resolve the same way on every run.
-	sort.Strings(matches)
-	inheritedName := matches[0]
-	return inheritedName, rules[inheritedName], true, reach.reachesEvery(name, inheritedName)
-}
-
-func newRuleReach(registeredNames []string) *ruleReach {
-	return &ruleReach{registeredNames: registeredNames, byKey: map[string]map[string]bool{}}
 }
 
 // wholeTreePattern is a glob that names no directory and no file name, only an extension or nothing
