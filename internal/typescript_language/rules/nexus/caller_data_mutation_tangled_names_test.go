@@ -2,8 +2,13 @@ package nexus
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
 // What is known of one name may rest on another that is still being asked about. It's no answer for a name that is
@@ -68,6 +73,66 @@ func TestNamesThatRestOnEachOtherAreAskedAboutFromEachSide(test *testing.T) {
 	})
 }
 
+// An answer that rests on a name is used again only where the same is still being asked about, by the same walk or by
+// the next one of the same call. Each program is asked for every place in the value it hands over, one after the other.
+func TestAnAnswerIsUsedAgainOnlyWhereItHolds(test *testing.T) {
+	test.Parallel()
+
+	const declared = "interface RowInterface { rows: RowInterface[]; count: number }\n" +
+		"declare function level(rows: RowInterface[]): number;\ndeclare function use(value: unknown): void;\n"
+	const head = "export function run(first: RowInterface[], isNew: boolean): number {\n"
+	for _, row := range []struct {
+		name   string
+		source string
+		want   []string
+	}{
+		{"names that go round through one that outlives the function", "let outer!: RowInterface[];\n" + head +
+			"let three!: RowInterface[]; let name: RowInterface[] = three[0]!.rows; let one!: RowInterface[];\n" +
+			"while(isNew) { one = three; }\nfirst.forEach(() => { three = first; });\nthree = outer;\n" +
+			"name = outer.concat(one);\nlevel(name);\nouter = one; return 1; }",
+			[]string{"0:", "1:first", "2:first", "0 rows:", "1 rows:first"}},
+		{"a name that is nobody's in one place and the caller's in another", head +
+			"let four!: RowInterface[]; let three: RowInterface[] = [...four[0]!.rows];\n" +
+			"let name!: RowInterface[]; let zero: RowInterface[] = three;\n" +
+			"const keep = (): void => { name = [...zero, ...four]; }; use(keep);\n" +
+			"zero = first; zero[0] = three[0]!; four = zero;\nwhile(isNew) { four = four; level(name); }\nreturn 1; }",
+			[]string{"0:", "1:", "2:", "0 rows:", "1 rows:first"}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			var got []string
+			asked := CorrectnessNoCallerDataMutation
+			asked.Run = func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+				return rule.Listeners{ast.KindCallExpression: func(node *ast.Node) {
+					if callee := node.Expression(); callee.Kind != ast.KindIdentifier || callee.Text() != "level" {
+						return
+					}
+					for _, place := range []struct {
+						name     string
+						depth    int
+						property string
+					}{{"0", 0, ""}, {"1", 1, ""}, {"2", 2, ""}, {"0 rows", 0, "rows"}, {"1 rows", 1, "rows"}} {
+						walk := callerDataMutationNewWalk(ruleContext.Program, nil, true)
+						walk.call = node
+						var names []string
+						for _, reached := range correctnessNoCallerDataMutationOrigins(
+							ruleContext, node.Arguments()[0], place.depth, place.property, walk,
+						) {
+							names = append(names, reached.parameter.Name())
+						}
+						slices.Sort(names)
+						got = append(got, place.name+":"+strings.Join(slices.Compact(names), " "))
+					}
+				}}
+			}
+			rule_testing.RunTyped(test, asked, correctnessNoCallerDataMutationFile, declared+row.source)
+			if !slices.Equal(got, row.want) {
+				test.Errorf("want %q, got %q", row.want, got)
+			}
+		})
+	}
+}
+
 // A name that takes a part of itself, `at = at[key]`, isn't asked about once more for the part, so what is put under
 // its own keys on the way doesn't make it new.
 func TestANameThatStepsIntoWhatItFills(test *testing.T) {
@@ -116,6 +181,20 @@ func TestAListTheModuleKeepsAndGivesBack(test *testing.T) {
 		{"kept from the parameter, and a choice of the two, where one that is the caller's is enough",
 			again("const rows = isSame ? last : entries;", "entries"), []string{"call level(rows!)"}},
 	})
+}
+
+// Whether a property is data is asked of the list it's taken from, which may be made of itself. That comes to an end,
+// as half-written code has to.
+func TestAListMadeOfItselfComesToAnEnd(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(test,
+		"export function run(first: { rows: unknown }[]): number {\n"+
+			"var rows = [...first, ...rows][0].rows;\nrows.count = 1; return 1; }"))
+	correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRun(test,
+		"interface NodeInterface { [key: string]: NodeInterface[] }\n"+
+			"export function run(first: NodeInterface[]): number {\n"+
+			"var rows: NodeInterface[] = [...first, ...rows][0]!['next']!;\nrows.push({}); return 1; }"), "rows.push")
 }
 
 // Names that are all written from each other are gone through in every order until the walk has worked out as many
