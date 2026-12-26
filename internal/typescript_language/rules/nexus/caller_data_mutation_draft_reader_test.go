@@ -25,6 +25,7 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
         : T extends ReadonlySet<infer V> ? Set<Draft<V>>
         : T extends object ? WritableDraft<T> : T;
     export type Immutable<T> = T extends PrimitiveType ? T : { readonly [K in keyof T]: Immutable<T[K]> };
+    export type Writable<T> = { -readonly [K in keyof T]: T[K] };
     export type Producer<T> = (draft: Draft<T>) => Draft<T> | number | undefined;
 
     export interface PayloadAction<P = void> { payload: P; type: string }
@@ -77,7 +78,7 @@ const callerDataMutationDraftImports = `import { createSlice, inOrder, reducersO
 import { inSteps, named, mixed, Store } from 'drafts';
 import { answers, beside, usually } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
-import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers } from 'drafts';
+import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Writable } from 'drafts';
 interface TaskType { id: string; done: boolean; tags: string[] }
 interface BoardType { title: string; tasks: TaskType[] }
 declare const board: BoardType;
@@ -247,6 +248,11 @@ func TestALibrarysDraftMayBeWrittenTo(test *testing.T) {
 				"export function add(state: BoardDraftType | null): number { return state!.tasks.push(more); }",
 			"state!.tasks.push",
 		},
+		// Nobody made a draft here: the value is the caller's. Whoever writes this type says that they'll write to it,
+		// as one who writes MutatedType does.
+		"a parameter with a package's type that makes anything writable": {
+			"export function close(state: Writable<BoardType>): number { return state.tasks.push(more); }", push,
+		},
 		"handed to a helper": {
 			"function add(tasks: TaskType[]): number { return tasks.push(more); }\n" +
 				inBoard("added(state: BoardType) { add(state.tasks); }"), "call add(state.tasks)",
@@ -405,5 +411,32 @@ func TestAReducerPutInByItsName(test *testing.T) {
 			"state.tasks.push(more);",
 	} {
 		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, source, written...)
+	}
+}
+
+// TestAReducerWhoseNameIsHalfWritten: a function whose name isn't there yet, or stands twice, is asked where it's named
+// all the same, and nothing is made of it (#90sahcq).
+func TestAReducerWhoseNameIsHalfWritten(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"a function with no name":       "function (state: BoardType): number { return state.tasks.push(more); }",
+		"a constant with no name":       "const = (state: BoardType): number => state.tasks.push(more);",
+		"a constant named by a keyword": "const new = (state: BoardType): number => state.tasks.push(more);",
+		"a function named by a keyword": "function new(state: BoardType): number { return state.tasks.push(more); }",
+		"a function with nothing after it": "function added(state: BoardType) { state.tasks.push(more); " +
+			"return 1; } inSteps(board, [added",
+		"a name that stands twice": "const added = 1; function added(state: BoardType): number { " +
+			"return state.tasks.push(more); } " +
+			"inSteps(board, [added]);",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			// Whether it's reported isn't held, since what TypeScript makes of such code may change. That it comes back is.
+			rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, contractMarkerProgram(map[string]string{
+				correctnessNoCallerDataMutationFile:     callerDataMutationDraftImports + source + "\n",
+				correctnessNoCallerDataMutationHostFile: correctnessNoCallerDataMutationHost,
+				"/repository/source/Drafts.d.ts":        callerDataMutationDraftPackage,
+			}), correctnessNoCallerDataMutationFile)
+		})
 	}
 }
