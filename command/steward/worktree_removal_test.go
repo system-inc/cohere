@@ -104,9 +104,10 @@ func (fixture *repositoryFixture) writesInto(file string, contents string) {
 }
 
 // A removal stopped at any step leaves the worktree whole, with its own copy of its submodule, or one the next make
-// finishes (#qyvh3p9). Until the decision to delete it is made it is whole, in its place or out of it, and the make
-// puts it back as it was. After, the make deletes what is left, however little that is, and nothing registers it any
-// longer. In between it is no worktree: the list doesn't count it, and says it was stopped.
+// has finished (#qyvh3p9). Until the decision to delete it is made it is whole, in its place or out of it, and the make
+// puts it back as it was. After, the make says its deletion goes on in the background, where what is left is deleted,
+// however little that is, and nothing registers it any longer. In between it is no worktree: the list doesn't count it,
+// and says it was stopped.
 //
 // Not parallel: the removal runs in this process, and may write the package-wide streams.
 func TestARemovalStoppedAtAnyStepIsWholeOrFinished(test *testing.T) {
@@ -166,6 +167,11 @@ func TestARemovalStoppedAtAnyStepIsWholeOrFinished(test *testing.T) {
 			}
 			fixture.standsAfter("old", stop.whole, said)
 			if !stop.whole {
+				if goesOn := strings.Contains(said, "the deletion of "+worktreePrefix+"old was stopped, and goes on "+
+					"in the background"); goesOn != (stop.step != removalDeleted) {
+					test.Errorf("the make says a stopped deletion goes on: %v, want %v:\n%s", goesOn, !goesOn, said)
+				}
+				said += fixture.deletesWhatLeft(0)
 				fixture.leftNothing("old", library, said)
 				return
 			}
@@ -188,8 +194,8 @@ func TestARemovalStoppedAtAnyStepIsWholeOrFinished(test *testing.T) {
 }
 
 // A move that takes a worktree's own copy of its submodule back to the shared checkout takes the copy out by the same
-// road, so stopped at any step it leaves no half copy: the next move finishes it and links the shared checkout, and
-// nothing registers the copy any longer.
+// road, so stopped at any step it leaves no half copy: the next move finishes it, its files deleted in the background,
+// and links the shared checkout, and nothing registers the copy any longer.
 //
 // Not parallel: the removal runs in this process, and may write the package-wide streams.
 func TestTakingOutACopyStoppedAtAnyStepIsFinishedByTheNextMove(test *testing.T) {
@@ -209,6 +215,7 @@ func TestTakingOutACopyStoppedAtAnyStepIsFinishedByTheNextMove(test *testing.T) 
 				test.Fatalf("the next move exited %d:\n%s", code, said)
 			}
 			fixture.sharedAt(path, pin)
+			said += fixture.deletesWhatLeft(0)
 			if left := fixture.attempts(); len(left) > 0 {
 				test.Errorf("%q is left where worktrees leave:\n%s", left, said)
 			}
@@ -605,6 +612,7 @@ func TestACopyAProgramStandsInIsLeftUntilItEnds(test *testing.T) {
 	fixture.sharedAt(path, pin)
 	end()
 	_, said, _ = fixture.namedWorktree(fixture.repository, "used")
+	said += fixture.deletesWhatLeft(0)
 	if left := fixture.attempts(); len(left) > 0 {
 		test.Errorf("%q is left once the program ended:\n%s", left, said)
 	}
@@ -627,7 +635,7 @@ func TestAStoppedCopyThatGoesUnaskedIsSaid(test *testing.T) {
 	}
 	finishes := func(failure error) (string, error) {
 		return finishCopy(fixture.repository, attempts[0], filepath.Join(attempts[0], worktreePrefix+"used"),
-			func() ([]workingFolder, error) { return nil, failure })
+			func() ([]workingFolder, error) { return nil, failure }, deletionBeforeReturning)
 	}
 	said, finishError := finishes(errors.New("ps can't be read just now"))
 	if finishError == nil || !strings.Contains(finishError.Error(), "can't be told") ||
@@ -726,6 +734,8 @@ func TestALeftoverThatCantBeFinishedIsLeftAndNamed(test *testing.T) {
 			if code != 0 || !strings.Contains(said, one.said) || !strings.Contains(said, leavingFolderName) {
 				test.Errorf("the make exited %d, want 0 naming what it left with %q:\n%s", code, one.said, said)
 			}
+			// The deletion in the background leaves it as well, and exits 1 when it was one decided on.
+			said += fixture.deletesWhatLeft(map[bool]int{true: 1}[one.step == removalGoing])
 			if _, statError := os.Lstat(kept); statError != nil {
 				test.Errorf("what it left lost %s: %v\n%s", kept, statError, said)
 			}

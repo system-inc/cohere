@@ -17,16 +17,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// newArchiveFixture is a repository fixture with an origin, for tests that archive a worktree. Its main holds what
-// the worktrees of a test change: a binary file, a script, a file to delete, and an ignore file.
-//
-// Where the kernel won't tell every process's working folder, steward archives nothing, so there is nothing to test:
-// on Linux a login session's helper is such a process. macOS tells them all.
-func newArchiveFixture(test *testing.T) *repositoryFixture {
+// needsArchiving skips the test where the kernel won't tell every process's working folder, since steward archives
+// nothing there, so there is nothing to test: on Linux a login session's helper is such a process. macOS tells them
+// all.
+func needsArchiving(test *testing.T) {
 	test.Helper()
 	if _, readError := workingFolders(); readError != nil && runtime.GOOS != "darwin" {
 		test.Skipf("steward archives no worktree here, since it can't ask which are in use: %v", readError)
 	}
+}
+
+// newArchiveFixture is a repository fixture with an origin, for tests that archive a worktree (needsArchiving). Its
+// main holds what the worktrees of a test change: a binary file, a script, a file to delete, and an ignore file.
+func newArchiveFixture(test *testing.T) *repositoryFixture {
+	test.Helper()
+	needsArchiving(test)
 	fixture := newRepositoryFixture(test)
 	fixture.commitOn(fixture.repository, map[string]string{
 		"binary.bin": "\x00\x01first\xff",

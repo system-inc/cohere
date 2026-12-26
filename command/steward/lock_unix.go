@@ -33,8 +33,15 @@ func tryShareLockFile(file *os.File) (bool, error) {
 	return flockError == nil, flockError
 }
 
+// handedFile is the file the process that started this one handed it at descriptor (exec.Cmd.ExtraFiles), by name. It
+// is kept from every program this one starts, which would otherwise hold its lock on after this one has ended.
+func handedFile(descriptor int, name string) *os.File {
+	syscall.CloseOnExec(descriptor)
+	return os.NewFile(uintptr(descriptor), name)
+}
+
 func unlockFile(file *os.File) {
-	// Ignored: an unlock fails only on a descriptor that is not open, and every caller closes the file next,
-	// which drops the lock whatever this returned.
+	// Ignored: an unlock fails only on a descriptor that is not open, and every caller closes the file
+	// next, which drops the lock whatever this returned, or takes the lock again first.
 	_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
 }

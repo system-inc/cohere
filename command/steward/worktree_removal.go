@@ -28,11 +28,14 @@ import (
 //     stands in it, then, once none does, whether it is still what let it go. When a program does, or it isn't, rename
 //     it back.
 //  4. Rename the attempt to end in goingSuffix. That name is the decision to delete, and a rename is never half done.
-//  5. Have git forget it, which touches no file, since the place git was told is gone since step 4. Then delete it.
+//  5. Have git forget it, which touches no file, since the place git was told is gone since step 4.
+//  6. Delete it. `worktree remove` and `worktree archive` do so before they return, for the one they were asked for. A
+//     make or a move stops after step 5 and leaves the files to one deleter in the background, which each of these
+//     verbs starts as it ends when anything is left (worktree_deletion.go).
 //
 // Stopped before step 4 it is whole, in its place or out of it, and the next steward puts it back (finishRemovals),
-// where it is judged as any other. Stopped after, the next steward finishes it. Nothing in leavingFolderName sits where
-// a named worktree does, so none is counted, moved, retired or archived there.
+// where it is judged as any other. Stopped after, the next steward has the deleter finish it. Nothing in
+// leavingFolderName sits where a named worktree does, so none is counted, moved, retired or archived there.
 
 // leavingFolderName is the folder worktrees leave through, beside the named worktrees.
 const leavingFolderName = ".cohere-wt-leaving"
@@ -74,9 +77,9 @@ type registeredCheckout struct {
 // worktreeRemoval takes one checkout out: the folder at path, named name in its attempt in leaving, with every checkout
 // in it, itself first. copied is whether it is a submodule's own copy. look is asked once it is out of its place and no
 // program stands in it, and is why it isn't to go after all. needsTold is whether it stands where nobody can tell if
-// one does (nobodyIn). standing reads where programs stand, workingFolders when it is nil, as it is but in a test.
-// reached, nil but in a test, is told each step and stops the removal there, as a steward that ends there does, by
-// returning an error.
+// one does (nobodyIn). deletion is who deletes its files, this removal unless it is deletionInBackground. standing
+// reads where programs stand, workingFolders when it is nil, as it is but in a test. reached, nil but in a test, is
+// told each step and stops the removal there, as a steward that ends there does, by returning an error.
 type worktreeRemoval struct {
 	path      string
 	name      string
@@ -85,6 +88,7 @@ type worktreeRemoval struct {
 	copied    bool
 	look      func(moved string) error
 	needsTold bool
+	deletion  fileDeletion
 	standing  func() ([]workingFolder, error)
 	reached   func(step removalStep) error
 }
@@ -98,8 +102,8 @@ func (removal worktreeRemoval) at(step removalStep) error {
 }
 
 // run takes the checkout out, and reports whether it is gone from its place for good. With false it stands where it
-// stood, or the error says where it is whole. With true an error is what kept the rest of it from being deleted, which
-// the next steward goes on with.
+// stood, or the error says where it is whole. With true an error is what kept git from forgetting it or its files from
+// being deleted, which the next steward goes on with.
 func (removal worktreeRemoval) run() (bool, error) {
 	if movableError := removal.checkMovable(); movableError != nil {
 		return false, movableError
@@ -392,19 +396,53 @@ func clearAttempt(attempt string) {
 	}
 }
 
-// finish deletes the worktree in going, an attempt decided on. git forgets its checkouts first: it was told they are in
-// the attempt by the name it had before that, and nothing is there now, so it only drops its registrations. One it
-// dropped before is no longer listed, and what is deleted already is passed by.
+// finish has git forget the worktree in going, an attempt decided on, and then deletes it, unless its files are left
+// for the background.
 func (removal worktreeRemoval) finish(going string, repositories []string) error {
+	if forgetError := forgetGoing(going, repositories); forgetError != nil {
+		return forgetError
+	}
+	if stopped := removal.at(removalUnregistered); stopped != nil {
+		return stopped
+	}
+	if removal.deletion == deletionInBackground {
+		return nil
+	}
+	if deleteError := deleteGoing(going); deleteError != nil {
+		return deleteError
+	}
+	if stopped := removal.at(removalDeleted); stopped != nil {
+		return stopped
+	}
+	clearAttempt(going)
+	if _, statError := os.Lstat(going); !errors.Is(statError, fs.ErrNotExist) {
+		// Said, since whoever deletes until nothing is left would otherwise find this one again without end.
+		return errors.Join(fmt.Errorf("what was in %s is deleted, and its folder can't be removed", going), statError)
+	}
+	return nil
+}
+
+// goingNames is what is left in going, an attempt decided on, refusing one that holds anything no removal puts there.
+func goingNames(going string) ([]string, error) {
 	names, readError := attemptNames(going)
 	if readError != nil {
-		return readError
+		return nil, readError
 	}
 	for _, name := range names {
 		if !strings.HasPrefix(name, worktreePrefix) {
-			return fmt.Errorf("%s is nothing steward put there, so %s is left as it is", filepath.Join(going, name),
-				going)
+			return nil, fmt.Errorf("%s is nothing steward put there, so %s is left as it is",
+				filepath.Join(going, name), going)
 		}
+	}
+	return names, nil
+}
+
+// forgetGoing has git forget the checkouts in going, an attempt decided on, deleting no file of theirs. git was told
+// they are in the attempt by the name it had before that, and nothing is there now, so it only drops its registrations.
+// One it dropped before is no longer listed.
+func forgetGoing(going string, repositories []string) error {
+	if _, namesError := goingNames(going); namesError != nil {
+		return namesError
 	}
 	leaving, resolveError := filepath.EvalSymlinks(filepath.Dir(going))
 	if resolveError != nil {
@@ -418,8 +456,15 @@ func (removal worktreeRemoval) finish(going string, repositories []string) error
 			}
 		}
 	}
-	if stopped := removal.at(removalUnregistered); stopped != nil {
-		return stopped
+	return nil
+}
+
+// deleteGoing deletes the files in going, an attempt decided on that git has forgotten. What is deleted already is
+// passed by.
+func deleteGoing(going string) error {
+	names, namesError := goingNames(going)
+	if namesError != nil {
+		return namesError
 	}
 	// Everything is deleted through this root, so no link in the worktree carries a deletion out of it.
 	root, rootError := os.OpenRoot(going)
@@ -433,10 +478,6 @@ func (removal worktreeRemoval) finish(going string, repositories []string) error
 			return deleteError
 		}
 	}
-	if stopped := removal.at(removalDeleted); stopped != nil {
-		return stopped
-	}
-	clearAttempt(going)
 	return nil
 }
 
@@ -501,9 +542,10 @@ func checkoutsIn(mainCheckout string, path string) ([]registeredCheckout, error)
 }
 
 // finishRemovals finishes every removal beside the checkout of main whose steward was stopped, and says each: a
-// worktree still whole goes back to its place, and one decided on is deleted. An attempt another steward holds is that
-// steward's, and passed by without a word. One that can't be read, or holds what no removal puts there, is left as it
-// is and named, and nothing here fails the verb that asked.
+// worktree still whole goes back to its place, and one decided on is left for the deleter the verb starts as it ends
+// (startDeleter), so no caller waits for the files of a worktree it didn't name. An attempt another steward holds is
+// that steward's, and passed by without a word. One that can't be read, or holds what no removal puts there, is left
+// as it is and named, and nothing here fails the verb that asked.
 func finishRemovals(mainCheckout string) {
 	leaving := filepath.Join(filepath.Dir(mainCheckout), leavingFolderName)
 	entries, readError := os.ReadDir(leaving)
@@ -524,7 +566,7 @@ func finishRemovals(mainCheckout string) {
 			fmt.Fprintf(streams.Errors, "steward: %s is no removal of steward's, so it is left as it is\n", attempt)
 			continue
 		}
-		said, finishError := finishRemoval(mainCheckout, attempt)
+		said, finishError := finishRemoval(mainCheckout, attempt, deletionInBackground)
 		if finishError != nil {
 			said = fmt.Sprintf("%s, a removal that was stopped, is left as it is: %v", attempt, finishError)
 		}
@@ -538,8 +580,8 @@ func finishRemovals(mainCheckout string) {
 }
 
 // finishRemoval finishes the removal in attempt, and says what it did, nothing when another steward is at work on it or
-// it held nothing.
-func finishRemoval(mainCheckout string, attempt string) (string, error) {
+// was until just now, or it held nothing. One decided on whose files are left for the background it leaves as it is.
+func finishRemoval(mainCheckout string, attempt string, deletion fileDeletion) (string, error) {
 	release, held, holdError := holdAttempt(attempt)
 	if errors.Is(holdError, fs.ErrNotExist) || holdError == nil && !held {
 		return "", nil
@@ -549,6 +591,10 @@ func finishRemoval(mainCheckout string, attempt string) (string, error) {
 	}
 	defer release()
 	names, readError := attemptNames(attempt)
+	if errors.Is(readError, fs.ErrNotExist) {
+		// The steward that held it was done with it between the opening of its folder and the lock.
+		return "", nil
+	}
 	if readError != nil {
 		return "", readError
 	}
@@ -556,18 +602,19 @@ func finishRemoval(mainCheckout string, attempt string) (string, error) {
 		clearAttempt(attempt)
 		return "", nil
 	}
-	removal := worktreeRemoval{}
+	if strings.HasSuffix(attempt, goingSuffix) && deletion == deletionInBackground {
+		return leftForBackground(attempt)
+	}
 	if strings.HasSuffix(attempt, goingSuffix) {
 		repositories, repositoriesError := everyRepository(mainCheckout)
 		if repositoriesError != nil {
 			return "", repositoriesError
 		}
 		if len(names) > 0 {
-			fmt.Fprintf(streams.Errors, "steward: finishing the removal of %s, which was stopped\n",
-				strings.Join(names, " and "))
+			fmt.Fprintf(streams.Errors, "steward: finishing the removal of %s\n", strings.Join(names, " and "))
 			streams.Show(streams.Errors)
 		}
-		if finishError := removal.finish(attempt, repositories); finishError != nil {
+		if finishError := (worktreeRemoval{}).finish(attempt, repositories); finishError != nil {
 			return "", finishError
 		}
 		if len(names) == 0 {
@@ -580,7 +627,7 @@ func finishRemoval(mainCheckout string, attempt string) (string, error) {
 	}
 	moved := filepath.Join(attempt, names[0])
 	if strings.HasSuffix(attempt, copySuffix) {
-		return finishCopy(mainCheckout, attempt, moved, workingFolders)
+		return finishCopy(mainCheckout, attempt, moved, workingFolders, deletion)
 	}
 	checkouts, checkoutsError := checkoutsIn(mainCheckout, moved)
 	if checkoutsError != nil {
@@ -592,6 +639,21 @@ func finishRemoval(mainCheckout string, attempt string) (string, error) {
 	}
 	clearAttempt(attempt)
 	return fmt.Sprintf("put %s back, whole: its removal was stopped before anything of it was deleted", place), nil
+}
+
+// leftForBackground says that what is in going, an attempt decided on that nobody holds, is deleted in the background:
+// it waits its turn there while a deleter is at work, and was stopped when none is. It refuses one that holds what no
+// removal puts there, which the deleter leaves too.
+func leftForBackground(going string) (string, error) {
+	names, namesError := goingNames(going)
+	if namesError != nil || len(names) == 0 {
+		return "", namesError
+	}
+	if deleterAtWork() {
+		return fmt.Sprintf("%s waits to be deleted in the background", strings.Join(names, " and ")), nil
+	}
+	return fmt.Sprintf("the deletion of %s was stopped, and goes on in the background", strings.Join(names, " and ")),
+		nil
 }
 
 // everyRepository is the git directory of the checkout of main's repository and of each submodule's its own .gitmodules
@@ -617,16 +679,17 @@ func everyRepository(mainCheckout string) ([]string, error) {
 }
 
 // takeOutCopy takes out the copy of its own at directory that worktree has of link's submodule, registered by
-// repository, which is clean and at its pin, before the shared checkout is linked there.
+// repository, which is clean and at its pin, before the shared checkout is linked there. Only a make or a move does, so
+// its files are deleted as theirs are (deletionOfAMake).
 func takeOutCopy(repository string, worktree string, directory string, link project.Gitlink) error {
 	removal := worktreeRemoval{path: directory, name: filepath.Base(worktree),
 		leaving:   filepath.Join(filepath.Dir(worktree), leavingFolderName),
-		checkouts: []registeredCheckout{{repository: repository}}, copied: true,
+		checkouts: []registeredCheckout{{repository: repository}}, copied: true, deletion: deletionOfAMake(),
 		look: func(moved string) error { return copyHoldsNothing(moved, link) }}
 	gone, removalError := removal.run()
 	if removalError != nil && gone {
-		fmt.Fprintf(streams.Errors, "steward: %s is out of its worktree, and deleting it stopped, which the next "+
-			"steward worktree goes on with: %v\n", directory, removalError)
+		fmt.Fprintf(streams.Errors, "steward: %s is out of its worktree, and the rest of its removal stopped, which "+
+			"the next steward worktree goes on with: %v\n", directory, removalError)
 		return nil
 	}
 	return removalError
@@ -658,9 +721,9 @@ func copyHoldsNothing(directory string, link project.Gitlink) error {
 
 // finishCopy finishes taking out a submodule's own copy, whole at moved in attempt, when it holds nothing now either,
 // by the pin its worktree names. Its worktree stands without it until its next move links the shared checkout there.
-// standing reads where programs stand.
-func finishCopy(mainCheckout string, attempt string, moved string, standing func() ([]workingFolder, error)) (string,
-	error) {
+// standing reads where programs stand, and deletion is who deletes its files.
+func finishCopy(mainCheckout string, attempt string, moved string, standing func() ([]workingFolder, error),
+	deletion fileDeletion) (string, error) {
 	registration, registrationError := worktreeGitDirectory(moved)
 	if registrationError != nil {
 		return "", registrationError
@@ -704,7 +767,8 @@ func finishCopy(mainCheckout string, attempt string, moved string, standing func
 		if renameError := os.Rename(attempt, going); renameError != nil {
 			return "", renameError
 		}
-		if finishError := (worktreeRemoval{}).finish(going, []string{repository}); finishError != nil {
+		if finishError := (worktreeRemoval{deletion: deletion}).finish(going,
+			[]string{repository}); finishError != nil {
 			return "", finishError
 		}
 		return fmt.Sprintf("finished taking out %s's own copy of %s%s", worktree, link.Path, unasked), nil

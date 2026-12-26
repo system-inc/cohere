@@ -19,4 +19,9 @@ func tryShareLockFile(*os.File) (bool, error) {
 	return true, nil
 }
 
+// handedFile is no file where flock does not exist, since a file is handed over only for its lock.
+func handedFile(int, string) *os.File {
+	return nil
+}
+
 func unlockFile(*os.File) { /* tryLockFile took no lock here, so there is nothing to release. */ }

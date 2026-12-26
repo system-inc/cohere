@@ -103,6 +103,8 @@ func archiveNamedWorktree(arguments []string) int {
 		return code
 	}
 	finishRemovals(mainCheckout)
+	// Its own files go before it returns, as a removal's do, and what an earlier steward left goes in the background.
+	defer startDeleter(mainCheckout)
 	if registered, registeredError := isWorktreeOf(mainCheckout, path); registeredError != nil || !registered {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to archive%s\n", name, path,
 			unlessNil(registeredError))
@@ -251,7 +253,8 @@ func archiveWorktree(mainCheckout string, base string, path string, room archive
 	if flushError := flushToDisk(filepath.Dir(place)); flushError != nil {
 		return "", flushError
 	}
-	if takeOutError := takeOutWorktree(mainCheckout, path, true, stillAsArchived(checkouts)); takeOutError != nil {
+	if takeOutError := takeOutWorktree(mainCheckout, path, true, deletionBeforeReturning,
+		stillAsArchived(checkouts)); takeOutError != nil {
 		return "", fmt.Errorf("its archive is kept, at %s: %w", place, takeOutError)
 	}
 	return place, nil

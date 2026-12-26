@@ -4,11 +4,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,12 +25,67 @@ func (fixture *repositoryFixture) namedWorktree(directory string, arguments ...s
 	var standardOutput bytes.Buffer
 	var standardError bytes.Buffer
 	command.Stdout, command.Stderr = &standardOutput, &standardError
+	fixture.waitsForDeleter()
 	runError := command.Run()
 	var exited *exec.ExitError
 	if runError != nil && !errors.As(runError, &exited) {
 		fixture.test.Fatalf("running steward worktree: %v", runError)
 	}
 	return standardOutput.String(), standardError.String(), command.ProcessState.ExitCode()
+}
+
+// poolPlace is where file is in the pool's directory of the fixture's own home.
+func (fixture *repositoryFixture) poolPlace(file string) string {
+	return filepath.Join(userCacheDirectoryIn(fixture.home), "cohere", "test-slots", file)
+}
+
+// waitsForDeleter has the end of the test wait for a deleter one of its makes started, before the folders it deletes in
+// are taken away, so none outlives its test.
+func (fixture *repositoryFixture) waitsForDeleter() {
+	if fixture.deleterWaited {
+		return
+	}
+	fixture.deleterWaited = true
+	// As it is now, before a test puts a git of its own on the path.
+	environment := slices.Clone(fixture.environment)
+	fixture.test.Cleanup(func() {
+		if _, statError := os.Lstat(fixture.poolPlace(deleterLock)); statError != nil {
+			// No deleter was ever started.
+			return
+		}
+		// One that leaves what a test planted exits 1, and has waited all the same.
+		if said, code := fixture.runsDeleter(environment); code != 0 && code != 1 {
+			fixture.test.Errorf("waiting for the deleter as the test ends exited %d:\n%s", code, said)
+		}
+	})
+}
+
+// runsDeleter runs the deleter in the foreground in environment, which waits for one at work, and returns what it said
+// and its exit code.
+func (fixture *repositoryFixture) runsDeleter(environment []string) (string, int) {
+	fixture.test.Helper()
+	// The bound is only for a deleter that never ends.
+	bounded, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	command := exec.CommandContext(bounded, fixture.wrapper, deleteLeavingVerb)
+	command.Dir, command.Env = fixture.repository, environment
+	output, runError := command.CombinedOutput()
+	var exited *exec.ExitError
+	if runError != nil && !errors.As(runError, &exited) || bounded.Err() != nil {
+		fixture.test.Errorf("running the deleter: %v\n%s", errors.Join(runError, bounded.Err()), output)
+	}
+	return string(output), command.ProcessState.ExitCode()
+}
+
+// deletesWhatLeft waits until every file a make left for the background is deleted, fails the test unless the deleter
+// then exits with want, and returns what it said.
+func (fixture *repositoryFixture) deletesWhatLeft(want int) string {
+	fixture.test.Helper()
+	said, code := fixture.runsDeleter(fixture.environment)
+	if code != want {
+		fixture.test.Errorf("the deleter exited %d, want %d:\n%s", code, want, said)
+	}
+	return said
 }
 
 // namedWorktreePath is where the fixture's worktree of a name is made: beside the checkout of main.

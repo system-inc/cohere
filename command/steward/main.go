@@ -91,6 +91,8 @@ func runCommandLine() int {
 		return status()
 	case trimCacheVerb:
 		return trimCache()
+	case deleteLeavingVerb:
+		return deleteLeaving(os.Args[2:])
 	case "quiet":
 		return quiet(os.Args[2:])
 	case "worktree":

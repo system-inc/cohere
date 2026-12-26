@@ -111,8 +111,8 @@ func (fixture *repositoryFixture) standsAfter(name string, stands bool, said str
 	}
 }
 
-// A make retires at most three named worktrees, the oldest idle first, and then is made (#07h4w8g): a removal takes
-// minutes on a large tree, so retiring every idle one would hold the hand making one for hours. Of five landed and
+// A make retires at most three named worktrees, the oldest idle first, and then is made (#07h4w8g): git reads each one
+// whole before it goes, so retiring every idle one of hundreds would hold the hand making one long. Of five landed and
 // idle, the three idle longest go and the two idle least stay.
 func TestAMakeRetiresAtMostThreeWorktreesTheOldestFirst(test *testing.T) {
 	test.Parallel()
@@ -127,7 +127,7 @@ func TestAMakeRetiresAtMostThreeWorktreesTheOldestFirst(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
-	// Said before the first removal, so a hand waiting minutes on the make doesn't read it as a hang.
+	// Said before the first removal, so a hand waiting on the make doesn't read it as a hang.
 	if !strings.Contains(standardError, "steward: retiring up to 3 landed idle worktrees first\n") {
 		test.Errorf("the make doesn't say it is retiring before it does:\n%s", standardError)
 	}

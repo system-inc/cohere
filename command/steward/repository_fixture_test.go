@@ -22,6 +22,10 @@ type repositoryFixture struct {
 	repository  string
 	log         string
 	environment []string
+	// home is the home its pool hangs from (homeVariable), its own.
+	home string
+	// deleterWaited is whether the end of the test already waits for a deleter its makes started (waitsForDeleter).
+	deleterWaited bool
 	// shared is the folder steward worktree keeps its shared submodule checkouts in (sharedSubmodulesVariable).
 	shared string
 	// archives is the folder steward keeps the archives of worktrees in (worktreeArchivesVariable).
@@ -45,13 +49,13 @@ func newRepositoryFixture(test *testing.T) *repositoryFixture {
 	if writeError := executable_testing.WriteFile(filepath.Join(bin, "go"), []byte(stand), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	home := privatePool(test)
+	fixture.home = privatePool(test)
 	fixture.shared = writableAtCleanup(test, test.TempDir())
 	fixture.archives = test.TempDir()
 	fixture.environment = append(
 		outsideThePool(os.Environ()),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		homeVariable+"="+home,
+		homeVariable+"="+fixture.home,
 		// The shared submodule checkouts steward worktree links (#51bjpvt), the test's own, never the user cache's.
 		sharedSubmodulesVariable+"="+fixture.shared,
 		// And the archives of worktrees, never the account's own.
