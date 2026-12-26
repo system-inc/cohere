@@ -885,13 +885,7 @@ func declareNestedLintConfigInputs(
 		}
 	}
 	session.extraDirectories = append(session.extraDirectories, nested.walked...)
-	for _, ignoreFile := range nested.ignoreFiles {
-		if _, statError := os.Stat(ignoreFile); statError == nil {
-			session.extraFiles = append(session.extraFiles, ignoreFile)
-		} else {
-			session.extraAbsent = append(session.extraAbsent, ignoreFile)
-		}
-	}
+	session.declareIgnoreFiles(nested.ignoreFiles)
 	for _, index := range nested.indexes {
 		session.extraFiles = append(session.extraFiles, index.index)
 		session.trackedIgnored = append(session.trackedIgnored, index)
@@ -900,9 +894,9 @@ func declareNestedLintConfigInputs(
 
 // declareListedWalk adds what a walk that answers a question of the tree read to the run cache's inputs, for a walk
 // whose answer is no file the run reads, the submodule scan's or the Swift block reader's: every directory it listed,
-// so a file created or deleted in one moves an input; each ignore file it read that is there, since an edit in place
-// moves no listing, and one it looked for and found absent only when no listed directory holds it, the exclude file,
-// since one created in a listed directory moves that listing; and the repository's index, when the walk read it whole,
+// so a file created or deleted in one moves an input; each ignore file it read, since an edit in place moves no
+// listing, and one it looked for and found absent only when no listed directory holds it, the exclude file, since one
+// created in a listed directory moves that listing; and the repository's index, when the walk read it whole,
 // keyed on what it decides there, so a `git add -f` misses too. A directory or file another walk declares as well is
 // one input: the record keeps one entry per path (program.RecordRunCacheWithin).
 //
@@ -910,7 +904,7 @@ func declareNestedLintConfigInputs(
 func declareListedWalk(
 	invocation *cohereInvocation,
 	directories []string,
-	ignoreFiles []string,
+	ignoreFiles []gitignore.LookedFor,
 	index trackedIgnoredIndex,
 ) {
 	session := invocation.runCache
@@ -922,13 +916,10 @@ func declareListedWalk(
 	for _, directory := range directories {
 		listed[filepath.Clean(directory)] = true
 	}
-	for _, ignoreFile := range ignoreFiles {
-		if isOnDisk(invocation, ignoreFile) {
-			session.extraFiles = append(session.extraFiles, ignoreFile)
-		} else if !listed[filepath.Dir(ignoreFile)] {
-			session.declareAbsentIgnoreFile(ignoreFile)
-		}
+	saidByAListing := func(ignoreFile gitignore.LookedFor) bool {
+		return !ignoreFile.WasThere && listed[filepath.Dir(ignoreFile.Path)]
 	}
+	session.declareIgnoreFiles(slices.DeleteFunc(slices.Clone(ignoreFiles), saidByAListing))
 	if index.index != "" {
 		session.extraFiles = append(session.extraFiles, index.index)
 		session.trackedIgnored = append(session.trackedIgnored, index)
@@ -969,22 +960,17 @@ func noteFormatWalkGaps(invocation *cohereInvocation, enumeration format_files.E
 //
 // The git ignore files the walk read or looked for (Enumeration.IgnoreFiles: each entered directory's
 // .gitignore, info/exclude, and the repository's index, whose tracked paths are never ignored) are recorded
-// present or absent. A content edit to a nested .gitignore moves no directory's modification time, and
-// info/exclude and the index sit in .git, a directory the walk never lists. An index the walk read whole is keyed on
-// what it decides for the walk rather than on its bytes (runCacheSession.trackedIgnored).
+// present or absent, as the walk found them. A content edit to a nested .gitignore moves no directory's
+// modification time, and info/exclude and the index sit in .git, a directory the walk never lists. An index
+// the walk read whole is keyed on what it decides for the walk rather than on its bytes
+// (runCacheSession.trackedIgnored).
 // The formatter's own identity needs no input: the run's key covers the running binary (see beginRunCache).
 func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.Enumeration) {
 	session := invocation.runCache
 	if session == nil {
 		return
 	}
-	for _, ignoreFile := range enumeration.IgnoreFiles {
-		if isOnDisk(invocation, ignoreFile) {
-			session.extraFiles = append(session.extraFiles, ignoreFile)
-		} else {
-			session.declareAbsentIgnoreFile(ignoreFile)
-		}
-	}
+	session.declareIgnoreFiles(enumeration.IgnoreFiles)
 	if enumeration.Index != "" {
 		session.trackedIgnored = append(session.trackedIgnored,
 			trackedIgnoredIndex{index: enumeration.Index, root: enumeration.IndexRoot, scope: enumeration.IndexScope})

@@ -171,8 +171,10 @@ func (matcher *Matcher) step(child string) error {
 		matcher.excludedBy = decided
 		return nil
 	}
-	if matcher.listedAbsent(filepath.Join(matcher.root, filepath.FromSlash(child)), IgnoreFileName) {
+	childDirectory := filepath.Join(matcher.root, filepath.FromSlash(child))
+	if matcher.listedAbsent(childDirectory, IgnoreFileName) {
 		// No `.gitignore`, which readTreeFile reads as no rules.
+		matcher.reads.NameAbsent(filepath.Join(childDirectory, IgnoreFileName))
 		matcher.files = append(matcher.files, nil)
 		return nil
 	}

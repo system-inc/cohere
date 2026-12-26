@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/gitignore"
 )
 
 // A walk at a project below its repository's root reads the repository's ignore files and index, as git
@@ -61,7 +63,8 @@ func TestASubprojectWalkReadsItsRepositorysIndexAndIgnoreFiles(test *testing.T) 
 		test.Errorf("the walk read the index at %q scoped %q, fallback %q, want %s scoped app",
 			enumeration.IndexRoot, enumeration.IndexScope, enumeration.IndexFallback, repository)
 	}
-	if !slices.Contains(enumeration.IgnoreFiles, filepath.Join(repository, ".gitignore")) {
+	if !slices.Contains(enumeration.IgnoreFiles,
+		gitignore.LookedFor{Path: filepath.Join(repository, ".gitignore"), WasThere: true}) {
 		test.Errorf("IgnoreFiles does not name the repository root's .gitignore: %v", enumeration.IgnoreFiles)
 	}
 }

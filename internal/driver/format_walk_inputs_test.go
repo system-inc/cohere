@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_files"
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -36,6 +37,7 @@ func TestAFileAFormatWalkReadIsNoAbsentInput(test *testing.T) {
 	}{
 		{"nothing", repository, ""},
 		{"the exclude file", repository, "project/.git/info/exclude"},
+		{"the folder the exclude file is in", repository, "project/.git/info"},
 		{"a file the settings extend, above the repository", repository, "shared/Shared.json"},
 		{"nothing, of a folder in no repository", folder, ""},
 		{"a file the settings above a folder extend", folder, "shared/Shared.json"},
@@ -60,7 +62,8 @@ func TestAFileAFormatWalkReadIsNoAbsentInput(test *testing.T) {
 				}
 			}
 			if row.taken != "" {
-				if removeError := os.Remove(filepath.Join(above, filepath.FromSlash(row.taken))); removeError != nil {
+				taken := filepath.Join(above, filepath.FromSlash(row.taken))
+				if removeError := os.RemoveAll(taken); removeError != nil {
 					test.Fatal(removeError)
 				}
 			}
@@ -78,28 +81,21 @@ func TestAFileAFormatWalkReadIsNoAbsentInput(test *testing.T) {
 	}
 }
 
-// An exclude file a listed walk looked for and that isn't there is an absent input, with its folder beside it where
-// there is one, and an ignore file in a folder the walk listed is that folder's to say.
-func TestAnExcludeFileThatIsNotThereMakesItsFolderAnInput(test *testing.T) {
+// A listed walk's ignore files are inputs as it found them: one it read by its bytes, and one that wasn't there as
+// absent, unless a folder the walk listed holds the place, which is that folder's to say.
+func TestAListedWalksIgnoreFilesAreInputsAsItFoundThem(test *testing.T) {
 	test.Parallel()
-	for _, hasFolder := range []bool{true, false} {
-		root := test.TempDir()
-		folder := filepath.Join(root, ".git", "info")
-		want := []string{root}
-		if hasFolder {
-			writeTree(test, root, map[string]string{".git/info/attributes": ""})
-			want = append(want, folder)
-		}
-		exclude := filepath.Join(folder, "exclude")
-		invocation := isolatedInvocation()
-		invocation.runCache = &runCacheSession{}
-		declareListedWalk(invocation, []string{root}, []string{filepath.Join(root, ".gitignore"), exclude},
-			trackedIgnoredIndex{})
-		if session := invocation.runCache; !slices.Equal(session.extraDirectories, want) ||
-			!slices.Equal(session.extraAbsent, []string{exclude}) || len(session.extraFiles) != 0 {
-			test.Errorf("with the folder there %t: directories %v, absent %v and files %v, want %v, the exclude file "+
-				"and none", hasFolder, session.extraDirectories, session.extraAbsent, session.extraFiles, want)
-		}
+	root := test.TempDir()
+	exclude, read := filepath.Join(root, ".git", "info", "exclude"), filepath.Join(root, "below", ".gitignore")
+	invocation := isolatedInvocation()
+	invocation.runCache = &runCacheSession{}
+	declareListedWalk(invocation, []string{root}, []gitignore.LookedFor{
+		{Path: filepath.Join(root, ".gitignore")}, {Path: exclude}, {Path: read, WasThere: true},
+	}, trackedIgnoredIndex{})
+	if session := invocation.runCache; !slices.Equal(session.extraDirectories, []string{root}) ||
+		!slices.Equal(session.extraAbsent, []string{exclude}) || !slices.Equal(session.extraFiles, []string{read}) {
+		test.Errorf("directories %v, absent %v and files %v, want the root, the exclude file and %s",
+			session.extraDirectories, session.extraAbsent, session.extraFiles, read)
 	}
 }
 

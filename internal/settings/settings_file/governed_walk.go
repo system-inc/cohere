@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/gitignore"
 )
 
@@ -25,9 +26,9 @@ type GovernedWalk struct {
 	// Directories is every directory the walk listed, absolute.
 	Directories []string
 
-	// IgnoreFiles is each `.gitignore` of a directory it entered, and the repository's exclude file, absolute, present
-	// or not.
-	IgnoreFiles []string
+	// IgnoreFiles is each `.gitignore` of a directory it entered, the repository's exclude file and its index, each as
+	// the walk found it.
+	IgnoreFiles []gitignore.LookedFor
 
 	// Index is the repository's index the walk read whole, IndexRoot the repository's root and IndexScope the walk's
 	// directory relative to it, slash separated, "" for the root. Index is "" when the walk read none.
@@ -52,9 +53,10 @@ func WalkGoverned(
 	var walk GovernedWalk
 	cleanDirectory := filepath.Clean(directory)
 	repository := gitignore.RepositoryOf(cleanDirectory)
+	reads := disk_reads.New()
 	var matcher *gitignore.Matcher
 	if repository != "" {
-		repositoryMatcher, newError := gitignore.New(repository)
+		repositoryMatcher, newError := gitignore.NewThrough(reads, repository)
 		if newError != nil {
 			return walk, newError
 		}
@@ -72,7 +74,8 @@ func WalkGoverned(
 		}
 		matcher = entered
 		for walking := cleanDirectory; isWithin(walking, repository); walking = filepath.Dir(walking) {
-			walk.IgnoreFiles = append(walk.IgnoreFiles, filepath.Join(walking, gitignore.IgnoreFileName))
+			walk.IgnoreFiles = gitignore.AppendLookedFor(walk.IgnoreFiles, reads,
+				filepath.Join(walking, gitignore.IgnoreFileName))
 			if walking == repository {
 				break
 			}
@@ -80,11 +83,12 @@ func WalkGoverned(
 		marker := filepath.Join(repository, ".git")
 		if information, statError := os.Stat(marker); statError == nil {
 			if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-				walk.IgnoreFiles = append(walk.IgnoreFiles, excludePath)
+				walk.IgnoreFiles = gitignore.AppendLookedFor(walk.IgnoreFiles, reads, excludePath)
 			}
 		}
 		if repositoryMatcher.IndexFile() != "" {
-			walk.IgnoreFiles = append(walk.IgnoreFiles, repositoryMatcher.IndexFile())
+			walk.IgnoreFiles = gitignore.AppendLookedFor(walk.IgnoreFiles, reads,
+				repositoryMatcher.IndexFile())
 			if repositoryMatcher.IndexFallback() == nil {
 				walk.Index, walk.IndexRoot = repositoryMatcher.IndexFile(), repositoryMatcher.Root()
 			}
@@ -129,7 +133,8 @@ func WalkGoverned(
 					return walk, enterError
 				}
 				childMatcher = entered
-				walk.IgnoreFiles = append(walk.IgnoreFiles, filepath.Join(child, gitignore.IgnoreFileName))
+				walk.IgnoreFiles = gitignore.AppendLookedFor(walk.IgnoreFiles, reads,
+					filepath.Join(child, gitignore.IgnoreFileName))
 			}
 			pending = append(pending, GovernedDirectory{
 				Path:           child,

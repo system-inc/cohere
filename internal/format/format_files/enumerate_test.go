@@ -2,6 +2,7 @@ package format_files
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
@@ -658,21 +660,21 @@ func TestIgnoreFilesNamesEveryFileTheWalkReadOrLookedFor(test *testing.T) {
 	}
 	var got []string
 	for _, file := range enumeration.IgnoreFiles {
-		relative, relativeError := filepath.Rel(root, file)
+		relative, relativeError := filepath.Rel(root, file.Path)
 		if relativeError != nil {
-			test.Fatalf("naming %s under %s: %v", file, root, relativeError)
+			test.Fatalf("naming %s under %s: %v", file.Path, root, relativeError)
 		}
-		got = append(got, filepath.ToSlash(relative))
+		got = append(got, fmt.Sprintf("%s there %t", filepath.ToSlash(relative), file.WasThere))
 	}
 	sort.Strings(got)
 	// nexus/ is the settings tier the fixture writes, a directory the walk enters like any other.
 	want := []string{
-		".git/index",
-		".git/info/exclude",
-		".gitignore",
-		"nexus/.gitignore",
-		"with/.gitignore",
-		"without/.gitignore",
+		".git/index there false",
+		".git/info/exclude there false",
+		".gitignore there true",
+		"nexus/.gitignore there false",
+		"with/.gitignore there true",
+		"without/.gitignore there false",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		test.Errorf("IgnoreFiles %v, want %v", got, want)
@@ -699,7 +701,7 @@ func TestAWorktreeWalkReadsAndNamesTheSharedExclude(test *testing.T) {
 		test.Fatalf("enumerate: %v", enumerateError)
 	}
 	shared := filepath.Join(main, ".git", "info", "exclude")
-	if !slices.Contains(enumeration.IgnoreFiles, shared) {
+	if !slices.Contains(enumeration.IgnoreFiles, gitignore.LookedFor{Path: shared, WasThere: true}) {
 		test.Errorf("IgnoreFiles %v does not name the shared exclude %s", enumeration.IgnoreFiles, shared)
 	}
 	if slices.Contains(enumeration.Files, filepath.Join(root, "secret.ts")) {

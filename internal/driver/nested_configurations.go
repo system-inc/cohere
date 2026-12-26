@@ -51,7 +51,7 @@ type nestedConfigurations struct {
 	// ignoreFiles and indexes are what a nested repository's git rules were read from to leave out a plain folder's
 	// settings file (refusePlainFoldersTheRunReads): an edit to one, or a `git add -f` of the file, makes the next
 	// run refuse it, so each is an input of the run.
-	ignoreFiles []string
+	ignoreFiles []gitignore.LookedFor
 	indexes     []trackedIgnoredIndex
 }
 
@@ -301,12 +301,11 @@ func refusePlainFoldersTheRunReads(
 			if refused[file] || ignoredByEnclosing(lintConfiguration, repositories, file) {
 				continue
 			}
-			if settings_file.GitignoreLeavesOut(governing.Directory, file) {
-				ignoreFiles, index := settings_file.GitignoreInputs(governing.Directory, file)
-				found.ignoreFiles = append(found.ignoreFiles, ignoreFiles...)
-				if index != "" {
+			if decision := settings_file.DecideGitignore(governing.Directory, file); decision.LeavesOut {
+				found.ignoreFiles = append(found.ignoreFiles, decision.IgnoreFiles...)
+				if decision.Index != "" {
 					found.indexes = append(found.indexes, trackedIgnoredIndex{
-						index: index,
+						index: decision.Index,
 						root:  governing.Directory,
 						scope: relativeWhereBelow(governing.Directory, filepath.Dir(file)),
 					})

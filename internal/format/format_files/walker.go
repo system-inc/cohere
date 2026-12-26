@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
@@ -25,6 +26,9 @@ type walker struct {
 
 	// inRepository places a path relative to root in the repository, as the matchers key it.
 	inRepository func(relative string) string
+
+	// ignoreReads is what the matchers ask the disk through, which says how each ignore file was found.
+	ignoreReads *disk_reads.Reads
 
 	listing     gitignore.Listing
 	enumeration *Enumeration
@@ -146,7 +150,8 @@ func (walking *walker) visit(path string, fileInformation os.FileInfo, pathError
 		}
 		walking.scopes[relative] = entered
 		enumeration.Directories = append(enumeration.Directories, path)
-		enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, filepath.Join(path, gitignore.IgnoreFileName))
+		enumeration.IgnoreFiles = gitignore.AppendLookedFor(enumeration.IgnoreFiles, walking.ignoreReads,
+			filepath.Join(path, gitignore.IgnoreFileName))
 		return nil
 	}
 
@@ -261,7 +266,8 @@ func newWalkerGovernedBy(
 		}
 		return prefix + "/" + relative
 	}
-	repositoryMatcher, newGitignoreError := gitignore.New(repository)
+	reads := disk_reads.New()
+	repositoryMatcher, newGitignoreError := gitignore.NewThrough(reads, repository)
 	if newGitignoreError != nil {
 		return failed, newGitignoreError
 	}
@@ -274,7 +280,8 @@ func newWalkerGovernedBy(
 	}
 	// Every `.gitignore` from the repository's root down to the walk's: the matcher read each one on its way in.
 	for directory := filepath.Clean(root); ; directory = filepath.Dir(directory) {
-		enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, filepath.Join(directory, gitignore.IgnoreFileName))
+		enumeration.IgnoreFiles = gitignore.AppendLookedFor(enumeration.IgnoreFiles, reads,
+			filepath.Join(directory, gitignore.IgnoreFileName))
 		if directory == filepath.Clean(repository) || filepath.Dir(directory) == directory {
 			break
 		}
@@ -282,11 +289,12 @@ func newWalkerGovernedBy(
 	marker := filepath.Join(repository, ".git")
 	if information, statError := os.Stat(marker); statError == nil {
 		if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-			enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, excludePath)
+			enumeration.IgnoreFiles = gitignore.AppendLookedFor(enumeration.IgnoreFiles, reads, excludePath)
 		}
 	}
 	if repositoryMatcher.IndexFile() != "" {
-		enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, repositoryMatcher.IndexFile())
+		enumeration.IgnoreFiles = gitignore.AppendLookedFor(enumeration.IgnoreFiles, reads,
+			repositoryMatcher.IndexFile())
 		if fallback := repositoryMatcher.IndexFallback(); fallback != nil {
 			enumeration.IndexFallback = fallback.Error()
 		} else {
@@ -337,6 +345,7 @@ func newWalkerGovernedBy(
 		scopes:       map[string]*gitignore.Matcher{"": matcher},
 		layers:       layers,
 		inRepository: inRepository,
+		ignoreReads:  reads,
 		listing:      listing,
 		enumeration:  enumeration,
 		handles:      handles,
