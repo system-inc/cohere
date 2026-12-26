@@ -38,7 +38,8 @@ type Wanted struct {
 	Declarations []*ast.Node
 
 	// IsHeld is whether the function is only held to them and keeps a type of its own, which whoever gets it from the
-	// place gets: under a `satisfies`, and in a call that takes any function of a kind, `keep<T extends Step>(run: T): T`.
+	// place gets: under a `satisfies`, and in a call that takes any function of a kind, as
+	// `keep<T extends Step>(run: T): T` does.
 	IsHeld bool
 
 	// Call is the call, the `new` or the JSX element whose declaration wants them, nil where a written type does.

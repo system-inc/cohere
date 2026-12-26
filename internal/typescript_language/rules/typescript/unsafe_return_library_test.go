@@ -65,17 +65,21 @@ export interface Transformer { from: (value: any) => % }
 export interface Column<T> { readonly name: string; readonly held: T }
 export declare function column<T>(name: string, transformer?: Transformer): Column<T>;
 export declare function loader(options: { load: () => Promise<%> }): void;
+export interface Events { data: Handler; text: (context: any) => string }
+export declare function listen<Name extends keyof Events>(name: Name, handler: Events[Name]): void;
 `
 
 // unsafeReturnLibraryOpening is what each program below stands after.
 const unsafeReturnLibraryOpening = `import { router, Box, Client, Server } from 'router';
-import { heldTable, heldPair, heldBeside, heldOver, mock, column, loader } from 'router';
+import { heldTable, heldPair, heldBeside, heldOver, mock, column, loader, listen } from 'router';
 import type { Handler, Options, Transformer, Twice } from 'router';
 declare const flag: boolean;
 declare const loose: any[];
 declare const loaded: Promise<any>;
 declare const rows: { name: any }[];
 declare const given: Handler | undefined;
+declare const theirs: Handler;
+declare function pick<T>(one: T, two: T): T;
 declare function mine(handler: (context: any) => any): void;
 declare function takes(handler: Handler): void;
 declare function load<T>(read: () => T): T;
@@ -151,6 +155,15 @@ func TestNoUnsafeReturnGivesALibraryItsAny(test *testing.T) {
 		},
 		"told as what's held": {"const same = router.held<Handler>((context) => context.count);", count},
 		"handed to a class":   {"new Client((context) => context.count);", count},
+		"put on a typed list": {"const all: Handler[] = []; all.push((context) => context.count);", count},
+		"put in a typed map": {
+			"const all = new Map<string, Handler>(); all.set('a', (context) => context.count);", count,
+		},
+		"chosen by a name": {"listen('data', (context) => context.count);", count},
+		"yielded": {
+			"function* make(): Generator<Handler> { yield (context) => context.count; }", count,
+		},
+		"cast": {"const handler = ((context) => context.count) as Handler;", count},
 		"assigned to what's called at once": {
 			"let twice: Twice; (twice = (context: any) => context.count)(1);", count,
 		},
@@ -198,9 +211,33 @@ func TestNoUnsafeReturnReportsAnAnyNoLibraryAskedFor(test *testing.T) {
 		"worked out, a function":     {"const name = load(() => rows[0]!.name);", "rows[0]!.name"},
 		"worked out, a then":         {"const name = loaded.then((data) => data.name);", "data.name"},
 		"worked out, over a default": {"const same = router.given((context) => context.count);", count},
-		"handed back as it came":     {"const same = router.held((context: any) => context.count);", count},
-		"told by the project":        {"new Box<any>(1).on((context) => context.count);", count},
-		"wanted by the project":      {"mine((context) => context.count);", count},
+		"beside a library's, worked out": {
+			"const same = load(() => (flag ? (context: any) => context.count : theirs));", count,
+		},
+		"after a library's, worked out": {
+			"const same = load(() => (flag ? theirs : (context: any) => context.count));", count,
+		},
+		"beside a library's, in two returns": {
+			"const same = load(() => { if (flag) { return (context: any) => context.count; } return theirs; });",
+			count,
+		},
+		"beside a library's, in a table": {
+			"const same = load(() => (flag ? { run: (context: any) => context.count } : { run: theirs }));", count,
+		},
+		"beside a library's, in one call": {"const same = pick((context: any) => context.count, theirs);", count},
+		"after a library's, in one call":  {"const same = pick(theirs, (context: any) => context.count);", count},
+		"beside a library's, held": {
+			"const same = router.held(flag ? (context: any) => context.count : theirs);", count,
+		},
+		"put on a list nobody typed": {
+			"const all = [theirs]; all.push((context: any) => context.count);", count,
+		},
+		"chosen by a name, where that gives text": {"listen('text', (context) => context.count);", count},
+		"handed back as it came": {
+			"const same = router.held((context: any) => context.count);", count,
+		},
+		"told by the project":   {"new Box<any>(1).on((context) => context.count);", count},
+		"wanted by the project": {"mine((context) => context.count);", count},
 		"wanted by the project's own type": {
 			"const own: (context: any) => any = (context) => context.count;", count,
 		},
@@ -344,6 +381,47 @@ func TestNoUnsafeReturnLetsGoWhatALibraryHandsOn(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			expectUnsafeReturn(test, unsafeReturnLibraryFiles(each.source, each.wanted), each.reported, nil)
+		})
+	}
+}
+
+// TestNoUnsafeReturnGivesAComponentItsAny: a component's property is read from the library's declaration as a call's
+// argument is (#e48t363).
+func TestNoUnsafeReturnGivesAComponentItsAny(test *testing.T) {
+	test.Parallel()
+	const count = "context.count"
+	for name, row := range map[string]struct{ element, reported string }{
+		"any wanted":                  {"<Widget run={(context) => context.count} />", ""},
+		"text wanted":                 {"<Widget name={(context) => context.count} />", count},
+		"any function taken":          {"<Held run={(context: any) => context.count} />", count},
+		"two overloads, one for text": {"<Either run={(context) => context.count} />", count},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := unsafeReturnLibraryFiles("", "any")
+			files["tsconfig.json"] = strings.NewReplacer(`"strict"`, `"jsx": "preserve", "strict"`, `*.ts"`, `*.tsx"`).
+				Replace(files["tsconfig.json"])
+			files["node_modules/router/index.d.ts"] += `declare global { namespace JSX {
+	interface Element { type: string }
+	interface ElementAttributesProperty { props: object }
+} }
+export declare function Widget(properties: { run?: Handler; name?: (context: any) => string }): JSX.Element;
+export declare function Held<T extends Handler>(properties: { run: T }): JSX.Element;
+export declare function Either(properties: { run: (context: any) => string }): JSX.Element;
+export declare function Either(properties: { run: Handler }): JSX.Element;
+`
+			delete(files, "file.ts")
+			files["file.tsx"] = "import { Widget, Held, Either } from 'router';\n" +
+				"export const page = " + row.element + ";\n"
+			result := rule_testing.RunTypedFiles(test, NoUnsafeReturn, files, "file.tsx")
+			text := rule_testing.FixtureText(files["file.tsx"])
+			var found []string
+			for _, diagnostic := range result.Diagnostics {
+				found = append(found, text[diagnostic.Range.Pos():diagnostic.Range.End()])
+			}
+			if got := strings.Join(found, "\n"); got != row.reported {
+				test.Errorf("reported %q, want %q", got, row.reported)
+			}
 		})
 	}
 }

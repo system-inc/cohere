@@ -189,6 +189,9 @@ It's still reported where somebody could do better:
   `node_modules`. Write the type there;
 - the library has another overload that wants a type back. TypeScript passes over that one for a function that gives
   `any`. Write the type on the function, `(context): string => ...`, and it's taken;
+- nobody wrote that `any` is wanted, and TypeScript worked it out from a library's function beside yours, as in
+  `pick((context: any) => context.count, theirs)` or `const all = [theirs]; all.push(...)`. Write the type,
+  `const all: Handler[]`, and it's quiet;
 - the library takes any function and gives it back as it came, `memoize<T extends (...given: any[]) => any>(work: T): T`,
   as helpers for mocks and tables do too. Whoever calls it gets the `any` it returns;
 - the function stands in a table under `satisfies`, which leaves it its own type. A type written on it reaches whoever

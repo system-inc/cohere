@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/wanted_signature"
 )
 
 // isUnsafeReturnAskedForByLibrary is whether function stands where a library writes `any` as what it wants back, as in
@@ -17,28 +18,37 @@ import (
 // A library may hand the result on under a type of its own, as `column<number>('postage', { from: (value) => value })`
 // does. Somebody is told of a type then, and the rule is quiet of it. Its page says so.
 //
-// Where a place wants one of several functions, each has to want `any`. A library may call it as any of them.
+// What the place wants is read as somebody wrote it (wanted_signature), and never from what TypeScript works out. In
+// `give(() => (flag ? (context: any) => context.count : theirs))` that is the type of `theirs`, a library's function
+// that stands beside ours, and the library asked for nothing.
 //
-// It counts only where callers get the type of the place (isUnsafeReturnGivenWhatIsWanted). That is `any` as well, so
-// what differs is who can mend it: in a table under `satisfies` the function keeps its own type, and one written on it
-// reaches whoever calls it.
+// Where a place wants one of several functions, each has to want `any`. A library may call it as any of them. One that
+// is only held to a type, under `satisfies` or by `keep<T extends Handler>(handler: T): T`, keeps its own, and whoever
+// calls it gets the `any`.
+//
+// A function is asked about once, and the answer kept for its other returns while the file is judged.
 func isUnsafeReturnAskedForByLibrary(ruleContext rule.Context, program rule.Program, function *ast.Node) bool {
 	if unsafeReturnTypeAnnotation(function) != nil {
 		return false
 	}
-	wanted := unsafeReturnWantedType(ruleContext, function)
-	if wanted == nil {
-		return false
+	kept := rule.Cached(ruleContext.FileCache, "typescript.unsafeReturnAskedForByLibrary", func() map[*ast.Node]bool {
+		return map[*ast.Node]bool{}
+	})
+	isAsked, isKept := kept[function]
+	if !isKept {
+		wanted := wanted_signature.Of(ruleContext.TypeChecker, function)
+		isAsked = len(wanted.Declarations) != 0 && !wanted.IsHeld &&
+			!slices.ContainsFunc(wanted.Declarations, func(declaration *ast.Node) bool {
+				return !isAnyWrittenByLibrary(ruleContext.TypeChecker, program, declaration,
+					unsafeReturnIsAsync(function))
+			}) && !isOverloadLostToUnsafeReturn(ruleContext, function, wanted.Call)
+		kept[function] = isAsked
 	}
-	signatures := type_checking.CollectAllCallSignatures(ruleContext.TypeChecker, wanted)
-	return len(signatures) != 0 && !slices.ContainsFunc(signatures, func(signature *checker.Signature) bool {
-		return !isAnyWrittenByLibrary(ruleContext.TypeChecker, program, signature.Declaration(),
-			unsafeReturnIsAsync(function))
-	}) && isUnsafeReturnGivenWhatIsWanted(ruleContext, function) && !isOverloadLostToUnsafeReturn(ruleContext, function)
+	return isAsked
 }
 
-// isOverloadLostToUnsafeReturn is whether function goes to a call that may have taken another overload, one that wants
-// a type back of it, had it not returned `any`:
+// isOverloadLostToUnsafeReturn is whether call, which wants function, may have taken another overload, one that wants a
+// type back of it, had function not returned `any`. It's nil where a written type wants function.
 //
 //	over(event: 'text', handler: (context: any) => string): void;
 //	over(event: string, handler: (context: any) => any): void;
@@ -46,29 +56,28 @@ func isUnsafeReturnAskedForByLibrary(ruleContext rule.Context, program rule.Prog
 // TypeScript first looks for an overload whose types the arguments fit without an `any` to help them. So it passes over
 // the first one here for `over('text', (context) => context.count)`, and takes it where the arrow says `: string`.
 //
-// Whether the other arguments fit that overload isn't asked, and neither is what an overload wants of a function inside
-// an object or a list. Where it may be so, the return is reported.
-func isOverloadLostToUnsafeReturn(ruleContext rule.Context, function *ast.Node) bool {
-	argument := function
-	for !ast.IsCallOrNewExpression(argument.Parent) {
-		switch argument.Parent.Kind {
-		case ast.KindParenthesizedExpression, ast.KindPropertyAssignment, ast.KindObjectLiteralExpression,
-			ast.KindArrayLiteralExpression, ast.KindConditionalExpression, ast.KindBinaryExpression:
-			argument = argument.Parent
-		default:
-			return false
-		}
-	}
-	index := slices.Index(argument.Parent.Arguments(), argument)
-	called := ruleContext.TypeChecker.GetTypeAtLocation(argument.Parent.Expression())
-	overloads := type_checking.CollectAllCallSignatures(ruleContext.TypeChecker, called)
-	if ast.IsNewExpression(argument.Parent) {
-		overloads = type_checking.GetConstructSignatures(ruleContext.TypeChecker, called)
-	}
-	if index < 0 || len(overloads) < 2 {
+// Whether the other arguments fit that overload isn't asked, and neither is what an overload wants of a function that
+// isn't an argument itself, but in an object or a list, say. Where it may be so, the return is reported.
+func isOverloadLostToUnsafeReturn(ruleContext rule.Context, function *ast.Node, call *ast.Node) bool {
+	if call == nil {
 		return false
 	}
-	return ast.SkipParentheses(argument) != function ||
+	var called *ast.Node
+	index := -1
+	if ast.IsCallOrNewExpression(call) {
+		called = call.Expression()
+		index = slices.IndexFunc(call.Arguments(), func(argument *ast.Node) bool {
+			return ast.SkipParentheses(argument) == function
+		})
+	} else {
+		called = call.TagName()
+	}
+	calledType := ruleContext.TypeChecker.GetTypeAtLocation(called)
+	overloads := type_checking.CollectAllCallSignatures(ruleContext.TypeChecker, calledType)
+	if ast.IsNewExpression(call) {
+		overloads = type_checking.GetConstructSignatures(ruleContext.TypeChecker, calledType)
+	}
+	return len(overloads) > 1 && (index < 0 ||
 		slices.ContainsFunc(overloads, func(overload *checker.Signature) bool {
 			taken := ruleContext.TypeChecker.GetTypeAtPosition(overload, index)
 			return slices.ContainsFunc(type_checking.CollectAllCallSignatures(ruleContext.TypeChecker, taken),
@@ -79,7 +88,7 @@ func isOverloadLostToUnsafeReturn(ruleContext rule.Context, function *ast.Node) 
 							checker.TypeFlagsVoid|checker.TypeFlagsInstantiable)
 					})
 				})
-		})
+		}))
 }
 
 // isAnyWrittenByLibrary is whether declaration, a wanted function's, is in a library's declaration file and says there
@@ -95,7 +104,7 @@ func isAnyWrittenByLibrary(
 	declaration *ast.Node,
 	isAsync bool,
 ) bool {
-	if declaration == nil || declaration.Type() == nil {
+	if declaration.Type() == nil {
 		return false
 	}
 	file := ast.GetSourceFileOfNode(declaration)
