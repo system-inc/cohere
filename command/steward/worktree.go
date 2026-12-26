@@ -113,17 +113,25 @@ func namedWorktree(arguments []string) int {
 	if code != 0 {
 		return code
 	}
+	// Before the fetch and every check, since a retirement may be judging this worktree now (stillIdle).
+	markAskedFor(path)
 	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
 	finishRemovals(mainCheckout)
 	// As the verb ends, however it does, so what an earlier one left is deleted though this one is refused.
-	defer startDeleter(mainCheckout)
+	making := false
+	defer func() { startSweep(mainCheckout, making) }()
 	base, code := fetchOriginMain(mainCheckout)
 	if code != 0 {
 		return code
 	}
 
+	// After the fetch and right before the look below, by when a retirement that asked before the mark has it out.
+	if waitError := waitUntilDecided(mainCheckout, path, undecidedWait); waitError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", waitError)
+		return 1
+	}
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
 		// An archive that can't be read stops this: a new worktree in its place would hide it.
 		stored, archived, archiveError := latestArchive(name)
@@ -136,8 +144,9 @@ func namedWorktree(arguments []string) int {
 				"takes no --branch; bring it back with steward worktree %s, then start a branch in it\n", name, name)
 			return 2
 		}
-		// A worktree made or brought back is one more on the machine, so the landed and idle are retired first, and the
-		// ceiling holds (#51bjpvt). A move adds none.
+		// A worktree made or brought back is one more on the machine, so the ceiling holds, and the landed and idle are
+		// retired (#51bjpvt): by the sweep, or first when it stands at the ceiling. A move adds none, and retires none.
+		making = true
 		if code := checkWorktreeCeiling(mainCheckout, base, path); code != 0 {
 			return code
 		}
@@ -286,7 +295,7 @@ func createNamedWorktree(mainCheckout string, path string, base string, own bool
 		return 1
 	}
 	// Marked before anything else can fail, so every worktree steward made counts toward the machine's ceiling.
-	if markError := markWorktree(path, stewardMadeMarker); markError != nil {
+	if markError := markMade(path); markError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", markError)
 		return 1
 	}
@@ -823,7 +832,7 @@ func removeNamedWorktree(arguments []string) int {
 	}
 	finishRemovals(mainCheckout)
 	// This one's own files go before it returns. What an earlier steward left isn't this caller's to wait for.
-	defer startDeleter(mainCheckout)
+	defer startSweep(mainCheckout, false)
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to remove\n", name, path)
 		return 2
@@ -842,13 +851,15 @@ func removeNamedWorktree(arguments []string) int {
 	if code != 0 {
 		return code
 	}
-	return retireWorktree(mainCheckout, path, base, deletionBeforeReturning)
+	return retireWorktree(mainCheckout, path, base, deletionBeforeReturning, nil)
 }
 
 // retireWorktree removes the worktree at path, refusing, changing nothing, one a removal would lose work from
-// (checkWorktreeHoldsNoWork against base, origin/main's commit). deletion is who deletes its files. A nonzero code is
-// the exit code of a refusal or a failure it has said.
-func retireWorktree(mainCheckout string, path string, base string, deletion fileDeletion) int {
+// (checkWorktreeHoldsNoWork against base, origin/main's commit). deletion is who deletes its files. idle is why it
+// isn't idle any more, for a retirement, and nil for a removal asked for by name, which never waits for that. A nonzero
+// code is the exit code of a refusal or a failure it has said.
+func retireWorktree(mainCheckout string, path string, base string, deletion fileDeletion,
+	idle func(directory string) error) int {
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "removing"); code != 0 {
 		return code
 	}
@@ -864,7 +875,7 @@ func retireWorktree(mainCheckout string, path string, base string, deletion file
 		fmt.Fprintf(streams.Errors, "steward: not removing %s: settling its archives: %v\n", path, settleError)
 		return 2
 	}
-	takeOutError := takeOutWorktree(mainCheckout, path, false, deletion, stillHoldsNoWork(mainCheckout, base))
+	takeOutError := takeOutWorktree(mainCheckout, path, false, deletion, stillHoldsNoWork(mainCheckout, base), idle)
 	if takeOutError == nil {
 		return 0
 	}
@@ -895,10 +906,11 @@ func stillHoldsNoWork(mainCheckout string, base string) func(moved string) error
 // takeOutWorktree takes the worktree at path out of its place in one step and has git forget it (worktreeRemoval.run),
 // its submodules with it: a link goes as a link, never what it points to, and a copy of its own with its files.
 // deletion is who deletes its files. look is the last look at it, once it is out of its place and no program stands in
-// it, and needsTold is whether it stands where that can't be told. An error says why it stands, as it was. A submodule
-// checked out in it by another road than steward's is refused.
+// it, idle is why it isn't idle any more, nil for all but a retirement, and needsTold is whether it stands when nobody
+// can tell if a program stands in it. An error says why it stands, as it was. A submodule checked out in it by another
+// road than steward's is refused.
 func takeOutWorktree(mainCheckout string, path string, needsTold bool, deletion fileDeletion,
-	look func(moved string) error) error {
+	look func(moved string) error, idle func(directory string) error) error {
 	repositories, repositoriesError := submoduleRepositories(mainCheckout, path)
 	if repositoriesError != nil {
 		return repositoriesError
@@ -921,7 +933,7 @@ func takeOutWorktree(mainCheckout string, path string, needsTold bool, deletion 
 	}
 	gone, removalError := worktreeRemoval{path: path, name: filepath.Base(path),
 		leaving: filepath.Join(filepath.Dir(path), leavingFolderName), checkouts: checkouts, look: look,
-		needsTold: needsTold, deletion: deletion}.run()
+		idle: idle, needsTold: needsTold, deletion: deletion}.run()
 	if !gone {
 		return removalError
 	}

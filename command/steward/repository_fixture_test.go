@@ -24,8 +24,8 @@ type repositoryFixture struct {
 	environment []string
 	// home is the home its pool hangs from (homeVariable), its own.
 	home string
-	// deleterWaited is whether the end of the test already waits for a deleter its makes started (waitsForDeleter).
-	deleterWaited bool
+	// sweepWaited is whether the end of the test already waits for a sweep its makes started (waitsForSweep).
+	sweepWaited bool
 	// shared is the folder steward worktree keeps its shared submodule checkouts in (sharedSubmodulesVariable).
 	shared string
 	// archives is the folder steward keeps the archives of worktrees in (worktreeArchivesVariable).

@@ -25,7 +25,7 @@ func (fixture *repositoryFixture) namedWorktree(directory string, arguments ...s
 	var standardOutput bytes.Buffer
 	var standardError bytes.Buffer
 	command.Stdout, command.Stderr = &standardOutput, &standardError
-	fixture.waitsForDeleter()
+	fixture.waitsForSweep()
 	runError := command.Run()
 	var exited *exec.ExitError
 	if runError != nil && !errors.As(runError, &exited) {
@@ -39,51 +39,94 @@ func (fixture *repositoryFixture) poolPlace(file string) string {
 	return filepath.Join(userCacheDirectoryIn(fixture.home), "cohere", "test-slots", file)
 }
 
-// waitsForDeleter has the end of the test wait for a deleter one of its makes started, before the folders it deletes in
-// are taken away, so none outlives its test.
-func (fixture *repositoryFixture) waitsForDeleter() {
-	if fixture.deleterWaited {
+// waitsForSweep has the end of the test wait for a sweep one of its makes started, before the folders it works in are
+// taken away, so none outlives its test.
+func (fixture *repositoryFixture) waitsForSweep() {
+	if fixture.sweepWaited {
 		return
 	}
-	fixture.deleterWaited = true
+	fixture.sweepWaited = true
 	// As it is now, before a test puts a git of its own on the path.
 	environment := slices.Clone(fixture.environment)
 	fixture.test.Cleanup(func() {
-		if _, statError := os.Lstat(fixture.poolPlace(deleterLock)); statError != nil {
-			// No deleter was ever started.
+		if _, statError := os.Lstat(fixture.poolPlace(sweepLock)); statError != nil {
+			// No sweep was ever started.
 			return
 		}
 		// One that leaves what a test planted exits 1, and has waited all the same.
-		if said, code := fixture.runsDeleter(environment); code != 0 && code != 1 {
-			fixture.test.Errorf("waiting for the deleter as the test ends exited %d:\n%s", code, said)
+		if said, code := fixture.runsSweep(environment); code != 0 && code != 1 {
+			fixture.test.Errorf("waiting for the sweep as the test ends exited %d:\n%s", code, said)
 		}
 	})
 }
 
-// runsDeleter runs the deleter in the foreground in environment, which waits for one at work, and returns what it said
-// and its exit code.
-func (fixture *repositoryFixture) runsDeleter(environment []string) (string, int) {
+// runsSweep runs a sweep in the foreground in environment, which waits for one at work, deletes what is left and
+// retires nothing. It says what it does in the log, as one a make starts does. It returns that and its exit code.
+func (fixture *repositoryFixture) runsSweep(environment []string) (string, int) {
 	fixture.test.Helper()
-	// The bound is only for a deleter that never ends.
+	// The bound is only for a sweep that never ends.
 	bounded, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	command := exec.CommandContext(bounded, fixture.wrapper, deleteLeavingVerb)
+	command := exec.CommandContext(bounded, fixture.wrapper, sweepWorktreesVerb)
 	command.Dir, command.Env = fixture.repository, environment
-	output, runError := command.CombinedOutput()
+	before := fixture.sweepLogged()
+	log, openError := os.OpenFile(fixture.poolPlace(sweepLog), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if openError != nil {
+		fixture.test.Fatal(openError)
+	}
+	command.Stdout, command.Stderr = log, log
+	runError := errors.Join(command.Run(), log.Close())
+	said := strings.TrimPrefix(fixture.sweepLogged(), before)
 	var exited *exec.ExitError
 	if runError != nil && !errors.As(runError, &exited) || bounded.Err() != nil {
-		fixture.test.Errorf("running the deleter: %v\n%s", errors.Join(runError, bounded.Err()), output)
+		fixture.test.Errorf("running the sweep: %v\n%s", errors.Join(runError, bounded.Err()), said)
 	}
-	return string(output), command.ProcessState.ExitCode()
+	return said, command.ProcessState.ExitCode()
 }
 
-// deletesWhatLeft waits until every file a make left for the background is deleted, fails the test unless the deleter
+// sweepLogged is what the sweeps of the fixture's pool said, empty when none said anything.
+func (fixture *repositoryFixture) sweepLogged() string {
+	fixture.test.Helper()
+	contents, readError := os.ReadFile(fixture.poolPlace(sweepLog))
+	if readError != nil && !errors.Is(readError, fs.ErrNotExist) {
+		fixture.test.Fatal(readError)
+	}
+	return string(contents)
+}
+
+// holdsSweepOff takes the sweep's lock of the fixture's pool, waiting for a sweep at work, and returns what lets it go.
+// While it is held no make starts a sweep.
+func (fixture *repositoryFixture) holdsSweepOff() func() {
+	fixture.test.Helper()
+	lock, openError := os.OpenFile(fixture.poolPlace(sweepLock), os.O_CREATE|os.O_RDWR, 0o644)
+	if openError != nil {
+		fixture.test.Fatal(openError)
+	}
+	if waitError := waitForLock(lock); waitError != nil {
+		fixture.test.Fatal(waitError)
+	}
+	return func() {
+		unlockFile(lock)
+		// Ignored: the lock file is never written, and its lock is let go above.
+		_ = lock.Close()
+	}
+}
+
+// swept waits until the sweep the last make started is done, by its lock, which that make took before it returned, and
+// returns what every sweep of the fixture's pool said. Where the make started none it returns at once.
+func (fixture *repositoryFixture) swept() string {
+	fixture.test.Helper()
+	fixture.holdsSweepOff()()
+	return fixture.sweepLogged()
+}
+
+// deletesWhatLeft waits until every file a make left for the background is deleted, fails the test unless the sweep
 // then exits with want, and returns what it said.
 func (fixture *repositoryFixture) deletesWhatLeft(want int) string {
 	fixture.test.Helper()
-	said, code := fixture.runsDeleter(fixture.environment)
+	said, code := fixture.runsSweep(fixture.environment)
 	if code != want {
-		fixture.test.Errorf("the deleter exited %d, want %d:\n%s", code, want, said)
+		fixture.test.Errorf("the sweep exited %d, want %d:\n%s", code, want, said)
 	}
 	return said
 }
