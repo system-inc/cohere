@@ -183,7 +183,7 @@ A part that a pattern took is the caller's as well: `const { address } = member;
 
 A spread copies one level, and the objects inside stay the caller's. Where a helper writes `member.address.street`,
 `moveOut({ ...member })` is reported, and so is a copy kept in a variable first. The finding names what the copy still
-shares (`sharedInsideCopy`): its `address` here, or its elements for a list. A copy with an address of its own is
+shares, and with what (`sharedInsideCopy`): its `address` here, or its elements for a list. A copy with an address of its own is
 silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's given it by `copy.address = ...`.
 `Object.assign({}, member)` copies as `{ ...member }` does, and `Array.from(members)`, `toSorted`, `toReversed`,
 `toSpliced` and `with` as `[...members]` does: a new list, whose members are still the caller's. So are the members in

@@ -98,8 +98,9 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 	{
 		"a copy that shares a property",
 		`export function closed(order: OrderInterface) { blank({ ...order }); return 1; }`,
-		"`blank` changes `lines`, which a copy still shares with this function's caller: copy `lines` as well. If " +
-			"the change is meant, keep the copy and mark the parameter it came from `MutatedType<...>`.",
+		"`blank` changes `lines`, which a copy still shares with `order`, and `order` belongs to this function's " +
+			"caller: copy `lines` as well. If the change is meant, keep the copy and mark `order`'s parameter " +
+			"`MutatedType<...>`.",
 		[]string{
 			`export function closed(order: OrderInterface) { blank({ ...order, lines: [...order.lines] }); return 1; }`,
 			`export function closed(order: MutatedType<OrderInterface>) { blank({ ...order }); return 1; }`,
@@ -108,8 +109,8 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 	{
 		"a part of a list, which shares its elements",
 		`export function closed(lines: LineInterface[]) { const top = lines.slice(0, 2); clear(top); return top; }`,
-		"`clear` changes the elements of a copy, and those are still the ones this function's caller has: copy " +
-			"each one as well. If the change is meant, keep the copy and mark the parameter it came from " +
+		"`clear` changes elements that a copy still shares with `lines`, which belongs to this function's caller: " +
+			"copy each one as well. If the change is meant, keep the copy and mark `lines`'s parameter " +
 			"`MutatedType<...>`.",
 		[]string{
 			`export function closed(lines: LineInterface[]) {
@@ -123,8 +124,8 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 	{
 		"a table's values, which are its own",
 		`export function closed(table: Record<string, LineInterface>) { clear(Object.values(table)); return 1; }`,
-		"`clear` changes the elements of a copy, and those are still the ones this function's caller has: copy " +
-			"each one as well. If the change is meant, keep the copy and mark the parameter it came from " +
+		"`clear` changes elements that a copy still shares with `table`, which belongs to this function's caller: " +
+			"copy each one as well. If the change is meant, keep the copy and mark `table`'s parameter " +
 			"`MutatedType<...>`.",
 		[]string{
 			`export function closed(table: Record<string, LineInterface>) {
@@ -159,7 +160,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 			const close = () => { const next = { ...order }; blank(next); setOrder(next); };
 			return <b onClick={close}>{order.lines.length}</b>;
 		}`,
-		"`blank` changes `lines`, which a copy still shares with the state React holds: copy `lines` as well.",
+		"`blank` changes `lines`, which a copy still shares with `order`, and React holds `order` as state: copy " +
+			"`lines` as well.",
 		[]string{`export function Page() {
 			const [order, setOrder] = useState<OrderInterface>({ lines: [] });
 			const close = () => { const next = { ...order, lines: [...order.lines] }; blank(next); setOrder(next); };
@@ -173,8 +175,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 			const close = () => { const next = [...lines]; clear(next); setLines(next); };
 			return <b onClick={close}>{lines.length}</b>;
 		}`,
-		"`clear` changes the elements of a copy, and those are still the ones in the state React holds: copy each " +
-			"one as well.",
+		"`clear` changes elements that a copy still shares with `lines`, which React holds as state: copy each one " +
+			"as well.",
 		[]string{`export function Page() {
 			const [lines, setLines] = useState<LineInterface[]>([]);
 			const close = () => { const next = lines.map((line) => ({ ...line })); clear(next); setLines(next); };
@@ -209,8 +211,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 	{
 		"a copy that shares a property with a component's",
 		`export function Lines(properties: OrderInterface) { blank({ ...properties }); return <b />; }`,
-		"`blank` changes `lines`, which a copy still shares with the component that rendered this one: copy " +
-			"`lines` as well.",
+		"`blank` changes `lines`, which a copy still shares with `properties`, and `properties` belongs to the " +
+			"component that rendered this one: copy `lines` as well.",
 		[]string{`export function Lines(properties: OrderInterface) {
 			blank({ ...properties, lines: [...properties.lines] }); return <b />;
 		}`},
@@ -218,8 +220,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 	{
 		"a copy that shares its elements with a component's",
 		`export function Lines({ lines }: { lines: LineInterface[] }) { clear([...lines]); return <b />; }`,
-		"`clear` changes the elements of a copy, and those are still the ones the component that rendered this one " +
-			"has: copy each one as well.",
+		"`clear` changes elements that a copy still shares with `lines`, which belongs to the component that " +
+			"rendered this one: copy each one as well.",
 		[]string{`export function Lines({ lines }: { lines: LineInterface[] }) {
 			clear(lines.map((line) => ({ ...line }))); return <b />;
 		}`},
@@ -263,6 +265,83 @@ func TestAFindingSaysWhatToDo(test *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Findings at one call each name whose data it is, and what's a name for React's state is the state's own wherever the
+// name that is handed over stands for a copy or for something else as well.
+func TestFindingsAtOneCallNameEachItsOwn(test *testing.T) {
+	test.Parallel()
+
+	const page = `export function Page(lines: LineInterface[], isNew: boolean) {
+		const [cart, setCart] = useState<LineInterface[]>([]);
+		const [kept, setKept] = useState<LineInterface[]>([]);
+		const onClick = () => { BODY setCart([]); setKept([]); };
+		return <b onClick={onClick}>{cart.length + kept.length + (isNew ? 1 : 0)}</b>;
+	}`
+	const updater = `export function Page() {
+		const [TAKEN, setOrder] = useState<OrderInterface>({ lines: [] });
+		return <b onClick={() => { setOrder((current) => { const next = HANDED; blank(next); return next; }); }} />;
+	}`
+	in := func(body string) string { return strings.Replace(page, "BODY", body, 1) }
+	updating := func(taken string, handed string) string {
+		return strings.NewReplacer("TAKEN", taken, "HANDED", handed).Replace(updater)
+	}
+	for _, row := range []struct {
+		name   string
+		source string
+		want   []string
+	}{
+		{"two parameters in one copy", `export function closed(home: LineInterface[], away: LineInterface[]) {
+			clear([...home, ...away]); return 1;
+		}`, []string{
+			"elements that a copy still shares with `away`, which belongs to this function's caller",
+			"elements that a copy still shares with `home`, which belongs to this function's caller",
+		}},
+		{"two objects in one copy", `export function closed(one: OrderInterface, two: Partial<OrderInterface>) {
+			blank({ ...one, ...two }); return 1;
+		}`, []string{
+			"`lines`, which a copy still shares with `one`, and `one` belongs to this function's caller",
+			"`lines`, which a copy still shares with `two`, and `two` belongs to this function's caller",
+		}},
+		{"React's state and a parameter in one copy", in("clear([...cart, ...lines]);"), []string{
+			"elements that a copy still shares with `cart`, which React holds as state",
+			"elements that a copy still shares with `lines`, which belongs to this function's caller",
+		}},
+		{"a choice of two of React's", in("clear(isNew ? cart : kept);"), []string{
+			"`cart`, which React holds as state", "`kept`, which React holds as state",
+		}},
+		{"a name for two of React's", in("let all = cart; if(isNew) all = kept; clear(all);"), []string{
+			"`cart`, which React holds as state", "`kept`, which React holds as state",
+		}},
+		{"a name for one of React's", in("const all = cart; clear(all);"),
+			[]string{"`all`, which React holds as state"}},
+		{"one of React's with no name where it's handed over", in("clear(isNew ? cart : []);"),
+			[]string{"`cart`, which React holds as state"}},
+		{"the state in its updater, by the name it has there", updating("order", "current"),
+			[]string{"`next`, which React holds as state"}},
+		{"a copy in the updater", updating("order", "{ ...current }"),
+			[]string{"`lines`, which a copy still shares with `order`, and React holds `order` as state"}},
+		{"a copy in the updater of a state that is never named", updating("", "{ ...current }"),
+			[]string{"`lines`, which a copy still shares with `state`, and React holds `state` as state"}},
+		{"a copy in the updater of a state that is taken apart", updating("{ lines }", "{ ...current }"),
+			[]string{"`lines`, which a copy still shares with `state`, and React holds `state` as state"}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, map[string]string{
+				"/repository/source/Page.tsx":           callerDataMutationMessageDeclared + row.source,
+				correctnessNoCallerDataMutationHostFile: correctnessNoCallerDataMutationHost,
+			}, "/repository/source/Page.tsx")
+			if len(result.Diagnostics) != len(row.want) {
+				test.Fatalf("want %d findings, got %v", len(row.want), result.Diagnostics)
+			}
+			for index, want := range row.want {
+				if got := result.Diagnostics[index].Message.Description; !strings.Contains(got, " changes "+want+":") {
+					test.Errorf("finding %d reads %q, want it to change %q", index, got, want)
+				}
+			}
+		})
 	}
 }
 
