@@ -74,6 +74,7 @@ interface TaskType { id: string; done: boolean; tags: string[] }
 interface BoardType { title: string; tasks: TaskType[] }
 declare const board: BoardType;
 declare const more: TaskType;
+declare function use(value: unknown): void;
 `
 
 // callerDataMutationRunDraftRow runs a row's lines beside the library as it's given, held to what each finding covers.
@@ -326,4 +327,43 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 	callerDataMutationRunDraftRow(test, "a list of every draft", callerDataMutationDraftPackage,
 		"all({ state: board, step: (...states) => { states[0]!.tasks.push(more); return 1; } "+
 			"});", "states[0]!.tasks.push")
+}
+
+// TestAReducerPutInByItsName: a function whose name stands only where a library hands over a draft is handed one
+// (#90sahcq). Each quiet row has a twin whose function is also called by hand, with a caller's own data.
+func TestAReducerPutInByItsName(test *testing.T) {
+	test.Parallel()
+	const added = "function added(state: BoardType): number { return state.tasks.push(more); }\n"
+	const arrow = "const added = (state: BoardType): number => state.tasks.push(more);\n"
+	const table = "const steps: Record<string, Producer<BoardType>> = "
+	const byHand = "\nexport function planned(plan: BoardType): number { return added(plan); }"
+	written := []string{"state.tasks.push"}
+	for name, source := range map[string]string{
+		"a function, by its name": added + "inSteps(board, [added]);",
+		"an arrow, by its name":   arrow + "inSteps(board, [added]);",
+		"in options, by its name": added + "named('board', board, { step: added });",
+		"in options, under its name": arrow + "createSlice({ name: 'board', initialState: board, reducers: { " +
+			"added } });",
+		"in options, under another one": added + "createSlice({ name: 'board', initialState: board, reducers: { " +
+			"put: added } });",
+		"in a table of the library's": added + table + "{ added }; export { steps };",
+		"as the library's type":       added + "export const step: Producer<BoardType> = added;",
+		"in two places": added + "inSteps(board, [added]); " +
+			"createSlice({ name: 'board', initialState: board, reducers: { added } });",
+	} {
+		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, source)
+		callerDataMutationRunDraftRow(test, name+", "+
+			"and called by hand", callerDataMutationDraftPackage, source+byHand, written...)
+	}
+	for name, source := range map[string]string{
+		"handed on elsewhere as well": added + "inSteps(board, [added]); use(added);",
+		"exported":                    "export " + added + "inSteps(board, [added]);",
+		"exported further down":       added + "inSteps(board, [added]); export { added };",
+		"in a plain table":            added + "export const steps = { added };",
+		"to a library that hands over the state itself": added + "answers({ state: board, step: added });",
+		"one that is wanted nowhere": "export default (state: BoardType): number => " +
+			"state.tasks.push(more);",
+	} {
+		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, source, written...)
+	}
 }

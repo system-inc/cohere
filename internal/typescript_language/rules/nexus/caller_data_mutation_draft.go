@@ -26,6 +26,8 @@ import (
 //   - the declaration of the call that is handed the function, by itself or in an object. TypeScript works out what
 //     `createSlice` wants of its reducers from the reducers, so the signature wanted of `added(state: BoardType)` is
 //     that method's own. Only the declaration still has the library's.
+//
+// A function that's put there by its name, `reducers: { added }`, is asked about where the name stands.
 type callerDataMutationDraftReader struct {
 	typeChecker *checker.Checker
 	markers     *type_checking.ContractMarkers
@@ -38,20 +40,26 @@ const callerDataMutationDraftDepth = 6
 // property's name.
 const callerDataMutationDraftElement = "[]"
 
-// callerDataMutationIsDraft says whether a parameter is a draft, by any of the three places.
+// callerDataMutationIsDraft says whether a parameter is a draft, by any of the three places. mentions are the places
+// its function is named at, where the file can show them all, and each has to be one that hands over a draft: a
+// function that's also called by hand may be given real data there.
 func callerDataMutationIsDraft(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
 	parameter *ast.Node,
+	mentions []*ast.Node,
 ) bool {
 	reader := callerDataMutationDraftReader{typeChecker: ruleContext.TypeChecker, markers: markers}
 	place, isRest := callerDataMutationPlaceOf(parameter)
 	if place < 0 || isRest {
 		return false
 	}
-	return reader.isDraftType(parameter.Type(), map[*ast.Node]bool{}) ||
-		reader.isDraftIn(reader.signaturesOf(reader.wantedOf(parameter.Parent)), place) ||
-		reader.isDraftIn(reader.signaturesDeclaredFor(parameter.Parent), place)
+	isElsewhere := func(node *ast.Node) bool {
+		return !reader.isDraftIn(reader.signaturesOf(reader.wantedOf(node)), place) &&
+			!reader.isDraftIn(reader.signaturesDeclaredFor(node), place)
+	}
+	return reader.isDraftType(parameter.Type(), map[*ast.Node]bool{}) || !isElsewhere(parameter.Parent) ||
+		len(mentions) != 0 && !slices.ContainsFunc(mentions, isElsewhere)
 }
 
 // isDraftIn says whether each of the signatures, one or more, takes a draft at a place.
@@ -108,10 +116,10 @@ func (reader callerDataMutationDraftReader) isDraftType(written *ast.Node, known
 	return false
 }
 
-// wantedOf is the type wanted where a function stands, nil where nothing is.
+// wantedOf is the type wanted where a function, or a name for one, stands. Nil where nothing is.
 func (reader callerDataMutationDraftReader) wantedOf(function *ast.Node) *checker.Type {
 	switch {
-	case ast.IsFunctionExpressionOrArrowFunction(function):
+	case ast.IsFunctionExpressionOrArrowFunction(function), function.Kind == ast.KindIdentifier:
 		return checker.CheckerGetContextualType(reader.typeChecker, function, checker.ContextFlagsNone)
 	case ast.IsObjectLiteralMethod(function):
 		return reader.typeChecker.GetContextualTypeForObjectLiteralElement(function, checker.ContextFlagsNone)
@@ -119,14 +127,15 @@ func (reader callerDataMutationDraftReader) wantedOf(function *ast.Node) *checke
 	return nil
 }
 
-// signaturesDeclaredFor is what the declaration of a call wants of a function it's handed, by itself or somewhere in an
-// object or a list: none where the function goes to no call. The names on the way in, `reducers` and `added`, are
-// followed from the parameter's declared type.
+// signaturesDeclaredFor is what the declaration of a call wants of a function it's handed, or of a name for one, by
+// itself or somewhere in an object or a list: none where the function goes to no call. The names on the way in,
+// `reducers` and `added`, are followed from the parameter's declared type.
 func (reader callerDataMutationDraftReader) signaturesDeclaredFor(function *ast.Node) []*ast.Node {
 	var steps []string
 	node := function
 	for node.Parent != nil {
-		if node.Kind == ast.KindMethodDeclaration || node.Kind == ast.KindPropertyAssignment {
+		switch node.Kind {
+		case ast.KindMethodDeclaration, ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
 			name, isNamed := ast.TryGetTextOfPropertyName(node.Name())
 			if !isNamed {
 				return nil
@@ -136,7 +145,8 @@ func (reader callerDataMutationDraftReader) signaturesDeclaredFor(function *ast.
 		}
 		around := node.Parent
 		switch around.Kind {
-		case ast.KindParenthesizedExpression, ast.KindSatisfiesExpression, ast.KindPropertyAssignment:
+		case ast.KindParenthesizedExpression, ast.KindSatisfiesExpression, ast.KindPropertyAssignment,
+			ast.KindShorthandPropertyAssignment:
 		case ast.KindArrayLiteralExpression:
 			steps = append(steps, callerDataMutationDraftElement)
 		case ast.KindCallExpression, ast.KindNewExpression:
