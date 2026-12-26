@@ -327,6 +327,13 @@ func TestAKeySomebodyDeclaredIsGivenInAGenericCall(test *testing.T) {
 			[]string{"extra"},
 		},
 		{
+			"a type keyed by one name of two words, and a key more",
+			"declare function mark<Key extends string>(name: Key, read: () => { [Name in Key]: boolean }): void; " +
+				"declare const name: 'claimed' | 'synced'; " +
+				"mark(name, () => ({ claimed: true, synced: true, extra: true }));",
+			[]string{"extra"},
+		},
+		{
 			"an overload that declares it",
 			"declare function load(options: DeviceInterface): void; declare function load<Value>(value: Value, " +
 				"count: number): Value; load({ claimed: true });",
@@ -617,6 +624,97 @@ func TestAKeyAConstraintDeclaresInAGenericCall(test *testing.T) {
 			extra,
 		},
 	})
+}
+
+// A function that stands for a type parameter is one part, and what the call goes into is another, and two functions
+// with unlike parameters say what a callback returns each by itself.
+func TestAKeyInACallbackHandedThroughAGenericCall(test *testing.T) {
+	test.Parallel()
+	const pass = "declare function pass<Given>(given: Given): Given; declare function fetchDevice(): " +
+		"Promise<DeviceInterface>; "
+	const pair = "declare function pair<Work>(first: Work, second: Work): Work; "
+	const literal = "{ claimed: true, synced: true }"
+	runPlaceCases(test, []placeCase{
+		{
+			"into a promise's catch",
+			pass + "export async function use(): Promise<DeviceInterface> { " +
+				"return await fetchDevice().catch(pass(() => (" + literal + "))); }",
+			nil,
+		},
+		{
+			"into a promise's catch, a key nobody declared",
+			pass + "export async function use(): Promise<DeviceInterface> { " +
+				"return await fetchDevice().catch(pass(() => ({ claimed: true, extra: true }))); }",
+			[]string{"extra"},
+		},
+		{
+			"into a promise's then with a written type",
+			pass + "void fetchDevice().then<DeviceInterface>(pass(() => (" + literal + ")));", nil,
+		},
+		{
+			"into a list's map with a written type",
+			pass + "[1, 2].map<DeviceInterface>(pass(() => (" + literal + ")));", nil,
+		},
+		{
+			"beside a declared function of two parameters",
+			pair + "declare const kept: (name: string, count: number) => DeviceInterface; " +
+				"pair(kept, () => (" + literal + "));",
+			nil,
+		},
+		{
+			"beside two declared functions, with the parameters of the longer",
+			"declare const kept: (name: string) => DeviceInterface; " +
+				"declare const other: (name: string, count: number) => PlainInterface; run(() => { if(flag) { return kept; } if(label) { return other; } " +
+				"return (name: string, count: number) => ({ claimed: count > 1, synced: name === '' }); });",
+			nil,
+		},
+		{
+			"beside a declared function that has the key itself",
+			"declare const other: { extra: boolean }; declare const tool: { (): void; claimed: boolean }; " +
+				"run(() => { if(flag) { return other; } if(label) { return tool; } " +
+				"return { claimed: true, extra: true }; });",
+			[]string{"extra", "claimed"},
+		},
+		{
+			"beside two declared functions, one key from each",
+			pair + "declare const kept: (name: string) => DeviceInterface; declare const other: (count: number) => " +
+				"{ extra: boolean }; run(() => { if(flag) { return kept; } if(label) { return other; } " +
+				"return () => ({ claimed: true, extra: true }); });",
+			[]string{"extra"},
+		},
+	})
+}
+
+// A key that reaches a literal through a mapped type is still the one its type declares, for the rules that ask who
+// declared a word as for the ones that ask whether anybody did.
+func TestAWordAMappedResultDeclaresInAGenericCall(test *testing.T) {
+	test.Parallel()
+	const types = "type ShelfType = { width: number; cfg?: number }; interface ShelfInterface { width: number; " +
+		"cfg?: number } declare function seal<Value>(value: Value): { readonly [Key in keyof Value]: Value[Key] }; "
+	for _, row := range []placeCase{
+		{"frozen, into an alias", "const shelf: ShelfType = Object.freeze({ width: 1, cfg: 2 }); void shelf;", nil},
+		{
+			"frozen, into an interface",
+			"const shelf: ShelfInterface = Object.freeze({ width: 1, cfg: 2 }); void shelf;", nil,
+		},
+		{
+			"frozen, into a read-only alias",
+			"const shelf: Readonly<ShelfType> = Object.freeze({ width: 1, cfg: 2 }); void shelf;", nil,
+		},
+		{"sealed by a call of our own", "const shelf: ShelfType = seal({ width: 1, cfg: 2 }); void shelf;", nil},
+		{"frozen, with no type", "const shelf = Object.freeze({ width: 1, cfg: 2 }); void shelf;", []string{"cfg"}},
+		{
+			"frozen, a word the type lacks",
+			"const shelf: ShelfType = Object.freeze({ width: 1, cfg: 2, idx: 3 }); void shelf;", []string{"idx"},
+		},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			// The two declarations are judged where they stand, once each.
+			expectPlaceAnswers(test, boundOf(ConsistencyNoAbbreviatedIdentifier), placeFiles(types+row.source),
+				append([]string{"cfg", "cfg"}, row.want...))
+		})
+	}
 }
 
 // placeReducers are the calls a state is folded or held by, whose callback says the state's type: a list's own reduce,

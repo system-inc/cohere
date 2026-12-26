@@ -247,22 +247,52 @@ func (reader declaredPlaceReader) inferredAlone(
 	said := make([][]*checker.Type, len(signature.TypeParameters()))
 	for index := range parts {
 		for parameter, inferred := range reader.inferredFrom(signature, parts[index:index+1]) {
-			if inferred.Flags()&(checker.TypeFlagsPrimitive|checker.TypeFlagsNever) == 0 {
-				said[parameter] = append(said[parameter], inferred)
-			}
+			said[parameter] = append(said[parameter], inferred)
 		}
 	}
 	alone := slices.Clone(bounded)
 	for parameter, types := range said {
-		if len(types) != 0 {
-			alone[parameter] = reader.typeChecker.GetUnionTypeEx(types, checker.UnionReductionNone)
+		if union := reader.joined(types); union.Flags()&checker.TypeFlagsNever == 0 {
+			alone[parameter] = union
 		}
 	}
 	return alone
 }
 
+// joined is what in types an object may fill, as one union that keeps them all and never for nothing, with the plain
+// functions among them as one function. A union of functions with unlike parameters says nothing of what a callback
+// returns, so theirs returns what any of them does, and takes what the one with the most parameters does. A function
+// with properties stays as it is, since a key may be one of those.
+func (reader declaredPlaceReader) joined(types []*checker.Type) *checker.Type {
+	var kept []*checker.Type
+	var returned []*checker.Type
+	var longest *checker.Signature
+	for _, each := range types {
+		for _, alternative := range type_checking.ContextualUnionAlternatives(reader.typeChecker, each) {
+			signatures := reader.typeChecker.GetSignaturesOfType(alternative, checker.SignatureKindCall)
+			if len(signatures) != 1 || len(reader.typeChecker.GetPropertiesOfType(alternative)) != 0 {
+				kept = append(kept, alternative)
+				continue
+			}
+			returned = append(returned, checker.CheckerGetReturnTypeOfSignature(reader.typeChecker, signatures[0]))
+			if longest == nil || len(signatures[0].Parameters()) > len(longest.Parameters()) {
+				longest = signatures[0]
+			}
+		}
+	}
+	if longest != nil {
+		kept = append(kept, checker.CheckerGetOrCreateTypeFromSignature(reader.typeChecker, checker.CheckerNewSignature(
+			reader.typeChecker, longest.Flags(), longest.Declaration(), nil, nil, longest.Parameters(),
+			reader.typeChecker.GetUnionTypeEx(returned, checker.UnionReductionNone), nil, longest.MinArgumentCount(),
+		)))
+	}
+	return reader.typeChecker.GetUnionTypeEx(kept, checker.UnionReductionNone)
+}
+
 // inferredFrom is what parts say of each type parameter of a signature, worked out by the checker's own inference. For
-// one they say nothing of, it's the never that the checker infers nothing from.
+// one they say nothing of, it's the never that the checker infers nothing from. What they say isn't held to the
+// parameter's constraint, since the checker would put the constraint in its place, and lose what somebody declared:
+// Object.freeze's names a second type parameter, which its argument alone fixes.
 func (reader declaredPlaceReader) inferredFrom(signature *checker.Signature, parts []declaredPart) []*checker.Type {
 	inferences := make([]*checker.InferenceInfo, len(signature.TypeParameters()))
 	for index, parameter := range signature.TypeParameters() {
@@ -273,14 +303,9 @@ func (reader declaredPlaceReader) inferredFrom(signature *checker.Signature, par
 			reader.typeChecker, inferences, part.source, part.target, part.priority, part.isContravariant,
 		)
 	}
-	isAssignable := func(source *checker.Type, target *checker.Type, _ bool) checker.Ternary {
-		if checker.CheckerIsTypeAssignableTo(reader.typeChecker, source, target) {
-			return checker.TernaryTrue
-		}
-		return checker.TernaryFalse
-	}
+	meetsAny := func(*checker.Type, *checker.Type, bool) checker.Ternary { return checker.TernaryTrue }
 	return checker.CheckerGetInferredTypes(reader.typeChecker, checker.CheckerNewInferenceContextWorker(
-		reader.typeChecker, inferences, signature, checker.InferenceFlagsNoDefault, isAssignable,
+		reader.typeChecker, inferences, signature, checker.InferenceFlagsNoDefault, meetsAny,
 	))
 }
 
