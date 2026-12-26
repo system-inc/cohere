@@ -133,14 +133,58 @@ Adding `async` or taking it away changes nothing.
 - The type is written on that callback's parameter: `return reply.json().then((person: Person) => person)`. Nobody has
   checked that it is one, and `@typescript-eslint/no-unsafe-assignment` reports it there.
 
+## Deliberate divergence: a checked list, wherever `unknown[]` is wanted
+
+```ts
+async function load(reply: Response): Promise<unknown[]> {
+    const data: unknown = await reply.json();
+    if (!Array.isArray(data)) throw new Error('not a list');
+    return data; // quiet
+}
+```
+
+`Array.isArray` makes an `any[]` of an `unknown`. Returned as an `unknown[]` that's safe, since whoever gets the list has
+to check what is in it. Upstream has this excuse as well, and only where the function's type says `unknown[]` and
+nothing around it. Cohere asks TypeScript what is wanted where the value is returned (#emes4g6), so these are quiet too:
+
+- an `async` function, whose promise resolves to the list, a generator that ends with it, and a getter;
+- a list among other types, `unknown[] | null`;
+- an arrow that says `: unknown[]` itself, whatever its place would take, as one handed to `then` does. The place gets
+  what the arrow says;
+- an object's method or property, where the object's type wants the list;
+- an `any`, an `any[]` or a `Promise<any>` where the place wants `unknown`, or a promise of it.
+
+Where `string[]` is wanted the same list is reported, since nobody has checked what is in it. So it is where the place
+wants `unknown[]` of a function and whoever calls it still gets the `any[]` it returns:
+
+```ts
+const loaders = {
+    rows: (text: string) => JSON.parse(text) as any[], // reported
+} satisfies Record<string, (text: string) => unknown[]>;
+loaders.rows(text).map((row: Row) => row.name.trim()); // nothing else speaks here
+```
+
+`satisfies` checks the table and leaves its type alone. The same goes for the right side of a `??` or a `||`,
+`const load = given ?? (() => rows)`, and for a default in a pattern, `const { load = () => rows } = options`. Write
+`: unknown[]` on the function, or the type on the variable, and callers get that.
+
 ## Known limits
+
+- An arrow handed to `then` with no type of its own is reported for a checked list,
+  `.then((data: unknown) => (Array.isArray(data) ? data : []))`, since `then` takes its type from the arrow and nobody has
+  said `unknown`. Write `: unknown[]` on the arrow.
+- A table that satisfies one type in a variable of another, `const loaders: Loaders = { ... } satisfies Others`, is
+  reported even where `Loaders` says `unknown[]`. With the same type in both places it's quiet.
+- An `any[]` returned as an `Iterable<unknown>` or an `object` is reported, as upstream has it. So is an `any` where the
+  place wants `any` back, `on((event) => event.name)`, unless the arrow says `: any`.
 
 - A generator's `yield` isn't read: `function* read(): Generator<Person> { yield JSON.parse(text); }` passes, though
   `return JSON.parse(text)` in the same function is reported (#c9dp0bk).
 - A function given by name isn't read as a function that returns `any`: `{ read: JSON.parse }` passes where `read` is
   to return a `Person`, and `{ read: (text) => JSON.parse(text) }` is reported (#99wss7f).
-- Overloads are read together. Where one of them promises `unknown`, an `any` returned for the others passes, and a
-  body that promises `unknown` is not held to what its overloads promise.
+- Overloads are read together. Where one of them promises `unknown`, an `any` returned for the others passes. Where each
+  promises a type, a returned `any` is reported even if the body itself says `unknown`, since callers are told what the
+  overloads say.
 - A chain kept in a `let` that is written again is not followed back to its callback, so where the callback is reported
   for the data, the return of the variable is reported for it too.
 

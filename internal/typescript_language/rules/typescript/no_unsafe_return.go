@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -46,6 +48,10 @@ const noUnsafeReturnName = "@typescript-eslint/no-unsafe-return"
 // narrow before using it. The same holds for `any[]` into `unknown[]` and for `Promise<any>` into a
 // function whose awaited return is `unknown`. Three of upstream's passing cases are exactly these,
 // and a port without them reports the safest thing a caller can do with an `any`.
+//
+// Upstream compares the function's return type itself with `unknown[]`, so it reports a checked list returned from an
+// `async` function, from a getter, or where the list is one type among others. The rule departs from it there and asks
+// what is wanted at the returned value (isUnsafeReturnTakenAsUnknown, #emes4g6).
 //
 // # A function expression takes its return type from the receiver, not from itself
 //
@@ -251,6 +257,10 @@ func judgeUnsafeReturn(
 			}
 		}
 
+		if isUnsafeReturnTakenAsUnknown(ruleContext, functionNode, callSignatures, returnNode, anyType) {
+			return rule.Message{}, false
+		}
+
 		// Upstream lets every `Promise<any>` out of a function that isn't async, since the promise is the
 		// value, and leaves the `any` to whoever awaits it. Where the function promises a type, whoever
 		// awaits it is told they have that type, so nobody would hear of it (#yc7pnyb).
@@ -314,6 +324,35 @@ func judgeUnsafeReturn(
 		Description: "Unsafe return of type `" + ruleContext.TypeChecker.TypeToString(sender) +
 			"` from function with return type `" + ruleContext.TypeChecker.TypeToString(receiver) + "`.",
 	}, true
+}
+
+// isUnsafeReturnTakenAsUnknown is whether what is wanted at returnNode is `unknown`, or for an `any[]` a list of it,
+// and callers get it as that (isUnsafeReturnGivenWhatIsWanted), so they have to check it before they use it (#emes4g6).
+//
+// It is TypeScript's own answer to what a return wants: the function's annotation, a getter's among them, and only
+// without one what the place around it wants. Of an `async` function it is what the promise resolves to, and of a
+// generator what it gives at its end. An annotation comes first because it is what the place gets, whatever that takes.
+//
+// A list wanted among other types counts, `unknown[] | null`, since an `any[]` is given as the list. A body under
+// overloads is left out: a caller is told what the overloads say, and not what the body does.
+func isUnsafeReturnTakenAsUnknown(
+	ruleContext rule.Context,
+	functionNode *ast.Node,
+	callSignatures []*checker.Signature,
+	returnNode *ast.Node,
+	anyType type_checking.DiscriminatedAnyType,
+) bool {
+	isDeclared := functionNode.Kind == ast.KindFunctionDeclaration || functionNode.Kind == ast.KindMethodDeclaration
+	if isDeclared && !slices.ContainsFunc(callSignatures, func(signature *checker.Signature) bool {
+		return signature.Declaration() == functionNode
+	}) {
+		return false
+	}
+	wanted := checker.CheckerGetContextualType(ruleContext.TypeChecker, returnNode, checker.ContextFlagsNone)
+	return wanted != nil && type_checking.TypeRecurser(wanted, func(part *checker.Type) bool {
+		return type_checking.IsTypeUnknownType(part) || anyType == type_checking.DiscriminatedAnyTypeAnyArray &&
+			type_checking.IsTypeUnknownArrayType(part, ruleContext.TypeChecker)
+	}) && isUnsafeReturnGivenWhatIsWanted(ruleContext, functionNode)
 }
 
 // unsafeReturnFunctionType answers the type whose call signatures describe what this function
