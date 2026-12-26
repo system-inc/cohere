@@ -51,9 +51,11 @@ import (
 //	      14   1.94s   18.94s   4.24s   10.49 GB    113.9M
 //	      16   1.92s   19.28s   4.24s   10.64 GB    114.4M
 //
-// A machine with fewer cores pays for checkers it can't run at once, each of which works the shared types out for
-// itself: on 2 to 8 cores a type check of 7,434 small files took 1 to 3% longer than with one checker for each core,
-// and 3 to 7% more memory (#vd2h129).
+// It costs a machine with fewer cores nothing. Against one checker for each core, five cold whole runs each over 16,008
+// small generated files took 9% less wall on 2 cores, 5% less on 4 and 2% less on 8, in 2 to 6% less memory
+// (#vd2h129). That leaves out adamic/no-ambient-declarations, which resolves the whole program's names on each checker
+// for every file that exports a `declare`. Where 1,500 of 7,434 files did, it took nearly all of the run, and twelve
+// checkers took 9% longer on 2 cores and 15% longer on 4 (#dcfk08h).
 const defaultCheckerCount = 12
 
 // Options controls how a graph is built.
