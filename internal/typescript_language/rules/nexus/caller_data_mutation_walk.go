@@ -233,7 +233,8 @@ func (walk *callerDataMutationWalk) isOutParameter(parameter *ast.Node) bool {
 // either way, so the others answer for it.
 //
 // An answer that rests on nothing still being asked about is kept for the file, since a call may hand over one such
-// name many times. An open one isn't, since what's missing from it is known on this walk alone.
+// name many times. An open one is good only while the same names are being asked about again (isGood), which is too rare
+// to keep it for. Keeping it would change no answer.
 func (walk *callerDataMutationWalk) sourcesOfWrittenAgain(
 	ruleContext rule.Context,
 	symbol *ast.Symbol,
