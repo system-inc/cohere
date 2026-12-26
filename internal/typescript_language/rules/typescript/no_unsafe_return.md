@@ -154,13 +154,27 @@ nothing around it. Cohere asks TypeScript what is wanted where the value is retu
 - an object's method or property, where the object's type wants the list;
 - an `any`, an `any[]` or a `Promise<any>` where the place wants `unknown`, or a promise of it.
 
-Where `string[]` is wanted the same list is reported, since nobody has checked what is in it.
+Where `string[]` is wanted the same list is reported, since nobody has checked what is in it. So it is where the place
+wants `unknown[]` of a function and whoever calls it still gets the `any[]` it returns:
+
+```ts
+const loaders = {
+    rows: (text: string) => JSON.parse(text) as any[], // reported
+} satisfies Record<string, (text: string) => unknown[]>;
+loaders.rows(text).map((row: Row) => row.name.trim()); // nothing else speaks here
+```
+
+`satisfies` checks the table and leaves its type alone. The same goes for the right side of a `??` or a `||`,
+`const load = given ?? (() => rows)`, and for a default in a pattern, `const { load = () => rows } = options`. Write
+`: unknown[]` on the function, or the type on the variable, and callers get that.
 
 ## Known limits
 
 - An arrow handed to `then` with no type of its own is reported for a checked list,
   `.then((data: unknown) => (Array.isArray(data) ? data : []))`, since `then` takes its type from the arrow and nobody has
   said `unknown`. Write `: unknown[]` on the arrow.
+- A table that satisfies one type in a variable of another, `const loaders: Loaders = { ... } satisfies Others`, is
+  reported even where `Loaders` says `unknown[]`. With the same type in both places it's quiet.
 - An `any[]` returned as an `Iterable<unknown>` or an `object` is reported, as upstream has it. So is an `any` where the
   place wants `any` back, `on((event) => event.name)`, unless the arrow says `: any`.
 
