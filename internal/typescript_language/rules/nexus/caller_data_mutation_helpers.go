@@ -107,7 +107,8 @@ func callerDataMutationJudgeWrite(
 				ruleContext.Note("helper " + callerDataMutationHelperName(parameter.Parent) + " in " +
 					ruleContext.SourceFile.FileName().AsString())
 			}
-		case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at):
+		case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at) &&
+			!helpers.isDraft(ruleContext, parameter):
 			findings.add(parameter, write.at, callerDataMutationWrittenMessage(ruleContext, &reached))
 		}
 	}
@@ -174,6 +175,9 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 						continue
 					}
 					owner = correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
+					if helpers.isDraft(ruleContext, owner) {
+						continue
+					}
 				}
 				helpers.findings.add(owner, call, callerDataMutationHandedMessage(
 					ruleContext, change.helper, handed.expression, &reached, len(sources) == 1,
@@ -181,6 +185,18 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 			}
 		}
 	}
+}
+
+// isDraft says whether a parameter is a library's draft, there to be written to, and notes it. It's asked only of a
+// change that would be reported, so a helper that takes a draft is judged at its calls all the same: a caller may hand
+// it a real one.
+func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, parameter *ast.Node) bool {
+	if !callerDataMutationIsDraft(ruleContext, helpers.markers, parameter) {
+		return false
+	}
+	ruleContext.Note("draft " + rule.TokenSpelling(parameter.Name()) + " in " +
+		ruleContext.SourceFile.FileName().AsString())
+	return true
 }
 
 // sourcesHanded is everything a value that a call hands over is reached from: React's state, where the file may hold
