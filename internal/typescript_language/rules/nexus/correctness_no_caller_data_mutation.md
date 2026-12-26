@@ -519,9 +519,17 @@ Each is a missed finding, never a false one.
     No library is known by its name. A draft's type says it by taking `readonly` off what the value holds,
     `{ -readonly [Key in keyof State]: ... }`, in a declaration file. The rule reads the type as it's written,
     `state: Draft<State>`, since the finished one doesn't always show it: a draft of a list is a plain list. It reads the
-    parameter's own annotation, the type wanted where the function stands (`CaseReducer`, `Producer`), and the declaration
-    of the call the function is handed to. A slice needs the last: TypeScript works out what `createSlice` wants of its
-    reducers from the reducers themselves, so a `state: BoardType` written by hand hides the draft everywhere else.
+    parameter's own annotation, a type somebody wrote where the function stands (`CaseReducer`, `Producer`), and the
+    declaration of the call the function is handed to. A slice needs the last: TypeScript works out what `createSlice`
+    wants of its reducers from the reducers themselves, so a `state: BoardType` written by hand hides the draft
+    everywhere else.
+
+    What TypeScript works out from the project's own functions doesn't count, since that can change with the order they
+    stand in. So a reducer is reported where it reaches the library through a function that says nothing of drafts,
+    `createSlice(identity({ ... }))`, after a spread, `run(...given, { change(state) { ... } })`, and where the function
+    that's called is one of two, `(isLocal ? localStore : store).change({ run(state) { ... } })`. A choice made inside a
+    function, `getStore().change(...)`, isn't seen, and there the finding may still come and go with which of the two is
+    declared first.
 
     A function put in by its name, `reducers: { added }`, counts where its name stands nowhere but in such places. These
     are reported all the same: one put in from a table of the project's own, `reducers: { ...kept }`, one that Immer's
