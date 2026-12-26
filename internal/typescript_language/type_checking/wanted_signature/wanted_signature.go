@@ -29,8 +29,27 @@ import (
 // an object's method, or a name for a function. A place that takes one of several has them all, in no order that means
 // anything: TypeScript sorts them by where they're declared.
 func DeclarationsOf(typeChecker *checker.Checker, function *ast.Node) []*ast.Node {
+	return Of(typeChecker, function).Declarations
+}
+
+// Wanted is what a place wants of the function that stands there.
+type Wanted struct {
+	// Declarations are DeclarationsOf's.
+	Declarations []*ast.Node
+
+	// IsHeld is whether the function is only held to them and keeps a type of its own, which whoever gets it from the
+	// place gets: under a `satisfies`, and in a call that takes any function of a kind, `keep<T extends Step>(run: T): T`.
+	IsHeld bool
+
+	// Call is the call, the `new` or the JSX element whose declaration wants them, nil where a written type does.
+	Call *ast.Node
+}
+
+// Of is what a place wants of the function that stands there.
+func Of(typeChecker *checker.Checker, function *ast.Node) Wanted {
 	place := wantedPlace{typeChecker: typeChecker, function: function}
-	return place.declarations()
+	place.answer.Declarations = place.declarations()
+	return place.answer
 }
 
 // wantedPlace is the place a function stands in, followed outwards.
@@ -43,6 +62,9 @@ type wantedPlace struct {
 
 	// isChecked is whether a `satisfies` was passed on the way.
 	isChecked bool
+
+	// answer is what is given back, filled in where the walk ends.
+	answer Wanted
 }
 
 // wantedStep is one step on the way in to a function.
@@ -142,7 +164,8 @@ func (place *wantedPlace) stepOut(node *ast.Node) *ast.Node {
 		if node == around.Body() {
 			return place.outOfFunction(around)
 		}
-	case ast.KindReturnStatement:
+	case ast.KindReturnStatement, ast.KindYieldExpression:
+		// What is yielded is inside what a generator gives back, so only its written type can say what that is.
 		if function := ast.GetContainingFunction(around); function != nil {
 			return place.outOfFunction(function)
 		}
@@ -192,27 +215,56 @@ func (place *wantedPlace) isWrittenOperand(operation *ast.Node, operand *ast.Nod
 	return false, false
 }
 
-// hasWrittenType is whether somebody wrote a type for what is assigned to: on the variable or the field, or on what
-// holds it where that names no field of the kind, `const steps: Record<string, Step>`.
+// hasWrittenType is whether somebody wrote a type for target, what is assigned to or what a method is called on: on
+// the variable or the field, or on what holds it where that names no field, `const steps: Record<string, Step>`.
+// A variable made by a call or a `new` has the type written in its brackets, `const steps = new Set<Step>()`.
 func (place *wantedPlace) hasWrittenType(target *ast.Node) bool {
 	name := target
-	if target.Kind == ast.KindPropertyAccessExpression {
+	switch target.Kind {
+	case ast.KindParenthesizedExpression, ast.KindNonNullExpression:
+		return place.hasWrittenType(target.Expression())
+	case ast.KindThisKeyword:
+		return true
+	case ast.KindCallExpression, ast.KindNewExpression:
+		return len(target.TypeArguments()) != 0
+	case ast.KindAsExpression, ast.KindTypeAssertionExpression:
+		return !ast.IsConstAssertion(target)
+	case ast.KindElementAccessExpression:
+		return place.hasWrittenType(target.Expression())
+	case ast.KindPropertyAccessExpression:
 		name = target.Name()
 	}
-	if target.Kind != ast.KindElementAccessExpression {
-		symbol := place.typeChecker.GetSymbolAtLocation(name)
-		if symbol != nil && len(symbol.Declarations()) != 0 {
-			return slices.ContainsFunc(symbol.Declarations(), func(declaration *ast.Node) bool {
-				switch declaration.Kind {
-				case ast.KindVariableDeclaration, ast.KindParameter, ast.KindPropertyDeclaration,
-					ast.KindPropertySignature:
-					return declaration.Type() != nil
-				}
-				return false
-			})
-		}
+	symbol := place.typeChecker.GetSymbolAtLocation(name)
+	if symbol == nil || len(symbol.Declarations()) == 0 {
+		return ast.IsPropertyAccessExpression(target) && place.hasWrittenType(target.Expression())
 	}
-	return ast.IsAccessExpression(target) && place.hasWrittenType(target.Expression())
+	return slices.ContainsFunc(checker.SkipAlias(symbol, place.typeChecker).Declarations(),
+		func(declaration *ast.Node) bool {
+			switch declaration.Kind {
+			case ast.KindVariableDeclaration, ast.KindParameter:
+				made := declaration.Initializer()
+				return declaration.Type() != nil ||
+					made != nil && ast.IsCallOrNewExpression(made) && place.hasWrittenType(made)
+			case ast.KindPropertyDeclaration, ast.KindPropertySignature:
+				// `steps: Step[]` says it all, and `steps: T[]` leaves the rest to what holds it.
+				return declaration.Type() != nil && (!isInGeneric(declaration) ||
+					ast.IsAccessExpression(target) && place.hasWrittenType(target.Expression()))
+			}
+			return false
+		})
+}
+
+// isInGeneric is whether a declaration stands in a class, an interface or an alias with type parameters, which what it
+// says may name. A constructor's are its own.
+func isInGeneric(declaration *ast.Node) bool {
+	return declaration.Kind != ast.KindConstructor && ast.FindAncestor(declaration.Parent, func(around *ast.Node) bool {
+		switch around.Kind {
+		case ast.KindClassDeclaration, ast.KindClassExpression, ast.KindInterfaceDeclaration,
+			ast.KindTypeAliasDeclaration:
+			return len(around.TypeParameters()) != 0
+		}
+		return false
+	}) != nil
 }
 
 // wanted are the declarations of what TypeScript says the place wants, asked only where a written type decides that.
@@ -228,6 +280,7 @@ func (place *wantedPlace) wanted() []*ast.Node {
 // orChecked is declared, or what a `satisfies` on the way wants where that is empty.
 func (place *wantedPlace) orChecked(declared []*ast.Node) []*ast.Node {
 	if len(declared) == 0 && place.isChecked {
+		place.answer = Wanted{IsHeld: true}
 		return place.wanted()
 	}
 	return declared
@@ -268,15 +321,62 @@ func (place *wantedPlace) declaredByCall(call *ast.Node, position int, within in
 }
 
 // declaredAt is what the declaration of a call, or of a JSX element, wants of the function in the argument at a
-// position. The declaration is read as it's written, with its type parameters left open.
+// position. The declaration is read as it's written, with its type parameters left open. Where one of them is what the
+// place takes, it's read again with those filled in that somebody wrote (filledIn).
 func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
 	resolved := checker.CheckerGetResolvedSignature(place.typeChecker, call, nil, checker.CheckModeNormal)
 	if resolved == nil || resolved.Declaration() == nil {
 		return nil
 	}
 	declared := checker.CheckerGetSignatureFromDeclaration(place.typeChecker, resolved.Declaration())
+	declarations, isOpen := place.declaredIn(declared, position)
+	if isOpen {
+		filled, isStillOpen := place.declaredIn(place.filledIn(call, resolved, declared), position)
+		if len(filled) != 0 {
+			declarations, isOpen = filled, isStillOpen
+		}
+	}
+	place.answer = Wanted{IsHeld: isOpen, Call: call}
+	return declarations
+}
+
+// filledIn is the signature a call came to, with only those type parameters filled in that somebody wrote a type for,
+// in the brackets of the call or on what the method is called on, and those that can only be a key, as in
+// `on<Name extends keyof Events>(name: Name, run: Events[Name])`. A function of the program's own can fill in no key.
+// It's nil where what the method is called on has no written type.
+func (place *wantedPlace) filledIn(call *ast.Node, resolved, declared *checker.Signature) *checker.Signature {
+	if isInGeneric(resolved.Declaration()) {
+		if !ast.IsCallOrNewExpression(call) {
+			return nil
+		}
+		holder := ast.SkipParentheses(call.Expression())
+		if ast.IsAccessExpression(holder) {
+			holder = holder.Expression()
+		}
+		if !place.hasWrittenType(holder) {
+			return nil
+		}
+	}
+	if len(call.TypeArguments()) != 0 || type_checking.Every(declared.TypeParameters(), place.isKey) {
+		return resolved
+	}
+	return resolved.Target()
+}
+
+// isKey is whether a type parameter can only be the name of something: a string, a number or a symbol.
+func (place *wantedPlace) isKey(parameter *checker.Type) bool {
+	heldTo := checker.CheckerGetBaseConstraintOfType(place.typeChecker, parameter)
+	return heldTo != nil && type_checking.Every(partsOf(heldTo), func(part *checker.Type) bool {
+		return type_checking.IsTypeFlagSet(part, checker.TypeFlagsStringLike|checker.TypeFlagsNumberLike|
+			checker.TypeFlagsESSymbolLike)
+	})
+}
+
+// declaredIn is what a signature wants of the function in the argument at a position, and whether a type parameter
+// stands on the way there.
+func (place *wantedPlace) declaredIn(declared *checker.Signature, position int) (found []*ast.Node, isOpen bool) {
 	if declared == nil || len(declared.Parameters()) == 0 {
-		return nil
+		return nil, false
 	}
 	parameters, path := declared.Parameters(), place.path
 	if last := len(parameters) - 1; declared.HasRestParameter() && position >= last {
@@ -284,13 +384,14 @@ func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
 		position = last
 	}
 	if position >= len(parameters) || !isTypeWritten(parameters[position]) {
-		return nil
+		return nil, false
 	}
 	wanted := []*checker.Type{checker.CheckerGetTypeOfSymbol(place.typeChecker, parameters[position])}
 	for _, step := range slices.Backward(path) {
 		var within []*checker.Type
 		for _, holder := range wanted {
 			for _, part := range partsOf(holder) {
+				isOpen = isOpen || type_checking.IsTypeFlagSet(part, checker.TypeFlagsInstantiable)
 				for _, member := range place.membersOf(part, step) {
 					if !slices.Contains(within, member) {
 						within = append(within, member)
@@ -300,11 +401,13 @@ func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
 		}
 		wanted = within
 	}
-	var declarations []*ast.Node
 	for _, function := range wanted {
-		declarations = append(declarations, place.signaturesOf(function)...)
+		isOpen = isOpen || slices.ContainsFunc(partsOf(function), func(part *checker.Type) bool {
+			return type_checking.IsTypeFlagSet(part, checker.TypeFlagsInstantiable)
+		})
+		found = append(found, place.signaturesOf(function)...)
 	}
-	return declarations
+	return found, isOpen
 }
 
 // membersOf are the types of what lies one step in a type, none where it declares nothing there.

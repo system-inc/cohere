@@ -36,10 +36,32 @@ const wantedLibrary = `declare module 'steps' {
 	export function lazyMethod(options: { give(): Step }): void;
 	export function twice(give: () => () => Step): void;
 	export class Store { constructor(options: { step: Step }) }
-	export const made: { on(run: Step): void };
+	export const made: { on(run: Step): void; steps: Step[]; settings: { step: Step } };
 
 	export function keep<T>(value: T): T;
 	export function call<T>(give: () => T): T;
+	export function pick<T>(one: T, two: T): T;
+	export function keepEither<T extends Step | PlainStep>(run: T): T;
+	export function keepOrStep<T extends Step>(run: T | Step): T;
+	export function mapped<T extends Table>(table: { [Name in keyof T]: T[Name] }): T;
+
+	export class Box<T> {
+		constructor(first?: T);
+		steps: T[];
+		plain: Step[];
+		take(run: T): void;
+		on(run: Step): void;
+	}
+	export type Take<T> = (run: T) => void;
+	export const take: Take<Step>;
+
+	export interface Events { theirs: Step; plain: PlainStep }
+	export function on<Name extends keyof Events>(name: Name, run: Events[Name]): void;
+	export function named<Name extends string>(name: Name, run: Name extends 'theirs' ? Step : PlainStep): void;
+	export function byName<Name extends keyof Events, T>(name: Name, run: T): T;
+	export interface Bus<All> { on<Name extends keyof All>(name: Name, run: All[Name]): void }
+	export const bus: Bus<Events>;
+	export function busOf<All>(all: All): Bus<All>;
 }
 declare namespace JSX {
 	interface Element {}
@@ -52,7 +74,8 @@ declare namespace JSX {
 // wherever the name mineByName stands.
 const wantedDeclarations = `import { step, plain, later, either, overloaded, table, list, pair, every } from 'steps';
 import { rest, lazy, lazyStep, lazyLater, lazyMethod, twice, Store, made, keep, call } from 'steps';
-import type { Step, PlainStep, Table, Theirs, Plain } from 'steps';
+import { pick, keepEither, keepOrStep, mapped, Box, take, on, named, byName, bus, busOf } from 'steps';
+import type { Step, PlainStep, Table, Theirs, Plain, Events } from 'steps';
 declare const flag: boolean;
 declare const other: Step;
 declare const none: Step | undefined;
@@ -101,12 +124,43 @@ var wantedProbe = rule.Rule[rule.NoOptions]{
 	},
 }
 
+// heldProbe reports each arrow whose parameter is called mine, under whether the place only holds it to what it wants,
+// and whether a written type or a call wants it.
+var heldProbe = rule.Rule[rule.NoOptions]{
+	Name:             "test-held-function",
+	NeedsTypeChecker: true,
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		return rule.Listeners{ast.KindArrowFunction: func(node *ast.Node) {
+			if len(node.Parameters()) == 0 || node.Parameters()[0].Name().Text() != "mine" {
+				return
+			}
+			wanted := wanted_signature.Of(ruleContext.TypeChecker, node)
+			said := "Given"
+			if wanted.IsHeld {
+				said = "Held"
+			}
+			if wanted.Call != nil {
+				said += " by a call"
+			}
+			if len(wanted.Declarations) == 0 {
+				said = "Nothing"
+			}
+			ruleContext.ReportNode(node, rule.Message{Id: said, Description: said})
+		}}
+	},
+}
+
 func runWantedRows(test *testing.T, want string, rows map[string]string) {
+	test.Helper()
+	runProbeRows(test, wantedProbe, want, rows)
+}
+
+func runProbeRows(test *testing.T, probe rule.Rule[rule.NoOptions], want string, rows map[string]string) {
 	test.Helper()
 	for name, program := range rows {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedFiles(test, wantedProbe, map[string]string{
+			result := rule_testing.RunTypedFiles(test, probe, map[string]string{
 				"file.tsx":     wantedDeclarations + program,
 				"library.d.ts": wantedLibrary,
 			}, "file.tsx")
@@ -225,6 +279,99 @@ func TestNothingIsWantedWhereNobodyWroteIt(test *testing.T) {
 		"a return nobody typed": `function start(give: typeof make) { void give; } function make() { return other; } ` +
 			`start(() => (mine: Plain) => {});`,
 	})
+}
+
+// TestATypeParameterIsReadWhereSomebodyFilledItIn: a declaration that takes a `T` says nothing by itself. What was
+// written for it counts, in the brackets of the call or on what the method is called on, and so does a key.
+func TestATypeParameterIsReadWhereSomebodyFilledItIn(test *testing.T) {
+	test.Parallel()
+	runWantedRows(test, "Theirs", map[string]string{
+		"brackets":                    `keep<Step>((mine) => {});`,
+		"brackets, of one of two":     `keepEither<Step>((mine) => {});`,
+		"brackets of a new":           `new Box<Step>((mine) => {});`,
+		"a list's type":               `const all: Step[] = []; all.push((mine) => {});`,
+		"a list that may be missing":  `declare const all: Step[] | undefined; all?.push((mine) => {});`,
+		"a list, asserted":            `declare const all: Step[] | undefined; all!.push((mine) => {});`,
+		"a list, cast":                `declare const all: unknown; (all as Step[]).push((mine) => {});`,
+		"a parameter's list":          `function add(all: Step[]) { all.push((mine) => {}); }`,
+		"a field's list":              `class Held { all: Step[] = []; add() { this.all.push((mine) => {}); } }`,
+		"a library's list":            `made.steps.push((mine) => {});`,
+		"a list in a table":           `declare const all: Record<string, Step[]>; all['a']!.push((mine) => {});`,
+		"a map's type":                `declare const all: Map<string, Step>; all.set('a', (mine) => {});`,
+		"a map made with brackets":    `const all = new Map<string, Step>(); all.set('a', (mine) => {});`,
+		"a set made with brackets":    `const all = new Set<Step>(); all.add((mine) => {});`,
+		"a new called at once":        `new Box<Step>().take((mine) => {});`,
+		"a list of a typed box":       `declare const box: Box<Step>; box.steps.push((mine) => {});`,
+		"a list that no T is in":      `const box = new Box(1); box.on((mine) => {});`,
+		"an alias with a T":           `take((mine) => {});`,
+		"a list assigned to":          `const all: Step[] = []; all[0] = (mine) => {};`,
+		"a library's field, assigned": `made.settings.step = (mine) => {};`,
+		"a typed box's, assigned":     `declare const box: Box<Step>; box.steps[0] = (mine) => {};`,
+		"a key":                       `on('theirs', (mine) => {});`,
+		"a key, in a condition":       `named('theirs', (mine) => {});`,
+		"a key of a typed bus":        `bus.on('theirs', (mine) => {});`,
+		"yielded":                     `function* make(): Generator<Step> { yield (mine) => {}; }`,
+		"yielded, async":              `async function* make(): AsyncGenerator<Step> { yield (mine) => {}; }`,
+	})
+	runWantedRows(test, "Plain", map[string]string{
+		"another key":                `on('plain', (mine) => {});`,
+		"another key, in a bus":      `bus.on('plain', (mine) => {});`,
+		"another key in a condition": `named('other', (mine) => {});`,
+	})
+	runWantedRows(test, "Nothing", map[string]string{
+		"nobody's brackets":      `keep((mine: Plain) => {});`,
+		"beside the other":       `pick((mine: Plain) => {}, other);`,
+		"after the other":        `pick(other, (mine: Plain) => {});`,
+		"a list nobody typed":    `const all = [other]; all.push((mine: Plain) => {});`,
+		"a list kept first":      `const all = keep([other]); all.push((mine: Plain) => {});`,
+		"a default nobody typed": `function add(all = [other]) { all.push((mine: Plain) => {}); }`,
+		"a box nobody typed":     `const box = new Box(other); box.take((mine: Plain) => {});`,
+		"its list":               `const box = new Box(other); box.steps.push((mine: Plain) => {});`,
+		"its list, assigned to":  `const box = new Box(other); box.steps[0] = (mine: Plain) => {};`,
+		"a bus nobody typed":     `busOf({ theirs: other }).on('theirs', (mine: Plain) => {});`,
+		"beside a key":           `byName('theirs', (mine: Plain) => {});`,
+		"yielded to nobody":      `function* make() { yield (mine: Plain) => {}; }`,
+		"yielded in a call":      `call(function* () { yield other; yield (mine: Plain) => {}; });`,
+	})
+}
+
+// TestAFunctionThatIsOnlyHeldIsToldApart: a place may hold a function to a type and leave it its own.
+func TestAFunctionThatIsOnlyHeldIsToldApart(test *testing.T) {
+	test.Parallel()
+	for want, rows := range map[string]map[string]string{
+		"Held by a call": {
+			"any function of a kind":        `keepEither((mine: Plain) => {});`,
+			"any table":                     `table({ steps: { added: (mine) => {} } });`,
+			"any table, given back":         `lazy(() => ({ added: (mine) => {} }));`,
+			"any table, by its names":       `mapped({ added: (mine: Plain) => {} });`,
+			"any function, or theirs":       `keepOrStep((mine: Plain) => {});`,
+			"any function, in a satisfies":  `keepEither(((mine: Plain) => {}) satisfies PlainStep);`,
+			"any function, one of ours too": `keepEither(flag ? other : (mine: Plain) => {});`,
+		},
+		"Held": {
+			"a satisfies":                `const held = ((mine) => {}) satisfies Step;`,
+			"a satisfies around a table": `const held = { added: (mine) => {} } satisfies Table;`,
+			"a satisfies in a call":      `keep(((mine) => {}) satisfies Step);`,
+		},
+		"Given by a call": {
+			"a call":              `step((mine) => {});`,
+			"a new":               `new Store({ step: (mine) => {} });`,
+			"an element":          `const shown = <List onStep={(mine) => {}} />;`,
+			"brackets":            `keepEither<Step>((mine) => {});`,
+			"a list's type":       `const all: Step[] = []; all.push((mine) => {});`,
+			"a key":               `on('theirs', (mine) => {});`,
+			"beside any table":    `table({ steps: {}, step: (mine) => {} });`,
+			"a function given in": `take((mine) => {});`,
+		},
+		"Given": {
+			"a variable's type":                  `const held: Step = (mine) => {};`,
+			"a variable's type over a satisfies": `const held: Step = ((mine) => {}) satisfies Step;`,
+			"an as":                              `const held = ((mine) => {}) as Step;`,
+			"yielded":                            `function* make(): Generator<Step> { yield (mine) => {}; }`,
+		},
+	} {
+		runProbeRows(test, heldProbe, want, rows)
+	}
 }
 
 // TestEveryWantedSignatureIsNamed: a place that takes one of several has them all, and one that takes another kind has
