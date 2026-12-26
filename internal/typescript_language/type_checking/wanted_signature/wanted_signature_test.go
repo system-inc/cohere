@@ -39,6 +39,7 @@ const wantedLibrary = `declare module 'steps' {
 	export const made: { on(run: Step): void };
 
 	export function maybe(run: Step | false): void;
+	export function oneOrMany(run: Step | PlainStep[]): void;
 	export function keep<T>(value: T): T;
 	export class Kept<T> { constructor(value: T); value: T }
 	export function call<T>(give: () => T): T;
@@ -53,7 +54,8 @@ declare namespace JSX {
 // wantedDeclarations is what every row reads. The function asked about is the one whose parameter is called mine, or
 // wherever the name mineByName stands.
 const wantedDeclarations = `import { step, plain, later, either, overloaded, table, list, pair, every } from 'steps';
-import { maybe, rest, lazy, lazyStep, lazyLater, lazyMethod, twice, Store, made, keep, Kept, call } from 'steps';
+import { maybe, oneOrMany } from 'steps';
+import { rest, lazy, lazyStep, lazyLater, lazyMethod, twice, Store, made, keep, Kept, call } from 'steps';
 import type { Step, PlainStep, Table, Theirs, Plain } from 'steps';
 declare const flag: boolean;
 declare const other: Step;
@@ -73,7 +75,12 @@ var wantedProbe = rule.Rule[rule.NoOptions]{
 		report := func(function *ast.Node) {
 			var takes []string
 			for _, declaration := range wanted_signature.DeclarationsOf(ruleContext.TypeChecker, function) {
-				takes = append(takes, declaration.Parameters()[0].Type().AsTypeReferenceNode().TypeName.Text())
+				taken := declaration.Parameters()[0].Type()
+				if taken == nil || taken.Kind != ast.KindTypeReference {
+					takes = append(takes, "Untyped")
+					continue
+				}
+				takes = append(takes, taken.AsTypeReferenceNode().TypeName.Text())
 			}
 			slices.Sort(takes)
 			said := strings.Join(takes, " and ")
@@ -209,7 +216,7 @@ func TestNothingIsWantedWhereNobodyWroteIt(test *testing.T) {
 		"a name that's worked out": `declare const key: 'added'; ` +
 			`table({ steps: { [key]: (mine: Plain) => {} } });`,
 		"after a spread in the arguments": `later(...names, (mine) => {});`,
-		"in a spread in the arguments":    `every('a', ...[(mine: Plain) => {}]);`,
+		"in a spread in the arguments":    `oneOrMany(...([(mine: Plain) => {}] as const));`,
 		"a type worked out at the call":   `const held: Kept<Step> = new Kept((mine: Plain) => {});`,
 		// HTML's own elements are declared by no function, so there is no parameter to read.
 		"a JSX attribute of HTML": `const shown = <button onPress={(mine) => {}} />;`,
