@@ -621,7 +621,7 @@ func TestADroppedKeyCanNeverReachPrettiersDefaults(test *testing.T) {
 // and reads the chain afresh. The reference the remembered path is held to.
 func resolveUnremembered(directory string) (Resolution, error) {
 	for current := directory; ; current = filepath.Dir(current) {
-		leftover, found, prettierConfigurationInError := prettierConfigIn(current)
+		leftover, found, _, prettierConfigurationInError := prettierConfigIn(current)
 		if prettierConfigurationInError != nil {
 			return Resolution{}, prettierConfigurationInError
 		}

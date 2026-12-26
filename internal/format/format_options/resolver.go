@@ -55,7 +55,7 @@ func (resolver *Resolver) resolve(directory string) resolved {
 // one that governs in its place; outside every repository it is the nearest, and answers. A directory with
 // neither answers as its parent does.
 func (resolver *Resolver) resolveHere(directory string) resolved {
-	leftover, found, prettierConfigurationInError := prettierConfigIn(directory)
+	leftover, found, holdsManifest, prettierConfigurationInError := prettierConfigIn(directory)
 	if prettierConfigurationInError != nil {
 		return resolved{resolveError: prettierConfigurationInError}
 	}
@@ -76,25 +76,29 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 	path := settings_file.PathIn(directory)
 	_, statError := os.Stat(path)
 	holdsSettings := statError == nil
-	if settings_file.IsRepositoryRoot(directory) {
+	isRepository := settings_file.IsRepositoryRoot(directory)
+	step := &climbStep{directory: directory, holdsSettings: holdsSettings, holdsManifest: holdsManifest,
+		isRepository: isRepository}
+	if isRepository {
 		if holdsSettings {
 			resolution, chainOfError := chainOf(path)
-			return resolved{resolution: resolution, resolveError: chainOfError, boundary: directory}
+			return resolved{resolution: resolution.reachedBy(step), resolveError: chainOfError, boundary: directory}
 		}
 		// A repository that keeps no settings is judged by cohere's defaults, never by a parent's.
 		resolution, standardResolutionError := standardResolution()
-		return resolved{resolution: resolution, resolveError: standardResolutionError, boundary: directory}
+		return resolved{resolution: resolution.reachedBy(step), resolveError: standardResolutionError,
+			boundary: directory}
 	}
 	if holdsSettings && gitignore.RepositoryOf(directory) == "" {
 		resolution, chainOfError := chainOf(path)
-		return resolved{resolution: resolution, resolveError: chainOfError}
+		return resolved{resolution: resolution.reachedBy(step), resolveError: chainOfError}
 	}
 
 	parent := filepath.Dir(directory)
 	if parent == directory {
 		// No settings anywhere above: zero config, which is the detected sets and the standard format.
 		resolution, standardResolutionError := standardResolution()
-		return resolved{resolution: resolution, resolveError: standardResolutionError}
+		return resolved{resolution: resolution.reachedBy(step), resolveError: standardResolutionError}
 	}
 	above := resolver.resolve(parent)
 	if holdsSettings && above.resolveError == nil && !leftOutByTheRun(above, path) {
@@ -105,7 +109,16 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 			Between:    []string{path},
 		}, above.boundary)}
 	}
+	step.above = above.resolution.climb
+	above.resolution = above.resolution.reachedBy(step)
 	return above
+}
+
+// reachedBy is resolution as the climb that ends at step asked for it. Its options are shared between the directories
+// that resolve to them, and the climb is each one's own.
+func (resolution Resolution) reachedBy(step *climbStep) Resolution {
+	resolution.climb = step
+	return resolution
 }
 
 // leftOutByTheRun reports whether a run leaves the settings file at path out, as discovery does: the ignorePatterns of

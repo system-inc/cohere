@@ -81,6 +81,9 @@ type Resolution struct {
 	// IgnorePatterns is the chain's `ignorePatterns`, the base's first, the one list lint and the format
 	// walk share. Its globs are relative to Source's directory, as lint reads them.
 	IgnorePatterns []string
+
+	// climb is the directories asked on the way to the answer, the asked one first. See LookedForAbove.
+	climb *climbStep
 }
 
 // PrettierDefaults are Prettier 3's own defaults, what a project's own `format` block is applied over:
@@ -361,25 +364,28 @@ func blockResolution(source string, block json.RawMessage) (Resolution, error) {
 }
 
 // prettierConfigIn names the Prettier config in a directory, if any: a package.json carrying a
-// "prettier" key, or one of Prettier's config files.
-func prettierConfigIn(directory string) (string, bool, error) {
+// "prettier" key, or one of Prettier's config files. It says whether there is one, then whether a package.json is
+// there.
+func prettierConfigIn(directory string) (string, bool, bool, error) {
 	manifestPath := filepath.Join(directory, "package.json")
-	if contents, readError := os.ReadFile(manifestPath); readError == nil {
+	contents, readError := os.ReadFile(manifestPath)
+	holdsManifest := !errors.Is(readError, os.ErrNotExist)
+	if readError == nil {
 		var manifest map[string]json.RawMessage
 		if decodeError := json.Unmarshal(contents, &manifest); decodeError != nil {
-			return "", false, fmt.Errorf("%s is not valid JSON: %w", manifestPath, decodeError)
+			return "", false, holdsManifest, fmt.Errorf("%s is not valid JSON: %w", manifestPath, decodeError)
 		}
 		if _, present := manifest["prettier"]; present {
-			return manifestPath + " (its \"prettier\" key)", true, nil
+			return manifestPath + " (its \"prettier\" key)", true, holdsManifest, nil
 		}
 	}
 	for _, candidate := range prettierConfigFiles {
 		path := filepath.Join(directory, candidate)
 		if _, statError := os.Stat(path); statError == nil {
-			return path, true, nil
+			return path, true, holdsManifest, nil
 		}
 	}
-	return "", false, nil
+	return "", false, holdsManifest, nil
 }
 
 // BlockKey is one key the format block accepts. The table is the decoder itself, and the settings
