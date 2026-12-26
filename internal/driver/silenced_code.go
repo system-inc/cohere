@@ -75,11 +75,12 @@ func (silenced *silencedCode) in(
 		if before == nil {
 			before = moved_code.LayoutOf(parsedAsProgram(fileName, walked.Text))
 		}
-		comment, positions := before.Carry(layout, finding.Comment, finding.Position)
-		for _, position := range positions {
-			found = append(found, program.SilencedFinding{
-				RuleName: finding.RuleName, Position: position, Comment: comment,
-			})
+		for _, carried := range before.Carry(layout, finding.Comment, finding.Position) {
+			for _, position := range carried.Positions {
+				found = append(found, program.SilencedFinding{
+					RuleName: finding.RuleName, Position: position, Comment: carried.Comment,
+				})
+			}
 		}
 	}
 	return found

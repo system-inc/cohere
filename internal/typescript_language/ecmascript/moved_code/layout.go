@@ -90,43 +90,115 @@ func (layout *Layout) HasComment(formatted *Layout, comment int) bool {
 	return layout.sameComment(formatted, layout.commentAt(comment)) >= 0
 }
 
+// Carried is where a comment starts in a text some repairs made, and each place there that may be the code it covers.
+type Carried struct {
+	Comment   int
+	Positions []int
+}
+
 // Carry is where the comment that starts at comment, and the code at position, stand in fixed, a text some repairs made
-// of layout's. Where a repair changed the code itself it is the start of every word on the line, since any may be the
-// code. It is no place where fixed doesn't have the comment.
-func (layout *Layout) Carry(fixed *Layout, comment int, position int) (inFixed int, positions []int) {
+// of layout's. A repair can take names out of the comment, and other comments out of the file, so several of fixed's
+// can be the one asked for (candidates). Those whose line of code no repair changed are taken, then the one in the
+// comment's place where no comment was taken out, and then every one. It is empty where fixed doesn't have the comment,
+// or ends before the line of the code.
+func (layout *Layout) Carry(fixed *Layout, comment int, position int) []Carried {
 	index := layout.commentAt(comment)
-	found := layout.counterpart(fixed, index)
-	if found < 0 {
-		return 0, nil
-	}
-	inFixed = fixed.comments[found].Start
+	distance := layout.Line(position) - layout.Line(layout.comments[index].End)
 	before := layout.lineAround(layout.Line(position))
-	line := fixed.Line(fixed.comments[found].End) + layout.Line(position) - layout.Line(layout.comments[index].End)
-	if line >= len(scanner.GetECMALineStarts(fixed.sourceFile)) {
-		return inFixed, nil
+	old := layout.text[before.start:before.end]
+	var unchanged, inPlace, every []Carried
+	for _, candidate := range layout.candidates(fixed, index) {
+		line := fixed.Line(fixed.comments[candidate].End) + distance
+		if line >= len(scanner.GetECMALineStarts(fixed.sourceFile)) {
+			continue
+		}
+		after := fixed.lineAround(line)
+		carried := Carried{
+			Comment:   fixed.comments[candidate].Start,
+			Positions: fixed.placesOf(old, position-before.start, after),
+		}
+		every = append(every, carried)
+		if fixed.text[after.start:after.end] == old {
+			unchanged = append(unchanged, carried)
+		}
+		if candidate == index && len(layout.comments) == len(fixed.comments) {
+			inPlace = append(inPlace, carried)
+		}
 	}
-	after := fixed.lineAround(line)
-	old, now := layout.text[before.start:before.end], fixed.text[after.start:after.end]
+	for _, found := range [][]Carried{unchanged, inPlace} {
+		if len(found) > 0 {
+			return found
+		}
+	}
+	return every
+}
+
+// placesOf is where the code offset bytes into old, a line before some repairs, stands on the line after of layout.
+// Where a repair changed the code itself it is the start of every word on the line, since any may be the code.
+func (layout *Layout) placesOf(old string, offset int, after span) []int {
+	now := layout.text[after.start:after.end]
 	same := 0
 	for same < min(len(old), len(now)) && old[same] == now[same] {
 		same++
 	}
-	if position < before.start+same {
-		return inFixed, []int{after.start + position - before.start}
+	if offset < same {
+		return []int{after.start + offset}
 	}
 	same = 0
 	for same < min(len(old), len(now)) && old[len(old)-1-same] == now[len(now)-1-same] {
 		same++
 	}
-	if position >= before.end-same {
-		return inFixed, []int{after.end - (before.end - position)}
+	if offset >= len(old)-same {
+		return []int{after.end - (len(old) - offset)}
 	}
-	for _, word := range fixed.words {
+	var places []int
+	for _, word := range layout.words {
 		if after.start <= word.start && word.start < after.end {
-			positions = append(positions, word.start)
+			places = append(places, word.start)
 		}
 	}
-	return inFixed, positions
+	return places
+}
+
+// candidates is which of fixed's comments may be the one at index: each that says the same, or says it with something
+// taken out. Where there is none, a repair wrote the comment anew, and it is the one in its place if fixed has as many.
+func (layout *Layout) candidates(fixed *Layout, index int) []int {
+	words := layout.commentWords(index)
+	var found []int
+	for candidate := range fixed.comments {
+		if isCutFrom(words, fixed.commentWords(candidate)) {
+			found = append(found, candidate)
+		}
+	}
+	if len(found) == 0 && len(layout.comments) == len(fixed.comments) {
+		return []int{index}
+	}
+	return found
+}
+
+// commentWords is what the comment at index says, without its signs in front, as in `cohere-disable-line`, `eqeqeq`.
+func (layout *Layout) commentWords(index int) []string {
+	comment := layout.comments[index]
+	return strings.FieldsFunc(layout.text[comment.Start:comment.End], func(character rune) bool {
+		return character == ',' || character == '/' || character == '*' || text.IsWhitespace(character)
+	})
+}
+
+// isCutFrom is whether part is whole with none or some of its words taken out, the first left.
+func isCutFrom(whole []string, part []string) bool {
+	if len(whole) == 0 || len(part) == 0 {
+		return len(whole) == len(part)
+	}
+	if whole[0] != part[0] {
+		return false
+	}
+	found := 0
+	for _, word := range whole {
+		if found < len(part) && word == part[found] {
+			found++
+		}
+	}
+	return found == len(part)
 }
 
 // Line is the line a position is on, counted from 0.
@@ -192,14 +264,11 @@ func (layout *Layout) isBareParameter(index int) bool {
 	return len(after) > 1 && after[0].character == '=' && after[1].character == '>'
 }
 
-// counterpart is which of other's comments is the one at index: the one that says the same, or where a repair took a
-// name out of it, the one in its place. It is -1 where other has fewer or more.
-func (layout *Layout) counterpart(other *Layout, index int) int {
-	if same := layout.sameComment(other, index); same >= 0 {
+// counterpart is which of formatted's comments, as many as layout has, is the one at index: the one that says the same,
+// or the one in its place.
+func (layout *Layout) counterpart(formatted *Layout, index int) int {
+	if same := layout.sameComment(formatted, index); same >= 0 {
 		return same
-	}
-	if len(layout.comments) != len(other.comments) {
-		return -1
 	}
 	return index
 }

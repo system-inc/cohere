@@ -117,8 +117,8 @@ func TestKeepsAsksWhereCodeStandsFromItsComment(test *testing.T) {
 	}
 }
 
-// TestCarryFindsWhatACommentCoversAfterARepair marks a comment and its code, and in the repaired text the comment and
-// each place that may be that code.
+// TestCarryFindsWhatACommentCoversAfterARepair marks a comment and its code, and in the repaired text each comment that
+// may be the one, with each place behind it that may be that code.
 func TestCarryFindsWhatACommentCoversAfterARepair(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct{ name, before, fixed string }{
@@ -126,19 +126,38 @@ func TestCarryFindsWhatACommentCoversAfterARepair(test *testing.T) {
 		{"a repair of it", "a;\n§// c\nd(e, §'f' + g);\nh;\n", "a;\n§// c\n§d(§e, `§f${§g}`);\nh;\n"},
 		{"a repair behind it", "§// c\nd(§e, 'f' + g);\n", "§// c\nd(§e, `f${g}`);\n"},
 		{"a repair in front of it", "§// c\nd('f' + g, §e);\n", "§// c\nd(`f${g}`, §e);\n"},
-		{"a name taken out of the comment", "// a\n§// c, h\nd(§e);\n", "// a\n§// h\nd(§e);\n"},
+		{"a name taken out of the comment", "// a\n§// c g, h\nd(§e);\n", "// a\n§// c h\nd(§e);\n"},
+		{"a name taken out of it, and a comment above it gone", "a; // f\n§// c, h\nd(§e);\n",
+			"a;\n§// c\nd(§e);\n"},
+		{"a name taken out of it, and a comment below it gone", "§// c, h\nd(§e);\na; // f\n",
+			"§// c\nd(§e);\na;\n"},
+		{"names taken out of it on both sides", "a; // f\n§// c g, h, i -- j\nd(§e);\n",
+			"a;\n§// c h -- j\nd(§e);\n"},
+		{"the first of two that say the same is gone", "// c\na;\n§// c\nd(§e);\n", "a;\n§// c\nd(§e);\n"},
+		{"it says less, and another says what it did", "// c h\na;\n§// c h\nd(§e);\n// f\n",
+			"// c h\na;\n§// c\nd(§e);\n"},
+		{"a repair of its code, and another that says the same", "// c\na;\n§// c\nd(§e);\n",
+			"// c\na;\n§// c\n§b(§f);\n"},
+		{"that, and a comment gone", "§// c\n§a;\n// c\nd;\n// f\n", "§// c\n§b;\n§// c\n§e;\n"},
+		{"a comment written anew", "a;\n§/* c */\nd(§e);\n", "a;\n§// g\nd(§e);\n"},
+		{"a comment written anew, and another gone", "a; // f\n§/* c */\nd(§e);\n", "a;\n// g\nd(e);\n"},
+		{"another that starts as it does and says more", "a; // f\n§// c h\nd(§e);\n// c i\nd(e);\n",
+			"a;\n§// c\nd(§e);\n// c i\nd(e);\n"},
+		{"another that says a word of it", "a; // f\n// h\nd(b);\n§// c h\nd(§e);\n",
+			"a;\n// h\nd(b);\n§// c h\n§d(§g);\n"},
+		{"two empty comments", "a;\n§//\nd(§e);\n// c\n", "a;\n§//\nd(§e);\n"},
 		{"the comment is gone", "a; // f\n§// c\nd(§e);\n", "a; // f\nd(e);\n"},
-		{"the code is gone", "§// c\n§d;", "§// c"},
+		{"the code is gone", "§// c\n§d;", "// c"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			layout, before := marked(test, row.before)
 			fixed, want := marked(test, row.fixed)
-			comment, positions := layout.Carry(fixed, before[0], before[1])
-			if len(want) == 0 {
-				want = []int{0}
+			var got []int
+			for _, carried := range layout.Carry(fixed, before[0], before[1]) {
+				got = append(append(got, carried.Comment), carried.Positions...)
 			}
-			if got := append([]int{comment}, positions...); !slices.Equal(got, want) {
+			if !slices.Equal(got, want) {
 				test.Errorf("the comment and its code are at %v, want %v", got, want)
 			}
 		})
