@@ -55,7 +55,7 @@ func (parts RunCacheKeyParts) Changed(recorded RunCacheKeyParts) string {
 		changed = append(
 			changed,
 			"the configuration (the tsconfig or lint config, their extends chains, the rules, the rules some linted "+
-				"file has off, or the output's color)",
+				"file has off, how many type checkers run, or the output's color)",
 		)
 	}
 	if len(changed) == 0 {

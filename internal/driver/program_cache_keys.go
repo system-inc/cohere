@@ -214,8 +214,11 @@ func runtimeKeyFacts(runtime projectRuntime) []string {
 // whose bytes the program can't answer for gives no facts, so no key. Its own options are how the compiler reads those
 // files (Program.GetRedirectForResolution). It decides how each file parses, which a cacheable rule walks, and how each
 // checks, which the types section replays.
+//
+// The first fact is how many checkers the program asked for, since a few types read otherwise on another number of them
+// (program.Graph.CheckersAsked): without it an ordinary run would replay what one under --single-threaded found clean.
 func compilerOptionsFacts(graph *program.Graph, root string, configurationFileName string) ([]string, error) {
-	facts := []string{}
+	facts := []string{fmt.Sprintf("checkers=%d", graph.CheckersAsked())}
 	anchor := program.NewPathAnchor(root)
 	fileFact := func(label string, path string) error {
 		digest, digestError := graph.ConfigurationDigest(path)
