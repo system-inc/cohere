@@ -61,14 +61,17 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
     export function all<S>(options: { state: S; step(...states: Draft<S>[]): number }): S;
     type Held<T> = { [K in keyof T]: T[K] };
     export function held<S>(options: { state: S; step(state: Held<Draft<S>>): number }): S;
-    export function frozen<S>(options: { state: S; step(state: Immutable<S> | S): number }): S;
+    export function frozen<S>(options: { state: S; step(state: Immutable<S>): number }): S;
+    type Again<T> = T extends Function ? Again<string> : WritableNonArrayDraft<T>;
+    export function again<S>(options: { state: S; step(state: Again<S>): number }): S;
+    export function many<S>(...options: { state: S; step(state: Draft<S>): number }[]): S;
 }
 `
 
 // callerDataMutationDraftImports are the names a row may use of the library, and the shapes of its state.
 const callerDataMutationDraftImports = `import { createSlice, inSteps, named, mixed, Store } from 'drafts';
 import { answers, beside, usually } from 'drafts';
-import { either, eitherStep, listed, all, held, frozen } from 'drafts';
+import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers } from 'drafts';
 interface TaskType { id: string; done: boolean; tags: string[] }
 interface BoardType { title: string; tasks: TaskType[] }
@@ -187,6 +190,13 @@ func TestALibrarysDraftMayBeWrittenTo(test *testing.T) {
 			"declare const given: [string, BoardType];\n" +
 				"export const next = named(...given, { step: (state: BoardType) => state.tasks.push(more) });", push,
 		},
+		"options among any number": {
+			"export const next = many({ state: board, step: (state) => state.tasks.length }, " +
+				"{ state: board, step: (state: BoardType) => state.tasks.push(more) });", push,
+		},
+		"a type that names itself on the way": {
+			"export const next = again({ state: board, step: (state: BoardType) => state.tasks.push(more) });", push,
+		},
 		"options handed to a class": {
 			"export const store = new Store({ state: board, step: (state: BoardType) => " +
 				"state.tasks.push(more) });", push,
@@ -298,6 +308,16 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 				"}", []string{"call add(plan)"},
 		},
 
+		"what an action holds, where a reducer takes all together": {
+			callerDataMutationSlice("BoardType", "{ title: '', tasks: [] }",
+				"added(...given: [BoardType, { payload: TaskType; type: string }]) "+
+					"{ given[1].payload.tags.push('new'); }"),
+			[]string{"given[1].payload.tags.push"},
+		},
+		"options handed to something nobody typed": {
+			"declare const loose: any;\nloose(" + step + ");", []string{push},
+		},
+
 		"a type of the project's own": {
 			"type WritableType<Value> = { -readonly [Key in keyof Value]: Value[Key] };\n" +
 				"export function add(state: WritableType<BoardType>): number { return state.tasks.push(more); " +
@@ -335,21 +355,23 @@ func TestAReducerPutInByItsName(test *testing.T) {
 	test.Parallel()
 	const added = "function added(state: BoardType): number { return state.tasks.push(more); }\n"
 	const arrow = "const added = (state: BoardType): number => state.tasks.push(more);\n"
+	const reducer = "function added(state: BoardType): void { state.tasks.push(more); }\n"
 	const table = "const steps: Record<string, Producer<BoardType>> = "
-	const byHand = "\nexport function planned(plan: BoardType): number { return added(plan); }"
+	const byHand = "\nexport function planned(plan: BoardType): BoardType { added(plan); return plan; }"
 	written := []string{"state.tasks.push"}
 	for name, source := range map[string]string{
 		"a function, by its name": added + "inSteps(board, [added]);",
 		"an arrow, by its name":   arrow + "inSteps(board, [added]);",
 		"in options, by its name": added + "named('board', board, { step: added });",
-		"in options, under its name": arrow + "createSlice({ name: 'board', initialState: board, reducers: { " +
-			"added } });",
-		"in options, under another one": added + "createSlice({ name: 'board', initialState: board, reducers: { " +
-			"put: added } });",
+		"among reducers, under its name": reducer +
+			"createSlice({ name: 'board', initialState: board, reducers: { added } });",
+		"among reducers, under another one": "const added = " +
+			"(state: BoardType): void => { state.tasks.push(more); };\n" +
+			"createSlice({ name: 'board', initialState: board, reducers: { put: added } });",
 		"in a table of the library's": added + table + "{ added }; export { steps };",
 		"as the library's type":       added + "export const step: Producer<BoardType> = added;",
-		"in two places": added + "inSteps(board, [added]); " +
-			"createSlice({ name: 'board', initialState: board, reducers: { added } });",
+		"in two places": reducer + "createSlice({ name: 'board', initialState: board, reducers: { added } });\n" +
+			"createSlice({ name: 'other', initialState: board, reducers: { put: added } });",
 	} {
 		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, source)
 		callerDataMutationRunDraftRow(test, name+", "+
