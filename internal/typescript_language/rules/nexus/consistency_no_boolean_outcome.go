@@ -2,92 +2,129 @@ package nexus
 
 import (
 	"regexp"
-	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
 
-// outcomeFlagNames claim to say how an operation turned out.
-//
-// `ok` belongs here despite also being the fetch Response field, because the rule fires on
-// declaration sites and never on a property read.
-var outcomeFlagNames = map[string]bool{
-	"success": true, "succeeded": true, "ok": true, "isSuccess": true,
-	"isOk": true, "failed": true, "isError": true, "isFailure": true,
-}
-
-// resultCompanionNames turn a boolean flag into a result envelope rather than ordinary state.
-var resultCompanionNames = map[string]bool{
-	"error": true, "errors": true, "message": true, "value": true,
-	"result": true, "reason": true, "data": true,
-}
-
-// thirdPartyRequestFieldNames are TanStack Query's field names, which Structure's older read and
-// write hooks keep for their callers. A declaration carrying one beside its flag is that request
-// shape, whose naming is not decided here. The skip retires when those hooks leave.
-var thirdPartyRequestFieldNames = map[string]bool{
-	"isLoading": true, "isPending": true, "isFetching": true, "isRefetching": true, "status": true,
-}
-
 // roleSuffixes are stripped from a declaration name so the suggestion reads right:
-// OrderPlacementResultInterface suggests OrderPlacement.
-var roleSuffixes = regexp.MustCompile(`(Interface|Type|Result|Response|Properties)+$`)
+// OrderPlacementResultInterface suggests OrderPlacement, and SaveOutputSchema suggests Save.
+var roleSuffixes = regexp.MustCompile(`(Interface|Type|Result|Outcome|Response|Properties|OutputSchema|Schema)+$`)
 
 // ConsistencyNoBooleanOutcomeOptions exempts declarations by exact name.
 type ConsistencyNoBooleanOutcomeOptions struct {
 	AllowedTypeNames []string `json:"allowedTypeNames"`
 }
 
-// consistencyNoBooleanOutcomeText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-boolean-outcome.json`.
-var consistencyNoBooleanOutcomeText = policy.MessageOf("nexus/consistency-no-boolean-outcome", "booleanOutcome")
+// The rule's messages, for a flag beside what it is about and for a flag that is all a result says, whose wording lives
+// in `policy/messages/consistency-no-boolean-outcome.json`.
+var (
+	booleanOutcomeText     = policy.MessageOf("nexus/consistency-no-boolean-outcome", "booleanOutcome")
+	loneBooleanOutcomeText = policy.MessageOf("nexus/consistency-no-boolean-outcome", "loneBooleanOutcome")
+)
 
-func messageBooleanOutcome(flagName string, declaration string, suggested string) rule.Message {
+// messageBooleanOutcome is the message an outcome earns.
+func messageBooleanOutcome(outcome *booleanOutcome) rule.Message {
+	text := booleanOutcomeText
+	if outcome.isLone {
+		text = loneBooleanOutcomeText
+	}
+	suggested := roleSuffixes.ReplaceAllString(outcome.place.subject, "")
+	if suggested == "" {
+		suggested = outcome.place.subject
+	}
+	// A function's name opens in lower case, and the type suggested from it doesn't.
+	first, size := utf8.DecodeRuneInString(suggested)
+	if size > 0 {
+		suggested = string(unicode.ToUpper(first)) + suggested[size:]
+	}
 	return rule.Message{
-		Id: consistencyNoBooleanOutcomeText.Id,
-		Description: consistencyNoBooleanOutcomeText.Render(map[string]string{
-			"flagName": flagName, "declaration": declaration, "suggested": suggested,
+		Id: text.Id,
+		Description: text.Render(map[string]string{
+			"flagName":    booleanOutcomeMemberName(outcome.flag),
+			"declaration": outcome.place.declaration,
+			"suggested":   suggested,
 		}),
 	}
 }
 
 // ConsistencyNoBooleanOutcome flags a result shape that reports how an operation turned out with a
-// boolean flag paired with an error or value field.
+// boolean flag, paired with an error or value field or all alone.
 //
 //	valid:   type PostOutcomeType = { outcome: 'Found'; value: PostView } | { outcome: 'NotFound' }
 //	valid:   interface ToggleState { isVisible: boolean }
+//	valid:   interface Job { id: string; hasFailed: boolean; errorMessage: string }   (a job, and how it stands)
+//	valid:   interface UploadState { hasFailed: boolean; errorMessage: string }
+//	valid:   interface BoundaryState { hasError: boolean; error: Error }
 //	invalid: interface LookupResult { success: boolean; error: string }
+//	invalid: interface LookupReply { isSuccessful: boolean; errorMessage?: string }
+//	invalid: interface OrderReply { isSuccessful: boolean; orderId?: string; errorMessage?: string }
+//	invalid: Schema.output({ isSuccessful: Schema.boolean() })
+//	invalid: function save(): Promise<{ isSuccessful: boolean }>
 //
 // A boolean collapses every way an operation can turn out into one bit. "Not shaped like a code at
 // all" and "shaped like one, but no such code exists" are different facts a caller usually wants to
 // act on. A named member set also stops framing ordinary answers as failures: a lookup that finds
 // nothing is an answer, not a fault.
 //
-// The exemptions are what make it usable, and each is structural rather than a name guess. A flag
-// with no companion field is ordinary state, so a bare isVisible or a lone succeeded column is left
-// alone. React properties describe what to render, so an isError there is display state the parent
-// hands down. A declaration carrying TanStack Query's field names is the shape Structure's older
-// read and write hooks keep for their callers, so its naming is not decided here; that skip retires
-// when those hooks leave. isSuccess and isError together describe one settled state from two sides,
-// which is that same TanStack shape rather than an envelope. Generated output belongs to its
-// generator.
+// # The names
+//
+// A flag and what sits beside it are read by their words (boolean_outcome_words.go), so a flag is known however its
+// owner asks the question, which nexus/consistency-require-boolean-name has them do. A flag is success, succeeded,
+// successful, ok or failed alone, one of those or error or failure after is or was, succeeded or failed after has, and
+// succeed or fail after did. Its companion is error, errors, message, value, result, reason or data, a name ending in
+// error or errors, or what an error or a failure tells, `errorMessage`, `failureReason`, `errorCode`. Only a bare
+// `boolean` is a flag: a literal `success: true` is an arm of a union that is told apart already.
+//
+// # Where it looks
+//
+// An interface, an alias of a bare type literal, a type literal that is a function's written return type, alone,
+// beside undefined or null or in a Promise, and the fields written in a call of Nexus's `Schema.output`
+// (boolean_outcome_reader.go). A flag beside a companion is reported in each. A flag that is all the shape holds is
+// reported where the shape is all something answers: a return type, an output, and a type whose name ends in Result or
+// Outcome. Anywhere else a lone flag is ordinary state.
+//
+// A literal inside a field or a parameter, a return type nobody wrote, the name of a type a function returns, a list of
+// results, and fields handed to `Schema.output` by name or added by a merge are not read.
+//
+// # What is left alone
+//
+// The exemptions are what make it usable. A field that is neither a flag nor a companion and is always there, no `?`
+// and no undefined or null in its type as written, says the shape describes a thing: a result holds nothing for sure
+// beside how it went, so what it found or made is optional. A schema's field is optional where its type admits
+// undefined or null, and one that can't be read, a spread among them, counts as always there. A type whose name ends
+// in Result or Outcome says what it is, so this isn't asked of it. A name ending in State or Properties says the
+// shape is what something is now, or what to render. Each name is read before its Interface, Type or OutputSchema.
+//
+// A declaration carrying TanStack Query's field names is the shape Structure's older read and write hooks keep for
+// their callers, so its naming is not decided here; that skip retires when those hooks leave. isSuccess and isError
+// together describe one settled state from two sides, which is that same TanStack shape rather than an envelope.
 //
 // A shape someone outside the project decides is declared under a name that says so, and that name is
-// the escape: a type named `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`
-// (rule.IsInExternalContractType) is left alone. The rule keeps no list of third-party shapes of its own, so a
-// type of the project's own that happens to carry a wire envelope's fields is still reported, and is renamed External
-// when it really is that envelope:
+// the escape: a type named `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`, and a const
+// `...ExternalSchema` (rule.IsExternalContractMember), is left alone. The rule keeps no list of third-party shapes of
+// its own, so a type of the project's own that happens to carry a wire envelope's fields is still reported, and is
+// renamed External when it really is that envelope:
 //
 //	valid:   interface CloudflareEnvelopeExternalInterface { success: boolean; errors: unknown[]; result: unknown }
 //	invalid: interface CloudflareEnvelope { success: boolean; errors: unknown[]; result: unknown }
 //
-// The name is the only escape. A declaration file the project writes is judged like any other.
+// A declaration file the project writes is judged like any other.
+//
+// The checker is asked only for Nexus's builder, what a schema's field holds and the library's Promise, and only of a
+// shape that holds a flag's name. Without one, interfaces and aliases are still judged.
 //
 // No fix. Naming the ways an operation can turn out is the judgment the pattern exists for.
 var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
-	Name: "nexus/consistency-no-boolean-outcome",
+	Name:             "nexus/consistency-no-boolean-outcome",
+	NeedsTypeChecker: true,
+	// Nexus's builder is told by where the program's `paths` map its module, a compiler option, and Promise by being
+	// the default library's. No file is looked up by name, so there is no program fingerprint.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	TypeReach:    rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistencyNoBooleanOutcomeOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -100,147 +137,22 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 			}
 		}
 
-		report := func(node *ast.Node) {
-			flag, declarationName, declarationKind := booleanOutcomeFlagOf(node)
-			if flag == nil || allowedTypeNames[declarationName] {
+		var fields *schemaFieldReader
+		if ruleContext.TypeChecker != nil {
+			fields = newSchemaFieldReader(ruleContext.Program, ruleContext.TypeChecker)
+		}
+		report := func(shape *ast.Node) {
+			outcome := booleanOutcomeOf(ruleContext.Program, fields, shape)
+			if outcome == nil || (outcome.place.name != "" && allowedTypeNames[outcome.place.name]) {
 				return
 			}
-			suggested := roleSuffixes.ReplaceAllString(declarationName, "")
-			if suggested == "" {
-				suggested = declarationName
-			}
-			ruleContext.ReportNode(flag, messageBooleanOutcome(
-				propertySignatureName(flag), declarationKind+" "+declarationName, suggested))
+			ruleContext.ReportNode(outcome.flag, messageBooleanOutcome(outcome))
 		}
 
 		return rule.Listeners{
-			ast.KindInterfaceDeclaration: report,
-			ast.KindTypeAliasDeclaration: report,
+			ast.KindInterfaceDeclaration:    report,
+			ast.KindTypeLiteral:             report,
+			ast.KindObjectLiteralExpression: report,
 		}
 	},
-}
-
-// booleanOutcomeFlagOf is the flag that makes declaration, an interface or a type alias, a result envelope, with the
-// declaration's name and kind, or nil when it is none. nexus/consistency-require-boolean-name asks it too, and leaves
-// the flag to this rule: the flag's repair is a named outcome, not a better name for the boolean.
-func booleanOutcomeFlagOf(declaration *ast.Node) (*ast.Node, string, string) {
-	var members *ast.NodeList
-	declarationKind := ""
-	switch declaration.Kind {
-	case ast.KindInterfaceDeclaration:
-		members = declaration.AsInterfaceDeclaration().Members
-		declarationKind = "interface"
-	case ast.KindTypeAliasDeclaration:
-		// Only a bare type literal is a struct. A union alias is already discriminated and is the shape this
-		// rule steers toward.
-		aliased := declaration.AsTypeAliasDeclaration().Type
-		if aliased == nil || aliased.Kind != ast.KindTypeLiteral {
-			return nil, "", ""
-		}
-		members = aliased.AsTypeLiteralNode().Members
-		declarationKind = "type"
-	default:
-		return nil, "", ""
-	}
-	name := declaration.Name()
-	if name == nil || members == nil {
-		return nil, "", ""
-	}
-	// React props describe what to render, not how an operation turned out.
-	if strings.HasSuffix(name.Text(), "Properties") {
-		return nil, "", ""
-	}
-	flag := findBooleanOutcomeFlag(members.Nodes)
-	// A type named `...ExternalType` or `...ExternalInterface` writes down a shape someone outside the project
-	// decides. The flag is asked, through the helper the name rules ask, so every rule draws a contract's edge in
-	// one place.
-	if flag == nil || rule.IsInExternalContractType(flag) {
-		return nil, "", ""
-	}
-	return flag, name.Text(), declarationKind
-}
-
-// propertySignatureName returns the identifier a property signature declares, or empty.
-func propertySignatureName(member *ast.Node) string {
-	if member == nil || member.Kind != ast.KindPropertySignature {
-		return ""
-	}
-	signature := member.AsPropertySignatureDeclaration()
-	if signature == nil {
-		return ""
-	}
-	name := signature.Name()
-	if name == nil || name.Kind != ast.KindIdentifier {
-		return ""
-	}
-	return name.Text()
-}
-
-// findBooleanOutcomeFlag returns the flag property when a member list is an envelope: a boolean
-// outcome flag plus a companion field, with none of the exemptions applying.
-func findBooleanOutcomeFlag(members []*ast.Node) *ast.Node {
-	// Plain identifier keys only, so a computed or string-literal key is skipped.
-	properties := map[string]*ast.Node{}
-	order := []string{}
-	for _, member := range members {
-		name := propertySignatureName(member)
-		if name == "" {
-			continue
-		}
-		if _, seen := properties[name]; !seen {
-			order = append(order, name)
-		}
-		properties[name] = member
-	}
-
-	// Iterate declaration order rather than map order, so the reported flag is stable across runs.
-	var flag *ast.Node
-	flagName := ""
-	for _, name := range order {
-		if !outcomeFlagNames[name] {
-			continue
-		}
-		// A literal `success: true` arm inside an already-discriminated union is fine, so only a
-		// bare boolean counts.
-		signature := properties[name].AsPropertySignatureDeclaration()
-		if signature == nil || signature.Type == nil || signature.Type.Kind != ast.KindBooleanKeyword {
-			continue
-		}
-		flag = properties[name]
-		flagName = name
-		break
-	}
-	if flag == nil {
-		return nil
-	}
-
-	// A flag on its own is state, not a result. Require a companion.
-	hasCompanion := false
-	for _, name := range order {
-		if name != flagName && resultCompanionNames[name] {
-			hasCompanion = true
-			break
-		}
-	}
-	if !hasCompanion {
-		return nil
-	}
-
-	// TanStack Query's field names, the shape Structure's older hooks keep, so the naming is not ours
-	// to decide here.
-	for _, name := range order {
-		if thirdPartyRequestFieldNames[name] {
-			return nil
-		}
-	}
-
-	// isSuccess and isError together describe one settled state from two sides, which is that same
-	// third-party shape rather than an envelope.
-	_, hasIsSuccess := properties["isSuccess"]
-	_, hasIsError := properties["isError"]
-	if hasIsSuccess && hasIsError {
-		return nil
-	}
-
-	return flag
 }

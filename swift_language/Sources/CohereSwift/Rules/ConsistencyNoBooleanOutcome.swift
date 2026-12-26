@@ -11,20 +11,22 @@ import SwiftSyntax
  operation can turn out and the payload on the case that has it, or `Result`, or a throw for the failure.
 
  It ports `nexus/consistency-no-boolean-outcome`, which reads an `interface` and a `type` alias whose type is a bare
- object literal, and nothing else. The shapes map one to one:
+ object literal. The original goes further than this port: it knows a flag and a companion by their words,
+ `isSuccessful` and `errorMessage` among them, leaves a shape that describes a thing alone, and reads a function's
+ return type and an output schema, where it reports a flag with nothing beside it. What this port reads:
  - An `interface` is a named field set with no behavior, and Swift's is a `struct`: its fields are its stored instance
    properties (a `let` or `var` with no accessor block, or with only `willSet`/`didSet`, which still stores). A
    computed property is derived, not a field a reader must know the validity of, and a `static` one is not the
    value's, so neither is read. `var ok, failed: Bool` gives both names the trailing type, as the compiler does.
  - A `type` alias of an object literal is a `typealias` of a tuple type with labels, each label a field. As in the
    original, only the bare literal counts: a parenthesized, optional or generic-wrapped tuple is not read.
- - A flag is one of the original's names exactly (`success`, `succeeded`, `ok`, `isSuccess`, `isOk`, `failed`,
+ - A flag is one of these names exactly (`success`, `succeeded`, `ok`, `isSuccess`, `isOk`, `failed`,
    `isError`, `isFailure`) declared as `Bool` or `Swift.Bool`, the one type its `boolean` keyword names. A companion
    is a field named `error`, `errors`, `message`, `value`, `result`, `reason` or `data`, of any type. The first flag
    in declaration order is the one reported, on its binding (`ok: Bool`) or tuple element, as the original reports
    the property.
- - The original's exemptions are kept as they are, so the two languages decide the same field set the same way: a
-   flag with no companion is ordinary state; a field set carrying any of TanStack Query's field names (`isLoading`,
+ - These are left alone, as the Go rule leaves them, so the two decide the same field set the same way: a flag with
+   no companion is ordinary state; a field set carrying any of TanStack Query's field names (`isLoading`,
    `isPending`, `isFetching`, `isRefetching`, `status`) is the shape Structure's older read and write hooks keep for
    their callers, whose naming is not decided here until those hooks leave; every field of Cloudflare API v4's
    envelope (`success`, `errors`, `messages`, `result`) mirrors a third party's result; `isSuccess` beside `isError`
@@ -44,15 +46,15 @@ import SwiftSyntax
  `said`.
 
  Known misses, every one a finding not made and never one invented:
- - An inline tuple, which is where Swift most often writes this shape: a property's type
-   (`[String: (ok: Bool, value: String)]`), a function's return type, a closure's. The original reads only declarations
-   and leaves `Record<string, { ok: boolean; value: string }>` alone the same way, but TypeScript reaches for a named
+ - An inline tuple, which is where Swift most often writes this shape: a property's type (`[String: (ok: Bool, value:
+   String)]`), a function's return type, a closure's. The original reads only declarations and written return types, and
+   leaves `Record<string, { ok: boolean; value: string }>` alone the same way, but TypeScript reaches for a named
    interface far more often than Swift reaches for a named tuple, so this port finds less of the idea than the original
    does.
  - A `class`, `actor`, `protocol` or enum case with labeled associated values: the original listens to no class,
    and a protocol's property requirements are a contract on conformers, not a result. A struct's stored properties
    inside `#if`, and a flag whose type is inferred (`var failed = false`), which an interface cannot spell.
- - Swift's spelling of an acronym, `isOK`, which the original's name list does not hold, and a type named `Bool` of
+ - Swift's spelling of an acronym, `isOK`, which the names above do not hold, and a type named `Bool` of
    our own, which a file rule cannot tell from the standard library's.
  - A struct made a `View` by an extension in another file, which is read and may report.
  */

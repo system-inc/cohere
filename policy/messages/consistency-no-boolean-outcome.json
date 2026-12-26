@@ -19,6 +19,10 @@
                     "Go": "It also leaves the reader to know which other fields hold for which value of the flag. Say the failure the way Go does instead: return the value and an error, or, when there are more than two ways the operation can turn out, give the outcome a named type with a constant for each and keep the payload beside it. Suggested name: {{suggested}}Outcome."
                 }
             }
+        },
+        "loneBooleanOutcome": {
+            "text": "`{{flagName}}: boolean` is all that {{declaration}} holds, so whoever reads it learns that something went wrong and not what. Name each way it can end instead: a union of `outcome` members, `{ outcome: 'Success' } | { outcome: 'NotFound' }`, so the caller sees which one happened and can act on it. Suggested name: {{suggested}}OutcomeType.",
+            "languages": ["TypeScript"]
         }
     }
 }

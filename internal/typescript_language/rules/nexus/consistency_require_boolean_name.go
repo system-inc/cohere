@@ -191,11 +191,12 @@ const (
 // signature gives, `Record<string, boolean>`, GraphQL variables typed `Record<string, unknown>`, a table of topics or
 // test cases, names an entry rather than the boolean's meaning, and is left alone (namesRecordEntry); the word rules
 // still judge its spelling. A key whose contextual type the checker couldn't resolve stays quiet, since its
-// declaration may give the name once it exists. A result envelope's flag, `success` beside `error`, is
-// nexus/consistency-no-boolean-outcome's, whose repair is a named outcome rather than a better name, so it is left to
-// that rule (booleanOutcomeFlagOf). That rule's allowedTypeNames option is its own: a type a consumer lists there is
-// still met by this rule, which reads no other rule's options. Data under test is judged
-// too, since a test's payload is typed from the shape it stands for and a case table's column is a name of ours, but
+// declaration may give the name once it exists. A result's flag, `success` beside `error` or all that a function's
+// return type or a `Schema.output` holds, is nexus/consistency-no-boolean-outcome's, whose repair is a named outcome
+// rather than a better name, so it is left to that rule (isBooleanOutcomeFlag). One that rule leaves alone, a job's
+// `failed`, is asked for a question here. That rule's allowedTypeNames option is its own: a type a consumer lists
+// there is still met by this rule, which reads no other rule's options. Data under test is judged too, since a test's
+// payload is typed from the shape it stands for and a case table's column is a name of ours, but
 // for a key no type can name: one of a value test material, a test or any file in a `tests` folder, hands to a
 // parameter typed `unknown` or `any`, or to a type parameter with no constraint, `extra` in
 // `frame.isValid({ extra: true })` and `private` in the package.json a test writes by
@@ -272,7 +273,8 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			}
 			// The builders take a field's object as a record of schemas, whose index signature gives every key, so a
 			// field's name is no record entry's.
-			if isBooleanOutcomeFlag(node) || repeatsJudgedDeclaration(ruleContext, ruleContext.Program, node) ||
+			if isBooleanOutcomeFlag(ruleContext.Program, fields, node) ||
+				repeatsJudgedDeclaration(ruleContext, ruleContext.Program, node) ||
 				(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) ||
 				isMadeUpTestKey(ruleContext, ruleContext.Program, node) {
 				return
@@ -595,20 +597,4 @@ func isBooleanName(ruleContext rule.Context, node *ast.Node) bool {
 	}
 	scope.ForEachChild(walk)
 	return holdsBoolean && !holdsOther
-}
-
-// isBooleanOutcomeFlag reports a result envelope's flag, `success` beside `error`, which
-// nexus/consistency-no-boolean-outcome judges, since its repair is a named outcome rather than a better name. That rule
-// reads plain keys only, so a flag written in quotes or brackets is none of its and stays this rule's.
-func isBooleanOutcomeFlag(node *ast.Node) bool {
-	member := node.Parent
-	if member.Kind != ast.KindPropertySignature {
-		return false
-	}
-	owner := member.Parent
-	if owner.Kind == ast.KindTypeLiteral && owner.Parent.Kind == ast.KindTypeAliasDeclaration {
-		owner = owner.Parent
-	}
-	flag, _, _ := booleanOutcomeFlagOf(owner)
-	return flag == member
 }

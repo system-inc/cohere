@@ -132,6 +132,30 @@ var nexusShapesClaimRows = []shapesClaimRow{
 				"export interface PanelHandlers {\n\tonOpenChange(term: string): void;\n}\n",
 		},
 	},
+	// An output's field is a flag by the type its schema holds, wherever the schema is built.
+	{
+		rule: "nexus/consistency-no-boolean-outcome",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/schema/SchemaInterface.ts": "export const shop = 'corner';\n" +
+				"// What every schema is.\nexport interface SchemaInterface<Output> {\n" +
+				"\tdecode(value: unknown): Output;\n}\n",
+			"libraries/nexus/source/schema/Schema.ts": "import type { SchemaInterface } from " +
+				"'@nexus/source/schema/SchemaInterface';\n// What a request answers.\n" +
+				"export declare function output(fields: Record<string, SchemaInterface<unknown>>): " +
+				"SchemaInterface<unknown>;\n",
+			"Payment.ts": "import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n" +
+				"// How a payment went.\nexport declare const isSuccessful: SchemaInterface<boolean>;\n",
+			"Caller.ts": "import * as Schema from '@nexus/source/schema/Schema';\n" +
+				"import { isSuccessful } from './Payment';\n" +
+				"export const PayOutputSchema = Schema.output({ isSuccessful });\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Payment.ts": "import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n" +
+				"export declare const isSuccessful: SchemaInterface<string>;\n",
+		},
+	},
 	// A const is a schema by the interface nexus declares, wherever the const's own type comes from.
 	{
 		rule: "nexus/consistency-require-schema-name",

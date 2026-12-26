@@ -9,17 +9,19 @@
 // type with a constant for each.
 //
 // This is the Go form of nexus/consistency-no-boolean-outcome, which reads an interface and a type alias of a bare
-// object literal, and its Swift port, which reads a struct and a typealias of a labeled tuple. The shapes map one to
-// one:
+// object literal, and its Swift port, which reads a struct and a typealias of a labeled tuple. The Go and Swift rules
+// decide a field set the same way. The TypeScript rule goes further: it knows a flag and a companion by their words,
+// isSuccessful and errorMessage among them, leaves a shape that describes a thing alone, and reads a function's return
+// type and an output schema, where it reports a flag with nothing beside it. What this rule reads:
 //   - A declared struct type, type T struct { ... } or type T = struct { ... }, at package scope or in a function, is
 //     the named field set. Its fields are the ones it declares, an embedded field by the name it is reached by; a field
 //     promoted from an embedded struct is that struct's, as an interface's inherited members are not read.
-//   - A flag is a field named one of the twins' names (success, succeeded, ok, isSuccess, isOk, failed, isError,
+//   - A flag is a field named one of the Swift port's names (success, succeeded, ok, isSuccess, isOk, failed, isError,
 //     isFailure), up to the case of its first letter, so Ok and ok both count, whose type is the predeclared bool. A
-//     *bool, a named type whose underlying type is bool, and a type parameter are not the bare two-valued flag, as the
-//     twins skip an optional or literal flag. A companion is a field named error, errors, message, value, result,
-//     reason or data, the same way, of any type. The first flag in declaration order is the one reported.
-//   - The twins' exemptions are kept as they are, so the three languages decide the same field set the same way: a
+//     *bool, a named type whose underlying type is bool, and a type parameter are not the bare two-valued flag. A
+//     companion is a field named error, errors, message, value, result, reason or data, the same way, of any type. The
+//     first flag in declaration order is the one reported.
+//   - The Swift port's exemptions are kept as they are, so the two languages decide the same field set the same way: a
 //     flag with no companion is ordinary state; a field set carrying any of TanStack Query's field names (isLoading,
 //     isPending, isFetching, isRefetching, status) is the shape Structure's older read and write hooks keep for their
 //     callers, whose naming is not decided here until those hooks leave, and a status beside ok mirrors an HTTP reply
@@ -29,11 +31,10 @@
 //
 // What it leaves alone, and why: a function's (value, ok) or (value, error) results, which are Go's idiom for this and
 // not a field set; an interface's methods; and a struct type spelled inline, in a var, a composite literal, a slice's
-// element or a function's result, as the twins leave an inline object type or tuple alone, since none of them is a
-// declaration a reader looks the shape up by. Go spells the acronym OK, which the twins' list does not hold and we
-// spell Ok, so a field named OK is a miss. A type parenthesized in its declaration is not the bare literal and
-// is not read, as in both twins. The TypeScript rule's allowedTypeNames option has no counterpart, as in the Swift
-// port.
+// element or a function's result, since none of them is a declaration a reader looks the shape up by. Go spells the
+// acronym OK, which the list does not hold and we spell Ok, so a field named OK is a miss. A type parenthesized in its
+// declaration is not the bare literal and is not read, as in both twins. The TypeScript rule's allowedTypeNames option
+// has no counterpart, as in the Swift port.
 //
 // There is no fix: naming the ways an operation can turn out is the judgment the rule exists for.
 package consistency_no_boolean_outcome
@@ -73,8 +74,8 @@ var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyz
 
 var booleanOutcomeMessage = policy.MessageOf(Name, "booleanOutcome")
 
-// outcomeFlagNames claim to say how an operation turned out, the twins' list, compared with a field's first letter
-// lowered.
+// outcomeFlagNames claim to say how an operation turned out, the Swift port's list, compared with a field's first
+// letter lowered.
 var outcomeFlagNames = map[string]bool{
 	"success": true, "succeeded": true, "ok": true, "isSuccess": true,
 	"isOk": true, "failed": true, "isError": true, "isFailure": true,
@@ -110,7 +111,7 @@ var roleSuffixes = regexp.MustCompile(`(Interface|Type|Result|Response|Propertie
 type field struct {
 	// name is the field's name as declared, Ok, which the message quotes.
 	name string
-	// key is the name with its first letter lowered, ok, as the twins' lists spell it.
+	// key is the name with its first letter lowered, ok, as the lists above spell it.
 	key string
 	// isBool is whether the field's type is the predeclared bool.
 	isBool bool
@@ -249,7 +250,7 @@ func booleanOutcomeFlag(fields []field) *field {
 	return flag
 }
 
-// lowerFirst is name with its first letter lowered, so an exported field, Ok, reads as the twins' lists spell it.
+// lowerFirst is name with its first letter lowered, so an exported field, Ok, reads as the lists spell it.
 func lowerFirst(name string) string {
 	first, size := utf8.DecodeRuneInString(name)
 	return string(unicode.ToLower(first)) + name[size:]
