@@ -27,8 +27,8 @@ func TestConsistencyNoBooleanOutcomeFires(test *testing.T) {
 		{"failed with a reason", "export interface CallResult {\n    failed: boolean;\n    reason: string;\n}\n"},
 		{"succeeded with data", "export interface CallResult {\n    succeeded: boolean;\n    data: string;\n}\n"},
 		{
-			"isError alone with a message",
-			"export interface CallResult {\n    isError: boolean;\n    message: string;\n}\n",
+			"isError with an errorMessage",
+			"export interface CallResult {\n    isError: boolean;\n    errorMessage: string;\n}\n",
 		},
 		// The rule keeps no list of third-party envelopes, so a name of the project's own carrying every one of
 		// Cloudflare v4's four fields is the project's shape until its owner names it External.

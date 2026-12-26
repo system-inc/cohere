@@ -38,11 +38,6 @@ var (
 	resultErrorDetailWords = booleanVerbSet("message messages reason reasons code codes detail details")
 )
 
-// resultEnvelopeNames are what an API's envelope sends whichever way a request went, so one that is always there is no
-// sign of a thing. None is a companion either, since a chat's messages are its content and a coupon has a code. They
-// are whole names: `couponCode` is true of a coupon.
-var resultEnvelopeNames = map[string]bool{"messages": true, "code": true, "statusCode": true}
-
 // isBooleanOutcomeFlagName reports a name that says how something went, as a question or plainly.
 func isBooleanOutcomeFlagName(name string) bool {
 	words := file_name_words.WordsOf(name)
@@ -71,10 +66,27 @@ func isResultCompanionName(name string) bool {
 	return resultErrorDetailWords[last] && resultErrorWords[strings.ToLower(words[len(words)-2])]
 }
 
-// isResultFieldName reports a name an operation's result may always hold, so a field of it says nothing of whether the
-// shape describes a thing.
-func isResultFieldName(name string) bool {
-	return isBooleanOutcomeFlagName(name) || isResultCompanionName(name) || resultEnvelopeNames[name]
+// isErrorFlagName reports a flag that says error, `isError`.
+func isErrorFlagName(name string) bool {
+	words := file_name_words.WordsOf(name)
+	return isBooleanOutcomeFlagName(name) && strings.EqualFold(words[len(words)-1], "error")
+}
+
+// isErrorCompanionName reports a companion that says what went wrong, by its name alone.
+func isErrorCompanionName(name string) bool {
+	switch name {
+	case "message", "value", "result", "data":
+		return false
+	}
+	return isResultCompanionName(name)
+}
+
+// isResultEnvelopeName reports what an API's envelope sends whichever way a request went, so one that is always there
+// is no sign of a thing. None is a companion either. They are whole names: `couponCode` is true of a coupon.
+// `messages` is the envelope's only beside its `errors`, as Cloudflare's is, since alone it is what a conversation
+// holds. names are those of every field beside it.
+func isResultEnvelopeName(name string, names map[string]bool) bool {
+	return name == "code" || name == "statusCode" || (name == "messages" && names["errors"])
 }
 
 // booleanOutcomeNameKind is what a shape's own name says of it, or its function's for a return type.
@@ -87,8 +99,8 @@ const (
 	// booleanOutcomeNameResult is a name ending in Result or Outcome, which says the shape is how something went.
 	booleanOutcomeNameResult
 
-	// booleanOutcomeNameState is a name ending in State or Properties, or a React hook's, which says the shape is what
-	// something is now.
+	// booleanOutcomeNameState is a name ending in State, Properties or Props, or a React hook's, which says the shape
+	// is what something is now.
 	booleanOutcomeNameState
 )
 
@@ -105,8 +117,15 @@ func booleanOutcomeNameKindOf(name string, roleWords map[string]bool) booleanOut
 	switch strings.ToLower(words[len(words)-1]) {
 	case "result", "outcome":
 		return booleanOutcomeNameResult
-	case "state", "properties":
+	case "state", "properties", "props":
 		return booleanOutcomeNameState
 	}
 	return booleanOutcomeNameNone
+}
+
+// isHookAnswerName reports a type's name that opens with the word Use and goes on, `UseUploadResult`, which is what a
+// React hook answers or the hook's own type. `UserResult` opens with another word.
+func isHookAnswerName(name string) bool {
+	words := file_name_words.WordsOf(name)
+	return len(words) > 1 && words[0] == "Use" && !booleanOutcomeTypeRoleWords[strings.ToLower(words[1])]
 }

@@ -4,6 +4,12 @@
         "Swift": "cohere-swift/consistency-no-boolean-outcome",
         "Go": "cohere-go/consistency-no-boolean-outcome"
     },
+    "phrases": {
+        "suggestion": {
+            "named": " Suggested name: {{suggested}}OutcomeType.",
+            "none": ""
+        }
+    },
     "messages": {
         "booleanOutcome": {
             "text": "[[flag]] on {{declaration}} collapses every outcome into one bit, at the moment the distinction is cheapest to keep. [[repairAndWhy]]",
@@ -20,8 +26,12 @@
                 }
             }
         },
+        "unnamedBooleanOutcome": {
+            "text": "`{{flagName}}: boolean` on {{declaration}} collapses every outcome into one bit, at the moment the distinction is cheapest to keep. Return a named outcome instead: a union of `outcome` members naming each way the operation can turn out, with the payload on the arm that carries it.",
+            "languages": ["TypeScript"]
+        },
         "loneBooleanOutcome": {
-            "text": "`{{flagName}}: boolean` is all that {{declaration}} holds, so whoever reads it learns that something went wrong and not what. Name each way it can end instead: a union of `outcome` members, `{ outcome: 'Success' } | { outcome: 'NotFound' }`, so the caller sees which one happened and can act on it. Suggested name: {{suggested}}OutcomeType.",
+            "text": "`{{flagName}}: boolean` is all that {{declaration}} holds, so whoever reads it learns that something went wrong and not what. Name each way it can end instead: a union of `outcome` members, `{ outcome: 'Success' } | { outcome: 'NotFound' }`, so the caller sees which one happened and can act on it.<<suggestion>>",
             "languages": ["TypeScript"]
         }
     }

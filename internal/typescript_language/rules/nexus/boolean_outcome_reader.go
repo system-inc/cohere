@@ -41,7 +41,7 @@ type booleanOutcomePlace struct {
 	nameKind booleanOutcomeNameKind
 	// declaration is how a message names the shape.
 	declaration string
-	// subject is the name a message makes its suggestion from: the shape's own, or its function's.
+	// subject is the name a message makes its suggestion from: the shape's own, or its function's, and empty for none.
 	subject string
 	// isWholeResult is whether the shape is all that something answers, so a flag alone in it is all its caller learns.
 	isWholeResult bool
@@ -64,29 +64,35 @@ func booleanOutcomeOf(program rule.Program, fields *schemaFieldReader, shape *as
 	if !isPlace || place.nameKind == booleanOutcomeNameState {
 		return nil
 	}
-	flag := booleanOutcomeFlagAmong(fields, members)
-	// A type or a schema named External writes down a shape someone outside the project decides. The flag is asked,
+	flags := []*ast.Node{}
+	for _, member := range members {
+		// A schema's field may have a flag's name and hold something else.
+		if isBooleanOutcomeFlagMember(member) &&
+			(member.Kind == ast.KindPropertySignature || holdsBareBoolean(fields, member)) {
+			flags = append(flags, member)
+		}
+	}
+	// A type or a schema named External writes down a shape someone outside the project decides. A flag is asked,
 	// through the helper the name rules ask, so every rule draws a contract's edge in one place.
-	if flag == nil || rule.IsExternalContractMember(flag) {
+	if len(flags) == 0 || rule.IsExternalContractMember(flags[0]) {
 		return nil
 	}
-	if len(members) == 1 && !extendsAnother(shape) {
+	held := booleanOutcomeFieldsOf(fields, shape)
+	if len(members) == 1 && len(held) == 1 && !extendsAnother(shape) {
 		if !place.isWholeResult {
 			// A flag on its own is state, wherever the shape isn't all that something answers.
 			return nil
 		}
-		return &booleanOutcome{flag: flag, isLone: true, place: place}
+		return &booleanOutcome{flag: flags[0], isLone: true, place: place}
+	}
+	flag := booleanOutcomeFlagWithCompanion(flags, held)
+	if flag == nil {
+		return nil
 	}
 
-	hasCompanion := false
 	names := map[string]bool{}
-	for _, member := range members {
-		name := booleanOutcomeMemberName(member)
-		names[name] = true
-		hasCompanion = hasCompanion || (member != flag && isResultCompanionName(name))
-	}
-	if !hasCompanion {
-		return nil
+	for _, field := range held {
+		names[field.name] = true
 	}
 	for name := range thirdPartyRequestFieldNames {
 		if names[name] {
@@ -97,12 +103,31 @@ func booleanOutcomeOf(program rule.Program, fields *schemaFieldReader, shape *as
 	if names["isSuccess"] && names["isError"] {
 		return nil
 	}
-	if place.nameKind != booleanOutcomeNameResult &&
-		(slices.ContainsFunc(members, func(member *ast.Node) bool { return describesAThing(fields, member) }) ||
-			inheritsFromAThing(fields, shape)) {
+	// A shape whose every field may be left out is a change to something, or a filter for it.
+	if !place.isWholeResult &&
+		!slices.ContainsFunc(held, func(field booleanOutcomeField) bool { return !field.isOptional }) {
+		return nil
+	}
+	if place.nameKind != booleanOutcomeNameResult && (extendsWhatCannotBeResolved(fields, shape) ||
+		slices.ContainsFunc(held, func(field booleanOutcomeField) bool { return field.describesAThing(names) })) {
 		return nil
 	}
 	return &booleanOutcome{flag: flag, place: place}
+}
+
+// booleanOutcomeFlagWithCompanion is the first of a shape's flags that has a companion among the fields it is written
+// with, and nil when none has. One that says error, `isError`, has only a companion that says why: beside a message, a
+// value or data it says how to draw or read what they hold.
+func booleanOutcomeFlagWithCompanion(flags []*ast.Node, held []booleanOutcomeField) *ast.Node {
+	for _, flag := range flags {
+		isErrorFlag := isErrorFlagName(booleanOutcomeMemberName(flag))
+		if slices.ContainsFunc(held, func(field booleanOutcomeField) bool {
+			return field.isOwn && field.isCompanion() && (!isErrorFlag || isErrorCompanionName(field.name))
+		}) {
+			return flag
+		}
+	}
+	return nil
 }
 
 // isBooleanOutcomeFlag reports a name, node, that is the flag of an outcome, which
@@ -135,8 +160,8 @@ func booleanOutcomeMembers(shape *ast.Node) []*ast.Node {
 	return members.Nodes
 }
 
-// booleanOutcomeMemberName is the name a field is written with, and empty for one written in quotes or brackets and
-// for a member that is no field: a method, an index signature, a spread.
+// booleanOutcomeMemberName is the name a field is written with, and empty for one written in quotes or brackets, for a
+// method and an accessor, whose names say what they do, and for an index signature and a spread.
 func booleanOutcomeMemberName(member *ast.Node) string {
 	switch member.Kind {
 	case ast.KindPropertySignature, ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
@@ -157,18 +182,6 @@ func isBooleanOutcomeFlagMember(member *ast.Node) bool {
 		(member.Type() != nil && member.Type().Kind == ast.KindBooleanKeyword)
 }
 
-// booleanOutcomeFlagAmong is the first member that is a flag, and nil when a schema's field has the name and holds
-// something else.
-func booleanOutcomeFlagAmong(fields *schemaFieldReader, members []*ast.Node) *ast.Node {
-	for _, member := range members {
-		if isBooleanOutcomeFlagMember(member) &&
-			(member.Kind == ast.KindPropertySignature || holdsBareBoolean(fields, member)) {
-			return member
-		}
-	}
-	return nil
-}
-
 // holdsBareBoolean reports a schema's field that holds true or false and nothing else, but undefined where it is
 // optional, as a `?` leaves a type's.
 func holdsBareBoolean(fields *schemaFieldReader, member *ast.Node) bool {
@@ -186,80 +199,6 @@ func holdsBareBoolean(fields *schemaFieldReader, member *ast.Node) bool {
 		// A boolean is the union of its two literals.
 		return booleans != 2
 	})
-}
-
-// describesAThing reports a field that is neither a flag nor a companion and is always there. What a result holds
-// beside its flag depends on how it went, so it may be missing, `orderId?`. A field that can't be is true of the thing
-// the shape describes, a job's `id` or `startedAt`, and the flag is that thing's state. A schema's member that can't be
-// read may be such a field, so it counts as one.
-func describesAThing(fields *schemaFieldReader, member *ast.Node) bool {
-	if isResultFieldName(booleanOutcomeMemberName(member)) {
-		return false
-	}
-	switch member.Kind {
-	case ast.KindPropertySignature:
-		return member.QuestionToken() == nil && !admitsNoValueAsWritten(member.Type())
-	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
-		held := fields.typesHeld(member.Name())
-		return !slices.ContainsFunc(held, admitsNoValue)
-	case ast.KindSpreadAssignment:
-		return true
-	}
-	return false
-}
-
-// inheritsFromAThing reports an interface that extends one with a field describesAThing would say yes to, `FailedJob`
-// extending `Job`, each read by its type since it is written elsewhere. A type that can't be resolved may hold such a
-// field, so it counts as one. With no checker an interface is judged by its own members.
-func inheritsFromAThing(fields *schemaFieldReader, shape *ast.Node) bool {
-	if fields == nil || !extendsAnother(shape) {
-		return false
-	}
-	typeChecker := fields.typeChecker
-	for _, extended := range ast.GetExtendsHeritageClauseElements(shape) {
-		inherited := typeChecker.GetTypeAtLocation(extended)
-		if inherited == nil || type_checking.IsTypeAnyType(inherited) {
-			return true
-		}
-		for _, property := range typeChecker.GetPropertiesOfType(inherited) {
-			// A method is no field, as one of the shape's own is none.
-			if property.Flags()&(ast.SymbolFlagsOptional|ast.SymbolFlagsMethod) == 0 &&
-				!isResultFieldName(property.Name()) && !admitsNoValue(typeChecker.GetTypeOfSymbol(property)) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// admitsNoValue reports a type that is undefined or null, or a union with one of them.
-func admitsNoValue(valueType *checker.Type) bool {
-	return slices.ContainsFunc(type_checking.UnionTypeParts(valueType), func(part *checker.Type) bool {
-		return part.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0
-	})
-}
-
-// admitsNoValueAsWritten reports a type written as undefined or null, or as a union with one of them.
-func admitsNoValueAsWritten(typeNode *ast.Node) bool {
-	if typeNode == nil {
-		return false
-	}
-	switch typeNode.Kind {
-	case ast.KindUndefinedKeyword:
-		return true
-	case ast.KindLiteralType:
-		return typeNode.AsLiteralTypeNode().Literal.Kind == ast.KindNullKeyword
-	case ast.KindParenthesizedType:
-		return admitsNoValueAsWritten(typeNode.AsParenthesizedTypeNode().Type)
-	case ast.KindUnionType:
-		return slices.ContainsFunc(typeNode.AsUnionTypeNode().Types.Nodes, admitsNoValueAsWritten)
-	}
-	return false
-}
-
-// extendsAnother reports an interface that holds another's members too, so one member of its own isn't all it holds.
-func extendsAnother(shape *ast.Node) bool {
-	return shape.Kind == ast.KindInterfaceDeclaration && shape.AsInterfaceDeclaration().HeritageClauses != nil
 }
 
 // booleanOutcomePlaceOf is where a shape is written, and false where a flag in it is never judged: a literal inside a
@@ -294,6 +233,9 @@ func booleanOutcomePlaceOf(
 func declaredOutcomePlace(declaration *ast.Node, kind string) booleanOutcomePlace {
 	name := declaration.Name().Text()
 	nameKind := booleanOutcomeNameKindOf(name, booleanOutcomeTypeRoleWords)
+	if isHookAnswerName(name) {
+		nameKind = booleanOutcomeNameState
+	}
 	return booleanOutcomePlace{
 		name:          name,
 		nameKind:      nameKind,
@@ -310,7 +252,7 @@ func returnedOutcomePlace(function *ast.Node) booleanOutcomePlace {
 	if name := outcomeFunctionName(function); name != "" {
 		place.subject = name
 		place.declaration = "the return type of " + name
-		if react.IsHookName(name) {
+		if react.IsHookName(name) || isHookAnswerName(name) {
 			place.nameKind = booleanOutcomeNameState
 		}
 	}
@@ -334,7 +276,8 @@ func outcomeFunctionName(function *ast.Node) string {
 	case ast.KindFunctionDeclaration, ast.KindFunctionExpression, ast.KindMethodDeclaration, ast.KindMethodSignature,
 		ast.KindVariableDeclaration, ast.KindParameter, ast.KindPropertyAssignment, ast.KindPropertyDeclaration,
 		ast.KindPropertySignature, ast.KindTypeAliasDeclaration:
-		if name := named.Name(); name != nil && name.Kind == ast.KindIdentifier {
+		if name := named.Name(); name != nil &&
+			(name.Kind == ast.KindIdentifier || name.Kind == ast.KindPrivateIdentifier) {
 			return name.Text()
 		}
 	}

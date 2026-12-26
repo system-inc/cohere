@@ -132,6 +132,20 @@ var nexusShapesClaimRows = []shapesClaimRow{
 				"export interface PanelHandlers {\n\tonOpenChange(term: string): void;\n}\n",
 		},
 	},
+	// An interface describes a thing by any piece of it, wherever the piece is declared.
+	{
+		rule: "nexus/consistency-no-boolean-outcome",
+		files: map[string]string{
+			"Piece.ts": "export const shop = 'corner';\n// What a parcel holds too.\n" +
+				"declare module './Caller' {\n\tinterface Parcel {\n\t\tnote?: string;\n\t}\n}\n",
+			"Caller.ts": "export interface Parcel {\n\tsuccess: boolean;\n\terror?: string;\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Piece.ts": "export const shop = 'corner';\n" +
+				"declare module './Caller' {\n\tinterface Parcel {\n\t\tid: string;\n\t}\n}\n",
+		},
+	},
 	// An interface describes a thing by what it inherits, wherever its base is declared.
 	{
 		rule: "nexus/consistency-no-boolean-outcome",

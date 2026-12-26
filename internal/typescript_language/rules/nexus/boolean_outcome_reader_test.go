@@ -64,6 +64,76 @@ func TestConsistencyNoBooleanOutcomeReadsAFlagByItsWords(test *testing.T) {
 	test.Parallel()
 	runBooleanOutcomeCases(test, []booleanOutcomeCase{
 		{
+			name:    "a method that may be missing",
+			source:  `export interface StopReply { success: boolean; error?: string; retry?(): void }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name:     "a second flag that says error",
+			source:   `export interface SendReply { success: boolean; error: boolean; message: string }`,
+			outcome:  []string{"booleanOutcome success: boolean;"},
+			nameRule: []string{"stateQuestion error"},
+		},
+		{
+			name: "a handler and a switch beside a companion that may be missing",
+			source: `export interface SendReply {
+    success: boolean; showErrors: boolean; error?: string; onError?: () => void;
+}`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name:    "isError beside what went wrong",
+			source:  `export interface CallReply { isError: boolean; message: string; reason?: string }`,
+			outcome: []string{"booleanOutcome isError: boolean;"},
+		},
+		{
+			name:    "wasError beside an errorCode",
+			source:  `export interface CallReply { wasError: boolean; errorCode?: string }`,
+			outcome: []string{"booleanOutcome wasError: boolean;"},
+		},
+		{
+			name:    "isError and a flag that keeps every companion",
+			source:  `export interface CallReply { isError: boolean; success: boolean; message: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name:    "isFailure beside a message",
+			source:  `export interface CallReply { isFailure: boolean; message: string }`,
+			outcome: []string{"booleanOutcome isFailure: boolean;"},
+		},
+		{
+			name:    "a Result whose every field may be missing",
+			source:  `export interface SaveResult { success?: boolean; error?: string }`,
+			outcome: []string{"booleanOutcome success?: boolean;"},
+		},
+		{
+			name:    "a flag that can't be missing beside what can",
+			source:  `export interface SaveReply { success: boolean; error?: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name:    "a user is no hook",
+			source:  `export interface UserResult { success: boolean; error?: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name:    "messages beside errors that may be missing",
+			source:  `export interface ZoneReply { success: boolean; errors?: string[]; messages: string[] }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name: "a name with undefined behind it",
+			source: `type OrderId = string | undefined;
+export interface PlaceReply { success: boolean; orderId: OrderId; error?: string }`,
+			outcome: []string{"booleanOutcome success: boolean;"},
+		},
+		{
+			name: "a companion in the interface's other piece",
+			source: `export interface SaveReply { success: boolean }
+export interface SaveReply { error?: string }`,
+			outcome: []string{"booleanOutcome success: boolean"},
+		},
+		{
 			name:    "success beside error",
 			source:  `export interface LookupResult { success: boolean; error: string }`,
 			outcome: []string{"booleanOutcome success: boolean;"},
@@ -170,8 +240,8 @@ export interface SendReply extends BaseReply { success: boolean; error?: string 
 			outcome: []string{"booleanOutcome success: boolean;"},
 		},
 		{
-			name: "what it inherits is a result's own, and a method",
-			source: `interface BaseReply { code: number; errorMessage: string; hasFailed: boolean; retry(): void }
+			name: "what it inherits is a result's own, and a method that may be missing",
+			source: `interface BaseReply { code: number; errorMessage: string; hasFailed: boolean; retry?(): void }
 export interface SendReply extends BaseReply { success: boolean; error?: string }`,
 			outcome: []string{"booleanOutcome hasFailed: boolean;", "booleanOutcome success: boolean;"},
 		},
@@ -183,7 +253,7 @@ export interface JobResult extends Job { success: boolean; error?: string }`,
 		},
 		{
 			name:    "an envelope's messages are no sign of a thing",
-			source:  `export interface ZoneReply { success: boolean; errors: string[]; messages: string[]; result?: string }`,
+			source:  `export interface Reply { success: boolean; errors: string[]; messages: string[]; note?: string }`,
 			outcome: []string{"booleanOutcome success: boolean;"},
 		},
 	})
@@ -206,7 +276,7 @@ func TestConsistencyNoBooleanOutcomeReportsALoneFlagThatIsAWholeResult(test *tes
 		},
 		{
 			name:    "an output schema whose flag the name rule would ask to rename",
-			source:  `export const SaveOutputSchema = Schema.output({ success: Schema.boolean() }).description('saved');`,
+			source:  `export const SaveOutputSchema = Schema.output({ success: Schema.boolean() }).description('a');`,
 			outcome: []string{"loneBooleanOutcome success: Schema.boolean()"},
 		},
 		{
@@ -255,6 +325,18 @@ func TestConsistencyNoBooleanOutcomeReadsOutputsAndReturnTypes(test *testing.T) 
 	test.Parallel()
 	runBooleanOutcomeCases(test, []booleanOutcomeCase{
 		{
+			name:    "a return type whose every field may be missing",
+			source:  `export declare function save(): { success?: boolean; error?: string };`,
+			outcome: []string{"booleanOutcome success?: boolean;"},
+		},
+		{
+			name: "an output schema whose every field may be missing",
+			source: `export const SaveOutputSchema = Schema.output({
+    success: Schema.boolean().optional(), error: Schema.string().optional(),
+});`,
+			outcome: []string{"booleanOutcome success: Schema.boolean().optional()"},
+		},
+		{
 			name: "an output schema",
 			source: `export const UploadOutputSchema = Schema.output({
     hasFailed: Schema.boolean(), errorMessage: Schema.string(),
@@ -287,6 +369,128 @@ func TestConsistencyNoBooleanOutcomeReadsOutputsAndReturnTypes(test *testing.T) 
 func TestConsistencyNoBooleanOutcomeLeavesOrdinaryState(test *testing.T) {
 	test.Parallel()
 	runBooleanOutcomeCases(test, []booleanOutcomeCase{
+		{
+			name: "a companion it inherits",
+			source: `interface BaseReply { error?: string }
+export interface SendReply extends BaseReply { isSuccessful: boolean }`,
+		},
+		{
+			name:   "a thing with a method",
+			source: `export interface Upload { hasFailed: boolean; errorMessage?: string; retry(): string | null }`,
+		},
+		{
+			name:   "a thing with a function",
+			source: `export interface Upload { hasFailed: boolean; errorMessage?: string; retry: () => void }`,
+		},
+		{
+			name:   "a thing with an accessor",
+			source: `export interface Asset { get path(): string; hasFailed: boolean; errorMessage?: string }`,
+		},
+		{
+			name:   "a return type with a method",
+			source: `export declare function open(): { hasFailed: boolean; error?: string; close(): void };`,
+		},
+		{
+			name: "a thing by a method it inherits",
+			source: `interface Closeable { close(): void }
+export interface Channel extends Closeable { hasFailed: boolean; errorMessage?: string }`,
+		},
+		{
+			name:   "a handler named for an error",
+			source: `export interface UploadControls { hasFailed: boolean; clearError: () => void }`,
+		},
+		{
+			name:   "a handler that may be missing",
+			source: `export interface UploadControls { hasFailed: boolean; onError?: () => void }`,
+		},
+		{
+			name:   "a method named error",
+			source: `export interface BuildLog { hasFailed: boolean; error(message: string): void }`,
+		},
+		{
+			name:   "a handler beside a companion",
+			source: `export interface UploadControls { hasFailed: boolean; error?: string; clearError: () => void }`,
+		},
+		{
+			name:   "a switch named for errors",
+			source: `export interface LogView { hasFailed: boolean; showErrors: boolean }`,
+		},
+		{
+			name:   "a switch that may be missing",
+			source: `export interface LogView { hasFailed: boolean; showErrors?: boolean }`,
+		},
+		{
+			name:     "two switches",
+			source:   `export interface NotificationView { success: boolean; error: boolean }`,
+			nameRule: []string{"stateQuestion success", "stateQuestion error"},
+		},
+		{
+			name: "an output's switch named for errors",
+			source: `export const LogOutputSchema = Schema.output({
+    hasFailed: Schema.boolean(), showErrors: Schema.boolean(),
+});`,
+		},
+		{
+			name:   "a toast",
+			source: `export interface Toast { isError: boolean; message: string }`,
+		},
+		{
+			name:   "a text field",
+			source: `export interface TextField { isError: boolean; value: string }`,
+		},
+		{
+			name:     "a chart",
+			source:   `export interface Chart { wasError: boolean; data: number[]; result?: string }`,
+			nameRule: []string{"refusedWord wasError"},
+		},
+		{
+			name:   "a change to a job",
+			source: `export interface JobChanges { hasFailed?: boolean; errorMessage?: string }`,
+		},
+		{
+			name:     "a filter for jobs",
+			source:   `export interface JobFilter { failed?: boolean; reason?: string; before?: string }`,
+			nameRule: []string{"stateQuestion failed"},
+		},
+		{
+			name:   "a component's Props",
+			source: `export interface BannerProps { hasFailed: boolean; errorMessage: string }`,
+		},
+		{
+			name:   "a component's Props before its role suffix",
+			source: `export interface ChipPropsInterface { hasFailed: boolean; errorMessage: string }`,
+		},
+		{
+			name:   "what a hook answers, named a Result",
+			source: `export interface UseUploadResult { hasFailed: boolean; errorMessage?: string }`,
+		},
+		{
+			name:   "what a hook answers, alone in a Result",
+			source: `export interface UseSaveResult { hasFailed: boolean }`,
+		},
+		{
+			name:   "a hook's own type",
+			source: `export type UseUpload = () => { hasFailed: boolean; errorMessage?: string };`,
+		},
+		{
+			name:   "a conversation",
+			source: `export interface Conversation { messages: string[]; hasFailed: boolean; errorMessage?: string }`,
+		},
+		{
+			name: "a Result's flag whose other piece holds more",
+			source: `export interface MergeResult { isOk: boolean }
+export interface MergeResult { commit: string }`,
+		},
+		{
+			name: "a thing by its other piece",
+			source: `export interface Parcel { id: string }
+export interface Parcel { hasFailed: boolean; errorMessage?: string }`,
+		},
+		{
+			name: "a name with nothing missing behind it",
+			source: `type OrderId = string;
+export interface PlacedOrder { hasFailed: boolean; orderId: OrderId; error?: string }`,
+		},
 		{
 			name:     "a row whose flag is no question",
 			source:   `export interface JobRow { id: string; succeeded: boolean }`,
@@ -349,7 +553,7 @@ func TestConsistencyNoBooleanOutcomeLeavesOrdinaryState(test *testing.T) {
 		},
 		{
 			name:   "TanStack Query's two sides of one settled state",
-			source: `export interface QueryReply { isError: boolean; error?: Error; data?: string; isSuccess: boolean }`,
+			source: `export interface QueryReply { isError: boolean; error?: Error; isSuccess: boolean }`,
 		},
 		{
 			name:   "TanStack Query's loading",
@@ -489,7 +693,7 @@ Local.output({ isSuccessful: Schema.boolean() });`,
 		},
 		{
 			name:   "a job a function finds",
-			source: `export declare function getJob(): Promise<{ id: string; hasFailed: boolean; errorMessage: string }>;`,
+			source: `export declare function getJob(): Promise<{ id: string; hasFailed: boolean; error: string }>;`,
 		},
 		{
 			name:   "a question a function answers",
@@ -532,14 +736,14 @@ func TestConsistencyNoBooleanOutcomeNamesTheShapeAndASuggestion(test *testing.T)
 	}{
 		{"a function", `export declare function saveOrder(): Promise<{ isSuccessful: boolean }>;`,
 			[]string{"the return type of saveOrder holds", "SaveOrderOutcomeType"}},
-		{"an arrow a const holds", `export const saveOrder = (): { isSuccessful: boolean } => ({ isSuccessful: true });`,
+		{"an arrow a const holds", `export const saveOrder = (): { isOk: boolean } => ({ isOk: true });`,
 			[]string{"the return type of saveOrder holds", "SaveOrderOutcomeType"}},
 		{"a function with no name", `export default (): { isSuccessful: boolean } => ({ isSuccessful: true });`,
-			[]string{"a function's return type holds", "Suggested name: OutcomeType."}},
+			[]string{"a function's return type holds"}},
 		{"a schema", `export const SaveOutputSchema = Schema.output({ isSuccessful: Schema.boolean() });`,
 			[]string{"schema SaveOutputSchema holds", "Suggested name: SaveOutcomeType."}},
 		{"a schema with no name", `export const all = [Schema.output({ isSuccessful: Schema.boolean() })];`,
-			[]string{"an output schema holds", "Suggested name: OutcomeType."}},
+			[]string{"an output schema holds"}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -550,6 +754,67 @@ func TestConsistencyNoBooleanOutcomeNamesTheShapeAndASuggestion(test *testing.T)
 				if message := result.Diagnostics[0].Message.Description; !strings.Contains(message, want) {
 					test.Errorf("got %q, want it to say %q", message, want)
 				}
+			}
+		})
+	}
+}
+
+// An interface is judged with the pieces another file declares, for a flag that would be alone and for the thing it
+// describes.
+func TestConsistencyNoBooleanOutcomeReadsAnInterfacesPiecesInOtherFiles(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name   string
+		source string
+		piece  string
+	}{
+		{"a flag alone", `export interface MergeResult { isOk: boolean }`, `interface MergeResult { commit: string }`},
+		{"a thing", `export interface Parcel { isOk: boolean; error?: string }`, `interface Parcel { id: string }`},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := fieldNameFixture(row.source)
+			files["Piece.ts"] = "export {};\ndeclare module './subject' {\n    " + row.piece + "\n}\n"
+			result := rule_testing.RunTypedFiles(test, ConsistencyNoBooleanOutcome, files, "subject.ts")
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// Where there is no name to make a suggestion from, or the type has the one that would be suggested, the message ends
+// without one.
+func TestConsistencyNoBooleanOutcomeSuggestsOnlyANameItCanMake(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{"a default export", `export default (): { ok: boolean } => ({ ok: true });`, ""},
+		{"a default export with an error", `export default (): { ok: boolean; error?: string } => ({ ok: true });`, ""},
+		{"a callback", `[1].map((): { ok: boolean } => ({ ok: true }));`, ""},
+		{"a quoted method", `export class Post { 'send-now'(): { ok: boolean } { return { ok: true }; } }`, ""},
+		{"a private method", `export class Post { #send(): { ok: boolean } { return { ok: true }; } }`, "Send"},
+		{"a leading underscore", `export const _again = (): { ok: boolean } => ({ ok: true });`, "Again"},
+		{"an Output", `export interface SaveOutput { ok: boolean; error?: string }`, "Save"},
+		{"an Outcome", `export interface SaveOutcome { ok: boolean }`, "Save"},
+		{"the word Outcome alone", `export interface Outcome { ok: boolean }`, ""},
+		{"the name it would suggest", `export type SaveOutcomeType = { ok: boolean; error?: string };`, ""},
+		{"an interface already called so", `export interface SaveOutcomeType { ok: boolean }`, ""},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(
+				test, ConsistencyNoBooleanOutcome, fieldNameFixture(row.source), "subject.ts")
+			if len(result.Diagnostics) != 1 {
+				test.Fatalf("got %d findings, want 1", len(result.Diagnostics))
+			}
+			message := result.Diagnostics[0].Message.Description
+			if row.want == "" && (strings.Contains(message, "Suggested name") || !strings.HasSuffix(message, "it.")) {
+				test.Errorf("got %q, want it to end without a suggestion", message)
+			}
+			if row.want != "" && !strings.HasSuffix(message, " Suggested name: "+row.want+"OutcomeType.") {
+				test.Errorf("got %q, want it to suggest %sOutcomeType", message, row.want)
 			}
 		})
 	}
@@ -575,5 +840,32 @@ func TestConsistencyNoBooleanOutcomeReadsAnInheritedOptionalFieldWithoutStrictNu
 export interface SendReply extends BaseReply { success: boolean; error?: string }`)
 	files["tsconfig.json"] = strings.Replace(files["tsconfig.json"], `"strict": true`, `"strict": false`, 1)
 	result := rule_testing.RunTypedFiles(test, ConsistencyNoBooleanOutcome, files, "subject.ts")
+	rule_testing.ExpectFindings(test, result, "booleanOutcome")
+}
+
+// Without strict null checks a type leaves out the null it is written with, so the field is read as written.
+func TestConsistencyNoBooleanOutcomeReadsAWrittenNullWithoutStrictNullChecks(test *testing.T) {
+	test.Parallel()
+	files := fieldNameFixture(`interface BaseReply { orderId: string | null }
+export interface SendReply extends BaseReply { success: boolean; couponId: string | null; error?: string }`)
+	files["tsconfig.json"] = strings.Replace(files["tsconfig.json"], `"strict": true`, `"strict": false`, 1)
+	result := rule_testing.RunTypedFiles(test, ConsistencyNoBooleanOutcome, files, "subject.ts")
+	rule_testing.ExpectFindings(test, result, "booleanOutcome")
+}
+
+// Without a checker each field is read as it is written.
+func TestConsistencyNoBooleanOutcomeReadsWrittenFieldsWithoutAChecker(test *testing.T) {
+	test.Parallel()
+	for _, source := range []string{
+		`export interface Upload { hasFailed: boolean; errorMessage?: string; retry(): string | null }`,
+		`export interface Asset { get path(): string; hasFailed: boolean; errorMessage?: string }`,
+		`export interface UploadControls { hasFailed: boolean; clearError?: () => void }`,
+		`export interface LogView { hasFailed: boolean; showErrors: boolean }`,
+		`export interface JobChanges { hasFailed?: boolean; errorMessage?: string }`,
+	} {
+		rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyNoBooleanOutcome, outcomeFile, source))
+	}
+	result := rule_testing.Run(test, ConsistencyNoBooleanOutcome, outcomeFile,
+		`export interface StopReply { success: boolean; error?: string; orderId: string | null; retry?(): void }`)
 	rule_testing.ExpectFindings(test, result, "booleanOutcome")
 }
