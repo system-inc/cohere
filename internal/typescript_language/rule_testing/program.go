@@ -605,11 +605,13 @@ func runTypedFilesOnce(
 	if isSwept(sourceFile.Text()) {
 		return fixtureRun{result: judged}
 	}
-	sweepComments(test, judged, func(source string) Result {
+	again := func(source string) Result {
 		swept := maps.Clone(files)
 		swept[subjectFileName] = source
 		return runTypedFilesOnce(test, bindAt, swept, subjectFileName, setup, form, ruleSettings).result
-	})
+	}
+	sweepComments(test, judged, again)
+	sweepSilencedCode(test, judged, again)
 	expectEachFixParses(test, sourceFile, diagnostics)
 	expectTheGuardIsRight(test, sourceFile, reported, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)

@@ -160,8 +160,18 @@ func (layout *Layout) Carry(fixed *Layout, comment int, position int) []Carried 
 }
 
 // placesOf is where the code offset bytes into old, a line before some repairs, stands on the line after of layout.
-// Where a repair changed the code itself it is the start of every word on the line, since any may be the code.
+// Where a repair changed the code itself it is the start of every word on the line, since any may be the code. How far
+// the line is indented says nothing of its code.
 func (layout *Layout) placesOf(old string, offset int, after span) []int {
+	if indentation := indentationOf(old); offset >= indentation {
+		after.start += indentationOf(layout.text[after.start:after.end])
+		return layout.placesOfCode(old[indentation:], offset-indentation, after)
+	}
+	return layout.placesOfCode(old, offset, after)
+}
+
+// placesOfCode is placesOf by the bytes the two lines share.
+func (layout *Layout) placesOfCode(old string, offset int, after span) []int {
 	now := layout.text[after.start:after.end]
 	same := 0
 	for same < min(len(old), len(now)) && old[same] == now[same] {
@@ -184,6 +194,11 @@ func (layout *Layout) placesOf(old string, offset int, after span) []int {
 		}
 	}
 	return places
+}
+
+// indentationOf is how many blanks line starts with.
+func indentationOf(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " \t"))
 }
 
 // candidates is which of fixed's comments may be the one at index: each that says the same, or says it with something

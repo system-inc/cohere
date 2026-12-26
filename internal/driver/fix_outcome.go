@@ -25,6 +25,8 @@ type fixOutcome struct {
 	lineEndings *crlfFiles
 	// held is the repairs held back.
 	held []heldRepair
+	// hasOldHolds is whether a fix is held in a file the round wrote, so held leaves it out or says where it stood.
+	hasOldHolds bool
 	// crashes is what crashed, on the files as the round found them and on what its fixes made of them.
 	crashes []runCrash
 	// withheld is the files outside the write scope with a repair, and outsideRepository how many repairs each

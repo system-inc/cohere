@@ -12,8 +12,8 @@ func (round *fixRound) settle() {
 	// A speculative result stands for a file only where the parallel pass below would have computed the
 	// same one: no proposal, and the bytes the walk read. The rest are formatted here, as before.
 	speculated := round.speculation.keepable(round.proposed.byFileName, round.graph)
-	silenced := newSilencedCode(round.result.Silenced, typedRules(round.rules))
-	transform := silenced.holding(round.transform)
+	round.silenced = newSilencedCode(round.result.Silenced, typedRules(round.rules))
+	transform := round.silenced.holding(round.transform)
 	// Every other text it holds goes, before the guard builds the program over the fixes.
 	round.speculation = nil
 	if round.early != nil {
@@ -29,7 +29,7 @@ func (round *fixRound) settle() {
 	round.judged = &judgedFiles{files: map[string]edit.SettledFile{}}
 	attempts := settleInParallel(round.fileNames, speculated, round.write, func() fileSettler {
 		asked := newRelinter(round.graph, round.rules, round.crashes.add)
-		asked.silenced = silenced
+		asked.holdLater, asked.silenced = round.holdLater, round.silenced
 		relint := asked.proposals
 		return fileSettler{
 			// A file a rule fixed waits for the guard. One only formatted is written as soon as every file is settled.
@@ -83,10 +83,26 @@ func (round *fixRound) settle() {
 	}
 }
 
+// holdLater takes a file a pass after the walk's held a fix in, from any of the workers.
+func (round *fixRound) holdLater(fileName string) {
+	round.heldLater.Store(fileName, true)
+}
+
+// holdsInWhatItWrote is whether a fix is held in a file the round wrote. Its finding was made over the text before, or
+// by a pass whose findings nobody says.
+func (round *fixRound) holdsInWhatItWrote() bool {
+	return slices.ContainsFunc(round.results, func(result edit.FileResult) bool {
+		_, isHeldLater := round.heldLater.Load(result.FileName)
+		return result.Changed && (isHeldLater || slices.ContainsFunc(round.outcome.held, func(repair heldRepair) bool {
+			return repair.fileName == result.FileName
+		}))
+	})
+}
+
 // judge has the guard judge every file a rule fixed, and writes what it lets through.
 func (round *fixRound) judge() error {
 	if len(round.judged.files) > 0 {
-		round.guard.settleAgainWith(round.rules, round.crashes.add, round.proposed.propose)
+		round.guard.settleAgainWith(round.rules, round.crashes.add, round.silenced, round.proposed.propose)
 		holds, judgeError := round.guard.judge(round.results, round.judged, round.aliases, round.write)
 		if judgeError != nil {
 			return judgeError
