@@ -333,6 +333,7 @@ So are these, where the data is somebody else's and the rule doesn't see it:
   `for(const member of table.values()) member.name = ''`. Only what is handed to a helper is followed there;
 - a name that may also hold something new, whichever it holds at the call, and one written by a pattern, by a loop's head,
   by `??=` or by `&&=`, `lines &&= expand(lines)`;
+- a value that comes from very many names written from each other, sixty in one loop, which may be followed only in part;
 - a copy given some new member, written in or by its key, where the helper changes another;
 - a direct write to React's state, `cart.items.push(item)` in the component that holds it, where no helper is handed it;
 - React's state from a hook that another file exports under a name of its own, neither `useState` nor `useReducer`;
