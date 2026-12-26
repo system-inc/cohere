@@ -189,8 +189,34 @@ It's still reported where somebody could do better:
   `node_modules`. Write the type there;
 - the library has another overload that wants a type back. TypeScript passes over that one for a function that gives
   `any`. Write the type on the function, `(context): string => ...`, and it's taken;
+- the library takes any function and gives it back as it came, `memoize<T extends (...given: any[]) => any>(work: T): T`,
+  as helpers for mocks and tables do too. Whoever calls it gets the `any` it returns;
 - the function stands in a table under `satisfies`, which leaves it its own type. A type written on it reaches whoever
   calls it.
+
+**What this lets go.** A library may want `any` back and hand the result on under a type of its own. Cohere doesn't say
+then that the value was never checked:
+
+```ts
+// The library's own: interface Transformer { from: (value: any) => any }
+// and column<T>(name: string, transformer?: Transformer): Column<T>
+const price: Transformer = { from: (value) => value ?? 0 }; // quiet, and the database gives text
+const postage = column<number>('postage', price);
+```
+
+Everybody who reads `postage` is told that it's a number. A check inside the function helps:
+
+```ts
+const price: Transformer = {
+    from: (value: unknown) => {
+        if (typeof value !== 'string') throw new Error('not a price');
+        return Number(value);
+    },
+};
+```
+
+The same goes for a loader, `load: () => Promise<any>`, given an `async` function. Where the library writes
+`load: () => Promise<Row>`, an unchecked value is reported.
 
 ## Known limits
 

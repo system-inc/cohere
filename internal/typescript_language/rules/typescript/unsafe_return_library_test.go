@@ -61,12 +61,16 @@ export declare function heldOver<T extends Handler>(name: string, handler: T): T
 export declare function heldOver<T extends Handler>(handler: T): T;
 export interface Mock<F extends (...given: any[]) => any> { (...given: Parameters<F>): ReturnType<F> }
 export declare function mock<F extends (...given: any[]) => %>(implementation: F): Mock<F>;
+export interface Transformer { from: (value: any) => % }
+export interface Column<T> { readonly name: string; readonly held: T }
+export declare function column<T>(name: string, transformer?: Transformer): Column<T>;
+export declare function loader(options: { load: () => Promise<%> }): void;
 `
 
 // unsafeReturnLibraryOpening is what each program below stands after.
 const unsafeReturnLibraryOpening = `import { router, Box, Client, Server } from 'router';
-import { heldTable, heldPair, heldBeside, heldOver, mock } from 'router';
-import type { Handler, Options, Twice } from 'router';
+import { heldTable, heldPair, heldBeside, heldOver, mock, column, loader } from 'router';
+import type { Handler, Options, Transformer, Twice } from 'router';
 declare const flag: boolean;
 declare const loose: any[];
 declare const loaded: Promise<any>;
@@ -263,6 +267,14 @@ func TestNoUnsafeReturnReportsAnAnyALibraryHandsBack(test *testing.T) {
 	for shape, row := range map[string]struct{ source, reported string }{
 		"two returns":        {"const same = router.held(" + twoReturns + ");", two},
 		"two returns, async": {"const same = router.held(async " + twoReturns + ");", two},
+		"two unlike returns": {
+			"const same = router.held((context) => { if (flag) { return { isKnown: false }; } return context.name; });",
+			"return context.name;",
+		},
+		"a mock, two unlike returns": {
+			"const same = mock((context) => { if (flag) { return { isKnown: false }; } return context.name; });",
+			"return context.name;",
+		},
 		"three returns": {
 			"const same = router.held((context) => { if (flag) { return context.count; } " +
 				"if (context.last) { return ''; } return context.name; });", two,
@@ -295,6 +307,39 @@ func TestNoUnsafeReturnReportsAnAnyALibraryHandsBack(test *testing.T) {
 		test.Run(shape, func(test *testing.T) {
 			test.Parallel()
 			expectUnsafeReturn(test, unsafeReturnLibraryFiles(row.source, "any"), row.reported, nil)
+		})
+	}
+}
+
+// TestNoUnsafeReturnLetsGoWhatALibraryHandsOn: a library may want `any` back of a function and hand the result on under
+// a type of its own. Nobody hears then that the value was never checked, and the rule is quiet of it on purpose
+// (#e48t363). The page says so, and that a check inside the function helps. Where the library wants a type, it's
+// reported.
+func TestNoUnsafeReturnLetsGoWhatALibraryHandsOn(test *testing.T) {
+	test.Parallel()
+	const postage = " const postage = column<number>('postage', price);"
+	const row = "{ name: string }"
+	for name, each := range map[string]struct{ source, wanted, reported string }{
+		"a column": {"const price: Transformer = { from: (value) => value ?? 0 };" + postage, "any", ""},
+		"a column, a number wanted": {
+			"const price: Transformer = { from: (value) => value ?? 0 };" + postage, "number", "value ?? 0",
+		},
+		"a column, checked inside": {
+			"const price: Transformer = { from: (value: unknown) => { " +
+				"if (typeof value !== 'string') { throw new Error('not a price'); } return Number(value); } };" +
+				postage,
+			"any", "",
+		},
+		"an async loader":               {"loader({ load: async () => loose[0] });", "any", ""},
+		"an async loader, a row wanted": {"loader({ load: async () => loose[0] });", row, "loose[0]"},
+		"an async loader of a promise":  {"loader({ load: async () => loaded });", "any", ""},
+		"an async loader of a promise, a row wanted": {
+			"loader({ load: async () => loaded });", row, "loaded",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectUnsafeReturn(test, unsafeReturnLibraryFiles(each.source, each.wanted), each.reported, nil)
 		})
 	}
 }

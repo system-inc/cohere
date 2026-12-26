@@ -11,8 +11,11 @@ import (
 
 // isUnsafeReturnAskedForByLibrary is whether function stands where a library writes `any` as what it wants back, as in
 // `router.get('/count', (context) => context.count)` against `handler: (context: any) => any` (#e48t363). Nobody is
-// told of a type there, and whoever writes the function has no better one to give. One that writes a type of its own is
-// left to the rest of the rule.
+// told of a type by that, and whoever writes the function has no better one to give. One that writes a type of its own
+// is left to the rest of the rule.
+//
+// A library may hand the result on under a type of its own, as `column<number>('postage', { from: (value) => value })`
+// does. Somebody is told of a type then, and the rule is quiet of it. Its page says so.
 //
 // Where a place wants one of several functions, each has to want `any`. A library may call it as any of them.
 //
