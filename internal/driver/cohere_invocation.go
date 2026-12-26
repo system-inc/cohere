@@ -213,6 +213,10 @@ type cohereInvocation struct {
 	// afterSettings is told when the run has read every settings file and has yet to declare one as an input. Only a
 	// test sets it, to delete a file at that very moment.
 	afterSettings func()
+	// libraryParses is the parse of TypeScript's own library files every program the run builds shares, nil for each
+	// program to parse them itself. Only a test sets it, since a test binary runs cohere thousands of times in one
+	// process and those files are compiled into it.
+	libraryParses *program.LibraryParses
 }
 
 // newCohereInvocation is a run's state before anything has run: the streams it was handed, the verdict descriptor main

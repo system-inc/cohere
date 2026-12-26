@@ -119,6 +119,7 @@ func runtimeFixHoldBeforeFix(
 				Roots:                 programRoots,
 				ProjectFileNames:      projectFileNamesOf(graph),
 				ContentPack:           openContentPack(invocation, location.Root),
+				LibraryParses:         invocation.libraryParses,
 			})
 			if buildError != nil {
 				return runtimeFixHold{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(),
