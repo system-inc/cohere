@@ -62,7 +62,6 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 		// (#vjfs45f). The two sets are kept apart, so neither declaration is judged by the other's reading.
 		var published map[string]bool
 		var fileUses map[*ast.Symbol]bool
-		var programUses map[*ast.Symbol]bool
 		usedAtRuntime := func(node *ast.Node) bool {
 			if published == nil {
 				published = ambientPublishedNames(file)
@@ -78,10 +77,7 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 				}
 				return fileUses[symbol]
 			}
-			if programUses == nil {
-				programUses = ambientRuntimeUses(ruleContext, ruleContext.Program.SourceFiles())
-			}
-			return programUses[symbol]
+			return ambientProgramUsesOf(ruleContext, ruleContext.Program)[symbol]
 		}
 		reportDeclaration := func(node *ast.Node) {
 			if declared(node) && node.Name() != nil && ruleContext.TypeChecker != nil && usedAtRuntime(node.Name()) {
@@ -422,6 +418,24 @@ func ambientPublishedNames(file *ast.SourceFile) map[string]bool {
 	}
 	walk(file.AsNode(), false)
 	return published
+}
+
+// ambientProgramUses holds, for each checker, what every name of the program stands for where it is used at runtime.
+// Every file a checker judges reads the one answer, so the program's names are resolved once for a checker and not once
+// for each file that publishes a `declare`.
+var ambientProgramUses = rule.NewCheckerMemo("ambientProgramUses", func() *map[*ast.Symbol]bool {
+	return new(map[*ast.Symbol]bool)
+})
+
+// ambientProgramUsesOf is program's on ruleContext's checker, worked out when first asked. It is kept only once it is
+// whole, so a walk that ends in the middle leaves the next file to start again. It takes no lock: a checker is held by
+// one worker for as long as a rule judges a file on it (Graph.CheckerForFile).
+func ambientProgramUsesOf(ruleContext rule.Context, program rule.Program) map[*ast.Symbol]bool {
+	uses := ambientProgramUses.For(program, ruleContext.TypeChecker)
+	if *uses == nil {
+		*uses = ambientRuntimeUses(ruleContext, program.SourceFiles())
+	}
+	return *uses
 }
 
 // Scan real expression uses across files, including import aliases. Skip
