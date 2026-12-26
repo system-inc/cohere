@@ -21,11 +21,10 @@ func spentFiles() map[string]string {
 	return map[string]string{
 		"tsconfig.json": strings.Replace(minimalConfiguration, `"noEmit": true`,
 			`"noEmit": true, "skipLibCheck": true`, 1),
-		"deep.d.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\nexport type TooDeep = Deep<5000>;\n",
-		"a.ts": "import type { TooDeep } from './deep';\nexport interface FirstInterface { readonly held: TooDeep }\n",
-		"b.ts": "import type { TooDeep } from './deep';\nexport interface SecondInterface { readonly held: TooDeep }\n",
-		"c.ts": "export const plain = 1;\n",
+		"deep.d.ts": deepType + "export type TooDeep = Deep<5000>;\n",
+		"a.ts":      "import type { TooDeep } from './deep';\nexport interface FirstInterface { readonly held: TooDeep }\n",
+		"b.ts":      "import type { TooDeep } from './deep';\nexport interface SecondInterface { readonly held: TooDeep }\n",
+		"c.ts":      "export const plain = 1;\n",
 	}
 }
 
@@ -119,7 +118,7 @@ func TestAWalkAfterAFixIsHandedNothingOfOneTheCheckerGaveUpIn(test *testing.T) {
 	const plain = "export interface FirstInterface { readonly held: string }\n"
 	files := spentFiles()
 	deep := files["deep.d.ts"]
-	files["deep.d.ts"] = strings.Replace(deep, "Deep<5000>", "Deep<50>", 1)
+	files["deep.d.ts"] = strings.Replace(deep, "Deep<5000>", "Deep<20>", 1)
 	root := writeProject(test, files)
 	earlier := spentGraph(test, root)
 	_, _, saved := walkSpent(test, earlier, earlier.ProjectFiles(), nil)
@@ -167,7 +166,7 @@ func TestALaterWalkOfAGraphThatGaveUpLeavesNothing(test *testing.T) {
 func TestARunTheCheckerAnsweredInFullLeavesEveryFile(test *testing.T) {
 	test.Parallel()
 	files := spentFiles()
-	files["deep.d.ts"] = strings.Replace(files["deep.d.ts"], "Deep<5000>", "Deep<50>", 1)
+	files["deep.d.ts"] = strings.Replace(files["deep.d.ts"], "Deep<5000>", "Deep<20>", 1)
 	root := writeProject(test, files)
 	graph := spentGraph(test, root)
 	ended, _, recorded := walkSpent(test, graph, graph.ProjectFiles(), nil)
@@ -184,19 +183,10 @@ func TestARunTheCheckerAnsweredInFullLeavesEveryFile(test *testing.T) {
 // rule that waited on the read ended on its file, and it must end there again, with nothing changed.
 func TestAPartReadOnSpentTypesIsNotKept(test *testing.T) {
 	test.Parallel()
-	var costly strings.Builder
-	costly.WriteString("import type { Grown, Size } from './Grown';\n")
-	for index := range allowanceTypes {
-		fmt.Fprintf(&costly, "export interface Tag%d { readonly held: string }\n", index)
-		fmt.Fprintf(&costly, "export declare const costly%d: Grown<Size, Tag%d>;\n", index, index)
-	}
 	project := newKeptProject(test, map[string]string{
-		"Asks.ts":   fmt.Sprintf("export const ask = 'costly%d';\n", allowanceTypes-1),
-		"Costly.ts": costly.String(),
-		"Grown.ts": "export type Grown<Size extends number, Of, Held extends unknown[] = []> = " +
-			"Held['length'] extends Size ? Held : " +
-			"Grown<Size, Of, [...{ [Index in keyof Held]: Held[Index] }, Of]>;\n" +
-			"export type Size = 700;\n",
+		"Asks.ts":  "export const ask = 'given';\n",
+		"Deep.ts":  deepType,
+		"Given.ts": "import type { Deep } from './Deep';\nexport declare const given: Deep<5000>;\n",
 	})
 	for _, step := range []string{"the first walk", "a walk with nothing changed"} {
 		// No file is called this. It has the harness hand back a walk a rule ended in.
@@ -222,9 +212,7 @@ func TestAnOutsidePartOfATypeAlreadyGivenUpIsNotKept(test *testing.T) {
 		"Asks.ts": "import type { color } from 'shelf';\nexport type Painted = typeof color;\n" +
 			"export const ask = 'color';\n",
 		"node_modules/shelf/package.json": "{ \"name\": \"shelf\", \"types\": \"index.d.ts\" }\n",
-		"node_modules/shelf/index.d.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n" +
-			"export declare const color: Deep<5000>;\n",
+		"node_modules/shelf/index.d.ts":   deepType + "export declare const color: Deep<5000>;\n",
 	})
 	project.isSingle = true
 	project.before = func(graph *program.Graph) {
@@ -324,7 +312,7 @@ func TestAFileCheckedAfterTheCheckGaveUpIsCheckedAgain(test *testing.T) {
 			}
 			before := project.types
 			errors, ended := project.run()
-			if fmt.Sprint(errors) != "[a.ts TS2589]" || len(ended) != 0 || project.isReused != isReusing {
+			if fmt.Sprint(errors) != "[a.ts TS5114]" || len(ended) != 0 || project.isReused != isReusing {
 				test.Fatalf("the check raised %v, replaying: %t, and the rule ended on %v, want a.ts's error alone",
 					errors, project.isReused, ended)
 			}
@@ -336,7 +324,7 @@ func TestAFileCheckedAfterTheCheckGaveUpIsCheckedAgain(test *testing.T) {
 				project.types = before
 			}
 			project.write("a.ts", plain)
-			if errors, _ := project.run(); fmt.Sprint(errors) != "[b.ts TS2589]" {
+			if errors, _ := project.run(); fmt.Sprint(errors) != "[b.ts TS5114]" {
 				test.Errorf("with a.ts mended the check raised %v, want b.ts's error, as with no cache", errors)
 			}
 		})
