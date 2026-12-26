@@ -528,6 +528,10 @@ Each is a missed finding, never a false one.
     `produce` is handed by its name. Give the parameter the library's type, `state: Draft<BoardType>`. A type of the
     project's own that takes `readonly` off is no draft, since `MutatedType` says it there.
 
+    A package's helper type for this, `type Writable<T> = { -readonly [Key in keyof T]: T[Key] }`, counts as well, though
+    no library made a draft: `close(order: Writable<OrderType>)` says of its caller's order that it'll be written to, as
+    `MutatedType` does. Only where the function is a helper are its calls still judged.
+
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
 - **A parameter the function gives another value** anywhere, `stops = stops ?? []`: a write may land in the new one. A
