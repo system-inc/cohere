@@ -254,7 +254,7 @@ func archiveWorktree(mainCheckout string, base string, path string, room archive
 		return "", flushError
 	}
 	if takeOutError := takeOutWorktree(mainCheckout, path, true, deletionBeforeReturning,
-		stillAsArchived(checkouts)); takeOutError != nil {
+		stillAsArchived(checkouts), nil); takeOutError != nil {
 		return "", fmt.Errorf("its archive is kept, at %s: %w", place, takeOutError)
 	}
 	return place, nil

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/project"
@@ -23,10 +24,11 @@ import (
 //  1. Make a folder for this attempt in leavingFolderName, beside the worktree and so on its volume, and lock it. The
 //     lock goes with the steward that holds it, however it ends.
 //  2. Rename the worktree into it, whole: a link to a shared submodule and a copy of its own go in the same rename.
-//     Then tell git where each checkout is now.
+//     Then tell git where each checkout is now. A retirement asks right before the rename whether the worktree is
+//     still idle, holding git's registrations as it asks (moveCheckouts).
 //  3. Look at it there once more, where nobody reaches it by its path any longer (lastLook): first whether a program
-//     stands in it, then, once none does, whether it is still what let it go. When a program does, or it isn't, rename
-//     it back.
+//     stands in it, then, once none does, whether it is still what let it go, and for a retirement whether it is idle
+//     still. When a program does, or it isn't, rename it back.
 //  4. Rename the attempt to end in goingSuffix. That name is the decision to delete, and a rename is never half done.
 //  5. Have git forget it, which touches no file, since the place git was told is gone since step 4.
 //  6. Delete it. `worktree remove` and `worktree archive` do so before they return, for the one they were asked for. A
@@ -36,6 +38,11 @@ import (
 // Stopped before step 4 it is whole, in its place or out of it, and the next steward puts it back (finishRemovals),
 // where it is judged as any other. Stopped after, the next steward has the deleter finish it. Nothing in
 // leavingFolderName sits where a named worktree does, so none is counted, moved, retired or archived there.
+//
+// Whoever asks for a worktree by its name while it is being retired keeps it. The name's own steward marks it active
+// (markAskedFor), then fetches, which takes git's registrations, and only then looks whether it stands. So a retirement
+// that asks after the mark leaves it in its place, and one that asked before has it out by the time that steward looks,
+// which waits for it (waitUntilDecided) with the mark there for the last look to find.
 
 // leavingFolderName is the folder worktrees leave through, beside the named worktrees.
 const leavingFolderName = ".cohere-wt-leaving"
@@ -76,10 +83,12 @@ type registeredCheckout struct {
 
 // worktreeRemoval takes one checkout out: the folder at path, named name in its attempt in leaving, with every checkout
 // in it, itself first. copied is whether it is a submodule's own copy. look is asked once it is out of its place and no
-// program stands in it, and is why it isn't to go after all. needsTold is whether it stands where nobody can tell if
-// one does (nobodyIn). deletion is who deletes its files, this removal unless it is deletionInBackground. standing
-// reads where programs stand, workingFolders when it is nil, as it is but in a test. reached, nil but in a test, is
-// told each step and stops the removal there, as a steward that ends there does, by returning an error.
+// program stands in it, and is why it isn't to go after all. idle, nil but for a retirement, is asked right before it
+// leaves its place and again after look, and is why it isn't idle any more: a removal asked for by name never waits for
+// that. needsTold is whether it stands where nobody can tell if a program does (nobodyIn). deletion is who deletes its
+// files, this removal unless it is deletionInBackground. standing reads where programs stand, workingFolders when it is
+// nil, as it is but in a test. reached, nil but in a test, is told each step and stops the removal there, as a steward
+// that ends there does, by returning an error.
 type worktreeRemoval struct {
 	path      string
 	name      string
@@ -87,6 +96,7 @@ type worktreeRemoval struct {
 	checkouts []registeredCheckout
 	copied    bool
 	look      func(moved string) error
+	idle      func(directory string) error
 	needsTold bool
 	deletion  fileDeletion
 	standing  func() ([]workingFolder, error)
@@ -130,6 +140,8 @@ func (removal worktreeRemoval) run() (bool, error) {
 	moved := filepath.Join(attempt, removal.name)
 	var stopped error
 	moveError := moveCheckouts(removal.path, moved, removal.checkouts, func() error {
+		return removal.takenBack(removal.path)
+	}, func() error {
 		stopped = removal.at(removalMoved)
 		return stopped
 	})
@@ -139,6 +151,10 @@ func (removal worktreeRemoval) run() (bool, error) {
 	if moveError != nil {
 		if _, statError := os.Lstat(moved); errors.Is(statError, fs.ErrNotExist) {
 			clearAttempt(attempt)
+			var refused *removalRefused
+			if errors.As(moveError, &refused) {
+				return false, refused
+			}
 			return false, fmt.Errorf("moving it out of its place: %w", moveError)
 		}
 		return false, removal.putBack(attempt, moveError)
@@ -193,7 +209,23 @@ func (removal worktreeRemoval) lastLook(moved string, stood string) (error, erro
 	if stopped := removal.at(removalAsked); stopped != nil {
 		return nil, stopped
 	}
-	return removal.look(moved), nil
+	if lookError := removal.look(moved); lookError != nil {
+		return lookError, nil
+	}
+	// Last, since the look above reads every file and takes the longest, and its owner may ask for it meanwhile.
+	return removal.takenBack(moved), nil
+}
+
+// takenBack is why the worktree, now at directory, isn't idle any more, nil when it is, and for a removal that doesn't
+// ask.
+func (removal worktreeRemoval) takenBack(directory string) error {
+	if removal.idle == nil {
+		return nil
+	}
+	if idleError := removal.idle(directory); idleError != nil {
+		return &removalRefused{reason: idleError.Error()}
+	}
+	return nil
 }
 
 // nobodyIn refuses when a program of this account stands in one of places, asking times times: one that ended as it was
@@ -206,8 +238,9 @@ func (removal worktreeRemoval) lastLook(moved string, stood string) (error, erro
 // Most who edit a worktree stand elsewhere and write by its whole path, so they are never seen here, and what they save
 // is kept otherwise. Saved and not committed, it shows in git's status, and committed and not landed, the commit shows:
 // a retirement and `remove` refuse either, and an archive holds both. Committed and landed, origin/main holds it, so
-// nothing is lost with the worktree. A make's retirement waits worktreeIdleAfter as well, counted from git's own files
-// and steward's marker, which a commit touches and a save alone doesn't. `remove`, asked for by name, doesn't wait.
+// nothing is lost with the worktree. A make's retirement waits worktreeIdleAfter as well (stillIdle), counted from
+// git's own files and steward's marker, which a commit touches and a save alone doesn't. `remove`, asked for by name,
+// doesn't wait.
 //
 // After the rename a write by the old path fails, or makes a new folder there, which no removal touches. A worktree
 // that is to go back then finds its place taken, and stays whole where it is, named by every steward until somebody
@@ -326,11 +359,19 @@ func holdAttempt(attempt string) (func(), bool, error) {
 
 // moveCheckouts renames the folder at from to to, where nothing may stand, and tells each repository where its checkout
 // is now, holding every repository's registrations: between the two git reads a registration that names nothing, and
-// would prune it. renamed, when it isn't nil, is called between the two and stops it there with an error.
-func moveCheckouts(from string, to string, checkouts []registeredCheckout, renamed func() error) error {
+// would prune it. before, when it isn't nil, is called right before the rename, with the registrations held, and leaves
+// the folder in its place with an error. renamed, when it isn't nil, is called between the two and stops it there with
+// one.
+func moveCheckouts(from string, to string, checkouts []registeredCheckout, before func() error,
+	renamed func() error) error {
 	return holdingEach(repositoriesOf(checkouts), func() error {
 		if _, statError := os.Lstat(to); !errors.Is(statError, fs.ErrNotExist) {
 			return errors.Join(fmt.Errorf("something stands at %s", to), statError)
+		}
+		if before != nil {
+			if stays := before(); stays != nil {
+				return stays
+			}
 		}
 		if renameError := os.Rename(from, to); renameError != nil {
 			return renameError
@@ -374,7 +415,7 @@ func holdingEach(repositories []string, run func() error) error {
 // be.
 func (removal worktreeRemoval) putBack(attempt string, reason error) error {
 	moved := filepath.Join(attempt, removal.name)
-	if backError := moveCheckouts(moved, removal.path, removal.checkouts, nil); backError != nil {
+	if backError := moveCheckouts(moved, removal.path, removal.checkouts, nil, nil); backError != nil {
 		if _, statError := os.Lstat(moved); statError == nil {
 			return fmt.Errorf("%w; and it couldn't be put back, so it is whole at %s, and the next steward worktree "+
 				"puts it back: %w", reason, moved, backError)
@@ -634,11 +675,79 @@ func finishRemoval(mainCheckout string, attempt string, deletion fileDeletion) (
 		return "", checkoutsError
 	}
 	place := filepath.Join(filepath.Dir(mainCheckout), names[0])
-	if backError := moveCheckouts(moved, place, checkouts, nil); backError != nil {
+	if backError := moveCheckouts(moved, place, checkouts, nil, nil); backError != nil {
 		return "", fmt.Errorf("it holds a whole worktree, which can't be put back at %s: %w", place, backError)
 	}
 	clearAttempt(attempt)
 	return fmt.Sprintf("put %s back, whole: its removal was stopped before anything of it was deleted", place), nil
+}
+
+// undecidedWait is how long a make or a move waits for its worktree to be back in its place or gone for good. The last
+// look at one reads its every file and main's commits since it left, minutes on a busy disk.
+const undecidedWait = 10 * time.Minute
+
+// undecidedPoll is how often it looks again.
+const undecidedPoll = 20 * time.Millisecond
+
+// undecidedAttempts is each attempt the worktree whose place is path lies in, whole, with nothing decided on it yet. A
+// submodule's own copy lies in one under its worktree's name while the worktree stands, so it is no such attempt.
+func undecidedAttempts(path string) []string {
+	leaving := filepath.Join(filepath.Dir(path), leavingFolderName)
+	// Ignored: a folder that can't be read is named by finishRemovals.
+	entries, _ := os.ReadDir(leaving)
+	attempts := []string{}
+	for _, entry := range entries {
+		attempt := filepath.Join(leaving, entry.Name())
+		if !attemptPattern.MatchString(entry.Name()) || strings.HasSuffix(attempt, goingSuffix) ||
+			strings.HasSuffix(attempt, copySuffix) {
+			continue
+		}
+		if _, statError := os.Lstat(filepath.Join(attempt, filepath.Base(path))); statError == nil {
+			attempts = append(attempts, attempt)
+		}
+	}
+	return attempts
+}
+
+// waitUntilDecided returns once the worktree whose place is path is back there or gone for good, when another steward
+// has it out of its place for its last look: a make that went on would put a second worktree in the first one's place,
+// and that one couldn't go back. It marks the worktree where it lies (markAskedFor), so a retirement puts it back. One
+// whose steward ended meanwhile it puts back itself. After bound it stops waiting, with an error.
+func waitUntilDecided(mainCheckout string, path string, bound time.Duration) error {
+	if !filesLock {
+		// Where files can't be locked nobody can tell a stopped removal from one at work.
+		return nil
+	}
+	deadline := time.Now().Add(bound)
+	for said := false; ; {
+		if _, statError := os.Lstat(path); !errors.Is(statError, fs.ErrNotExist) {
+			return nil
+		}
+		held := false
+		for _, attempt := range undecidedAttempts(path) {
+			finished, finishError := finishRemoval(mainCheckout, attempt, deletionInBackground)
+			if finished != "" {
+				fmt.Fprintf(streams.Errors, "steward: %s\n", finished)
+			}
+			// One that can't be finished is named by finishRemovals, and the make goes on beside it.
+			held = held || finished == "" && finishError == nil
+		}
+		if !held {
+			return nil
+		}
+		markAskedFor(path)
+		if !said {
+			said = true
+			fmt.Fprintf(streams.Errors, "steward: %s is out of its place while another steward looks whether it may "+
+				"go; waiting until it is back or gone\n", path)
+			streams.Show(streams.Errors)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s has been out of its place for %s while another steward looks whether it may go, so "+
+				"this goes no further; ask again once it is back or gone", path, bound)
+		}
+		time.Sleep(undecidedPoll)
+	}
 }
 
 // leftForBackground says that what is in going, an attempt decided on that nobody holds, is deleted in the background:

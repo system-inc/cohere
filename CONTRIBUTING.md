@@ -267,9 +267,12 @@ A removal and a retirement refuse one holding a file git ignores that isn't a ca
 and say which file and what deletes it. A make says it once, and `worktree list` every time.
 Before it makes a new one, it retires up to three named worktrees whose work has landed, by patch id, so a
 commit brought home by cherry-pick counts, and that have stood untouched for two hours, the oldest first. Untouched
-means by git and by `steward`, which marks a worktree active at every command run in it. When 20 worktrees `steward`
-made stand on the machine (`COHERE_DEV_WORKTREE_CEILING`), it refuses to make another, naming the oldest idle ones to
-remove; worktrees made before it marked them don't count, and a move of one that stands is never refused.
+means by git and by `steward`, which marks a worktree active at every command run in it and each time it is asked for by
+name. That is asked again as one is taken out of its place and once more when it is out, so one its owner takes back
+meanwhile stands. An owner who asks for it while it is out waits until it is back, ten minutes at most. When 20
+worktrees `steward` made stand on the machine (`COHERE_DEV_WORKTREE_CEILING`), it refuses to make another, naming the
+oldest idle ones to remove; worktrees made before it marked them don't count, and a move of one that stands is never
+refused.
 
 `steward worktree archive <name>` archives a worktree nobody has touched for a week, whoever's it is, and takes it out
 once the archive is proven to restore it: its commits, its changes and its untracked files, compared file by file

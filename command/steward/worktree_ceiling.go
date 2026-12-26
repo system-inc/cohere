@@ -37,7 +37,8 @@ const worktreeCeilingVariable = "COHERE_DEV_WORKTREE_CEILING"
 const worktreeCeilingDefault = 20
 
 // worktreeIdleAfter is how long a landed worktree stands untouched by git before steward retires it: a hand moving
-// between units of work touches it within minutes, and one gone two hours has finished.
+// between units of work touches it within minutes, and one gone two hours has finished. A retirement asks it where it
+// judges the worktree, right before it takes it out of its place, and in the last look (stillIdle).
 const worktreeIdleAfter = 2 * time.Hour
 
 // worktreeOldestNamed is how many of the oldest idle worktrees a refusal at the ceiling names.
@@ -53,8 +54,9 @@ const worktreeRetiredAtMost = 3
 const stewardMadeMarker = "steward-made"
 
 // stewardActiveMarker is the file whose time steward sets to now in a named worktree's own git directory at every
-// steward command run inside the worktree (markStewardActive): a hand that only reads or tests in a clean worktree
-// touches none of git's files, and the worktree would otherwise read as idle.
+// steward command run inside the worktree (markStewardActive) and each time the worktree is asked for by its name
+// (markAskedFor): a hand that only reads or tests in a clean worktree touches none of git's files, and the worktree
+// would otherwise read as idle.
 const stewardActiveMarker = "steward-active"
 
 // worktreeCeiling is how many named worktrees the machine may hold: worktreeCeilingVariable's, or
@@ -135,6 +137,28 @@ func markWorktree(path string, marker string) error {
 	return nil
 }
 
+// markMade marks the worktree at path as one steward made, and as asked for now.
+func markMade(path string) error {
+	if madeError := markWorktree(path, stewardMadeMarker); madeError != nil {
+		return madeError
+	}
+	return markWorktree(path, stewardActiveMarker)
+}
+
+// markAskedFor sets the time of stewardActiveMarker to now for the worktree whose place is path, which its owner asks
+// for by name, where it stands or where it lies out of its place for its last look, so a retirement leaves it or puts
+// it back. It says nothing and fails nothing: where none stands there is nothing to mark.
+func markAskedFor(path string) {
+	if markError := markWorktree(path, stewardActiveMarker); markError == nil {
+		return
+	}
+	for _, attempt := range undecidedAttempts(path) {
+		// Ignored: it was put back or decided on since, or its marker can't be written, which costs it its last
+		// activity.
+		_ = markWorktree(filepath.Join(attempt, filepath.Base(path)), stewardActiveMarker)
+	}
+}
+
 // markStewardActive sets the time of stewardActiveMarker to now in the named worktree the working directory is in,
 // found by the nearest folder above it whose name opens with worktreePrefix and that holds a `.git` file. The verbs a
 // hand runs inside its worktree call it first, test, build, vet, exec, verify --fast and submit, so a tree a hand only
@@ -165,7 +189,7 @@ func markStewardActive() {
 
 // worktreeLastActive is when the worktree at path was last touched: the newest of its head, its index and its head's
 // log, in the worktree's own git directory, which every checkout, commit, switch and status that refreshes the index
-// writes, and of stewardActiveMarker, which every steward command run in it sets.
+// writes, and of stewardActiveMarker, which every steward command run in it sets, and every asking for it by name.
 func worktreeLastActive(path string) (time.Time, error) {
 	gitDirectory, gitDirectoryError := worktreeGitDirectory(path)
 	if gitDirectoryError != nil {
@@ -184,6 +208,19 @@ func worktreeLastActive(path string) (time.Time, error) {
 	return newest, nil
 }
 
+// stillIdle is why the worktree at path doesn't stand idle, nil when nothing touched it for worktreeIdleAfter
+// (worktreeLastActive). A retirement alone asks it.
+func stillIdle(path string) error {
+	lastActive, lastActiveError := worktreeLastActive(path)
+	if lastActiveError != nil {
+		return fmt.Errorf("when it was last touched can't be told: %w", lastActiveError)
+	}
+	if time.Since(lastActive) < worktreeIdleAfter {
+		return fmt.Errorf("it was touched at %s, so somebody works in it again", lastActive.Format(time.DateTime))
+	}
+	return nil
+}
+
 // standingWorktree is a named worktree, when it was last touched (worktreeLastActive), whether it has stood idle for
 // worktreeIdleAfter, and whether steward made it (stewardMadeMarker).
 type standingWorktree struct {
@@ -193,10 +230,23 @@ type standingWorktree struct {
 	made       bool
 }
 
+// standingAt is the named worktree at path as it stands now.
+func standingAt(path string) standingWorktree {
+	// Ignored: one whose last activity can't be read isn't idle, which stillIdle says.
+	lastActive, _ := worktreeLastActive(path)
+	worktree := standingWorktree{path: path, lastActive: lastActive, idle: stillIdle(path) == nil}
+	if gitDirectory, gitDirectoryError := worktreeGitDirectory(path); gitDirectoryError == nil {
+		_, statError := os.Stat(filepath.Join(gitDirectory, stewardMadeMarker))
+		worktree.made = statError == nil
+	}
+	return worktree
+}
+
 // retireLandedWorktrees retires up to worktreeRetiredAtMost of the named worktrees but except, the oldest idle first,
 // each idle for worktreeIdleAfter, clean and holding no commit base, origin/main's commit, doesn't hold. Each is read
 // quietly first, so a worktree in use is passed by without a word, and retired through retireWorktree, which checks
-// again and says what it does. One kept (keptReason) is passed by. It returns the named worktrees left, oldest first.
+// again and says what it does. Whether one is idle is asked again as its turn comes, since judging those before it
+// takes minutes. One kept (keptReason) is passed by. It returns the named worktrees left, oldest first.
 func retireLandedWorktrees(mainCheckout string, base string, except string) ([]standingWorktree, error) {
 	named, namedError := namedWorktreesOf(mainCheckout)
 	if namedError != nil {
@@ -207,15 +257,7 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 		if sameResolvedPath(path, except) {
 			continue
 		}
-		worktree := standingWorktree{path: path}
-		lastActive, lastActiveError := worktreeLastActive(path)
-		worktree.lastActive = lastActive
-		worktree.idle = lastActiveError == nil && time.Since(lastActive) >= worktreeIdleAfter
-		if gitDirectory, gitDirectoryError := worktreeGitDirectory(path); gitDirectoryError == nil {
-			_, statError := os.Stat(filepath.Join(gitDirectory, stewardMadeMarker))
-			worktree.made = statError == nil
-		}
-		standing = append(standing, worktree)
+		standing = append(standing, standingAt(path))
 	}
 	slices.SortFunc(standing, func(first standingWorktree, second standingWorktree) int {
 		return first.lastActive.Compare(second.lastActive)
@@ -228,10 +270,13 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	left := []standingWorktree{}
 	retired := 0
 	for _, worktree := range standing {
+		if worktree.idle {
+			worktree = standingAt(worktree.path)
+		}
 		if retired < worktreeRetiredAtMost && worktree.idle && keptReason(worktree.path) == "" &&
 			!knownUnlanded(worktree.path) && quietlyLanded(worktree.path, base) && !programIn(worktree.path) &&
 			!leftForIgnored(mainCheckout, worktree.path) && retireWorktree(mainCheckout, worktree.path, base,
-			deletionOfAMake()) == 0 {
+			deletionOfAMake(), stillIdle) == 0 {
 			fmt.Fprintf(streams.Errors, "steward: retired %s, landed and untouched since %s\n", worktree.path,
 				worktree.lastActive.Format(time.DateTime))
 			retired++

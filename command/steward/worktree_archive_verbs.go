@@ -97,7 +97,7 @@ func restoreWorktree(mainCheckout string, path string, stored storedArchive, own
 	if output, checkOutError := checkOutRegistered(path); checkOutError != nil {
 		return fmt.Errorf("checking out %s: %w\n%s", path, checkOutError, output)
 	}
-	if markError := markWorktree(path, stewardMadeMarker); markError != nil {
+	if markError := markMade(path); markError != nil {
 		return markError
 	}
 	if submodulesError := restoreSubmodules(mainCheckout, path, stored, own); submodulesError != nil {

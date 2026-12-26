@@ -497,6 +497,8 @@ func TestAMarkerThatCantBeReadIsRefusedByName(test *testing.T) {
 						code, said)
 				}
 			}
+			// Asking for it by its name marked it active.
+			fixture.ageWorktree(fixture.namedWorktreePath("clean"), 3*time.Hour)
 			fixture.standsAfter("clean", true, fixture.makes("beside"))
 
 			fixture.makeDraft("draft")
