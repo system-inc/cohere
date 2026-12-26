@@ -33,8 +33,12 @@ export interface Router {
 	over(event: string, handler: (context: any) => %): void;
 	overTable(options: { run: (context: any) => string }): void;
 	overTable(options: { run: (context: any) => % }): void;
+	overList(handlers: ((context: any) => string)[]): void;
+	overList(handlers: Handler[]): void;
 	overLoose(event: 'ready', handler: () => void): void;
 	overLoose(event: 'path', path: string): void;
+	overLoose(event: 'late', handler: () => void | Promise<void>): void;
+	overLoose(event: 'seen', handler: () => unknown): void;
 	overLoose<R>(event: number, handler: () => R): R;
 	overLoose(event: string, handler: (context: any) => %): void;
 	given<R = %>(handler: (context: any) => R): R;
@@ -44,11 +48,26 @@ export interface Router {
 }
 export declare const router: Router;
 export declare class Box<T> { constructor(value: T); on(handler: (context: any) => T): void }
+export declare class Client { constructor(handler: Handler) }
+export declare class Server {
+	constructor(name: 'text', handler: (context: any) => string);
+	constructor(name: string, handler: Handler);
+}
+export interface Twice { (first: string): %; (first: number): % }
+export declare function heldTable<T extends Record<string, (...given: any[]) => %>>(table: T): T;
+export declare function heldPair<A extends Handler, B extends Handler>(one: A, two: B): [A, B];
+export declare function heldBeside<T extends Handler>(plain: Handler, kept: T): T;
+export declare function heldOver<T extends Handler>(name: string, handler: T): T;
+export declare function heldOver<T extends Handler>(handler: T): T;
+export interface Mock<F extends (...given: any[]) => any> { (...given: Parameters<F>): ReturnType<F> }
+export declare function mock<F extends (...given: any[]) => %>(implementation: F): Mock<F>;
 `
 
 // unsafeReturnLibraryOpening is what each program below stands after.
-const unsafeReturnLibraryOpening = `import { router, Box } from 'router';
-import type { Handler, Options } from 'router';
+const unsafeReturnLibraryOpening = `import { router, Box, Client, Server } from 'router';
+import { heldTable, heldPair, heldBeside, heldOver, mock } from 'router';
+import type { Handler, Options, Twice } from 'router';
+declare const flag: boolean;
 declare const loose: any[];
 declare const loaded: Promise<any>;
 declare const rows: { name: any }[];
@@ -127,6 +146,13 @@ func TestNoUnsafeReturnGivesALibraryItsAny(test *testing.T) {
 			"const handler: Handler = given ?? ((context) => context.count);", count,
 		},
 		"told as what's held": {"const same = router.held<Handler>((context) => context.count);", count},
+		"handed to a class":   {"new Client((context) => context.count);", count},
+		"assigned to what's called at once": {
+			"let twice: Twice; (twice = (context: any) => context.count)(1);", count,
+		},
+		"in brackets, beside such overloads": {
+			"router.overLoose('data', ((context) => context.count));", count,
+		},
 		"beside overloads that want nothing, a path or whatever comes": {
 			"router.overLoose('data', (context) => context.count);", count,
 		},
@@ -189,6 +215,18 @@ func TestNoUnsafeReturnReportsAnAnyNoLibraryAskedFor(test *testing.T) {
 		"an overload that wants text in an object, passed over": {
 			"router.overTable({ run: (context) => context.count });", count,
 		},
+		"an overload that wants text in a list, passed over": {
+			"router.overList([(context) => context.count]);", count,
+		},
+		"an overload that wants text, passed over for one of two": {
+			"router.over('text', flag ? (context) => context.count : () => '');", count,
+		},
+		"an overload that wants text, passed over in the place of a missing one": {
+			"router.over('text', given ?? ((context) => context.count));", count,
+		},
+		"an overload of a class that wants text, passed over": {
+			"new Server('text', (context) => context.count);", count,
+		},
 		"a place that takes anything": {"router.whole((context: any) => context.count);", count},
 		"a getter, whose object wants any": {
 			"router.table({ get value() { return loose[0]; } });", "return loose[0];",
@@ -212,6 +250,55 @@ func TestNoUnsafeReturnReportsAnAnyNoLibraryAskedFor(test *testing.T) {
 	}
 }
 
+// TestNoUnsafeReturnReportsAnAnyALibraryHandsBack: a library may take any function, `T extends (context: any) => any`,
+// and give it back as it came. Its `any` is then only what it allows, and whoever uses the function gets the `any` it
+// returns, so each is reported (#e48t363). The rows are of many shapes since the type wanted while TypeScript works `T`
+// out is the library's own.
+func TestNoUnsafeReturnReportsAnAnyALibraryHandsBack(test *testing.T) {
+	test.Parallel()
+	const count = "context.count"
+	const name = "context.name"
+	const twoReturns = "(context) => { if (flag) { return context.count; } return context.name; }"
+	const two = "return context.count;\nreturn context.name;"
+	for shape, row := range map[string]struct{ source, reported string }{
+		"two returns":        {"const same = router.held(" + twoReturns + ");", two},
+		"two returns, async": {"const same = router.held(async " + twoReturns + ");", two},
+		"three returns": {
+			"const same = router.held((context) => { if (flag) { return context.count; } " +
+				"if (context.last) { return ''; } return context.name; });", two,
+		},
+		"held, and held again": {"const same = router.held(router.held(" + twoReturns + "));", two},
+		"held in what's worked out": {
+			"const same = router.given(() => router.held((context) => context.count));", count,
+		},
+		"held in what only takes it": {"router.get('/', router.held((context) => context.count));", count},
+		"a function given back by one that's held": {
+			"const same = router.held(() => (context: any) => context.count);", count,
+		},
+		"a table":              {"const same = heldTable({ run: (context) => context.count });", count},
+		"a table, two returns": {"const same = heldTable({ run: " + twoReturns + " });", two},
+		"a table's method": {
+			"const same = heldTable({ run(context) { return context.count; } });", "return context.count;",
+		},
+		"a mock":              {"const same = mock((context) => context.count);", count},
+		"a mock, two returns": {"const same = mock(" + twoReturns + ");", two},
+		"a mock in a table":   {"const same = heldTable({ run: mock((context) => context.count) });", count},
+		"two in one call": {
+			"const same = heldPair((context) => context.count, (context) => context.name);", count + "\n" + name,
+		},
+		"beside one that's only taken": {
+			"const same = heldBeside((context) => context.count, (context) => context.name);", name,
+		},
+		"overloads":                     {"const same = heldOver('one', (context) => context.count);", count},
+		"where the library's is wanted": {"const same: Handler = router.held((context) => context.count);", count},
+	} {
+		test.Run(shape, func(test *testing.T) {
+			test.Parallel()
+			expectUnsafeReturn(test, unsafeReturnLibraryFiles(row.source, "any"), row.reported, nil)
+		})
+	}
+}
+
 // TestNoUnsafeReturnAsksWhoseDeclarationItIs: a declaration file of the project's own, and one of a package it links
 // into node_modules, are the project's to mend, so an `any` they want is reported (#e48t363).
 func TestNoUnsafeReturnAsksWhoseDeclarationItIs(test *testing.T) {
@@ -227,6 +314,14 @@ func TestNoUnsafeReturnAsksWhoseDeclarationItIs(test *testing.T) {
 			from: "shop",
 			files: map[string]string{
 				"node_modules/shop/package.json": manifest, "node_modules/shop/index.d.ts": declared,
+			},
+		},
+		"an installed package's source": {
+			from: "shop", reported: "context.count",
+			files: map[string]string{
+				"node_modules/shop/package.json": `{ "name": "shop", "version": "1.0.0", "types": "index.ts" }`,
+				"node_modules/shop/index.ts": "export function on(handler: (context: any) => any): void " +
+					"{ handler(1); }\n",
 			},
 		},
 		"the project's own": {
