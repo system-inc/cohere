@@ -149,6 +149,44 @@ func TestTheGuardAsksEveryFileAFixCanBreak(test *testing.T) {
 	}
 }
 
+// A fix that breaks an installed file is held beside a file that doesn't parse too, on a run with a cache as on one
+// without. The check then goes past that file's syntax, replays what it can, and asks no installed file, so the guard
+// asks. The cache is filled while every file parses and Fixed.ts holds what the fix makes. A sound fix lands in the
+// same run, so a run that wrote nothing at all doesn't pass for one that held the other.
+func TestAFixThatBreaksAnInstalledFileIsHeldBesideOneThatDoesNotParse(test *testing.T) {
+	test.Parallel()
+	for name, route := range guardedRoutes() {
+		if !strings.HasPrefix(name, "an installed ") {
+			continue
+		}
+		for _, arguments := range [][]string{nil, {"--fix"}, {"--no-cache"}} {
+			test.Run(strings.Join(append([]string{name + ": cohere"}, arguments...), " "), func(test *testing.T) {
+				test.Parallel()
+				files := maps.Clone(route.files)
+				for index := range 9 {
+					files[fmt.Sprintf("Plain%d.ts", index)] = fmt.Sprintf("export const plain%d = 1;\n", index)
+				}
+				unfixed := files["Fixed.ts"]
+				files["Fixed.ts"] = strings.Replace(unfixed, route.unfixed, route.fixed, 1)
+				root := writeGuardedProject(test, files)
+				guardedRun(test, root)
+				writeTree(test, root, map[string]string{
+					"Fixed.ts": unfixed, "Counter.ts": guardedCounter, "Half.ts": "export const half: number = ;\n",
+				})
+
+				told := slices.Concat(arguments, []string{"--no-format", "--verbose"})
+				output, exitCode := runInProcess(test, root, nil, told...)
+				if fixed := readForTest(test, filepath.Join(root, "Fixed.ts")); fixed != unfixed || exitCode != 1 {
+					test.Errorf("the run exits %d and leaves\n%s\n%s", exitCode, fixed, output)
+				}
+				if sound := readForTest(test, filepath.Join(root, "Counter.ts")); sound == guardedCounter {
+					test.Errorf("the sound fix wasn't written, so this proves nothing:\n%s", output)
+				}
+			})
+		}
+	}
+}
+
 // An error that stood in a file the project imports before the fixes is no fix's doing, on a run with a cache as on one
 // without. A check that replays has asked that file already, so it is asked no second time, and what it said then is
 // among the errors before.
