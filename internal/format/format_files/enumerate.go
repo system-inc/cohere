@@ -60,13 +60,13 @@ type Enumeration struct {
 	// which is how a cache replaying the walk knows the tree it walked is no longer the tree on disk.
 	Directories []string
 
-	// IgnoreFiles is every git ignore file the walk read or looked for, absolute paths, present or not:
+	// IgnoreFiles is every git ignore file the walk read or looked for, each as the walk found it:
 	// the `.gitignore` of the root and of each directory it entered, and when the root holds a `.git`, the
 	// repository's info/exclude (a worktree's is the one its common directory shares, gitignore.ExcludeFileOf)
 	// and its index, since a path the index tracks is never ignored. An edit to one changes what the walk
 	// skips without moving any directory's modification time, so a cache replaying the walk reads them too. A
 	// pruned directory's file is not read, and not listed.
-	IgnoreFiles []string
+	IgnoreFiles []gitignore.LookedFor
 
 	// Index is the repository's index among IgnoreFiles, when the walk read it whole, IndexRoot the repository's
 	// root, absolute, and IndexScope the walk's root relative to it, slash separated, "" when the two are one: a run

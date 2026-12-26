@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
@@ -75,7 +76,9 @@ func TestTheSwiftBlockReadersWalkHonoursTheRepositorysIgnores(test *testing.T) {
 				test.Errorf("governs %t, want %t", search.Found, row.governs)
 			}
 			if !slices.Contains(search.Directories, root) ||
-				!slices.Contains(search.IgnoreFiles, filepath.Join(root, ".gitignore")) {
+				!slices.ContainsFunc(search.IgnoreFiles, func(ignoreFile gitignore.LookedFor) bool {
+					return ignoreFile.Path == filepath.Join(root, ".gitignore")
+				}) {
 				test.Errorf("the walk names %v and %v, want the root listed and its .gitignore read",
 					search.Directories, search.IgnoreFiles)
 			}

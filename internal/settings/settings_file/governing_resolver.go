@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/gitignore"
 )
 
@@ -238,17 +239,37 @@ func GitignoreLeavesOut(boundary string, file string) bool {
 	return ignoredError == nil && ignored
 }
 
-// GitignoreInputs is what GitignoreLeavesOut reads to answer for file below boundary: the `.gitignore` of boundary and
-// of each directory down to the file's, and the repository's exclude file, each present or not, and its index, ""
-// when the reader takes none from it, which is then among ignoreFiles, present or not. An edit to any of them changes
-// the answer, and `git add -f` changes the index alone, without moving a directory a run read, so a cache replaying a
-// run that left file out holds them as inputs (#r1wsj43). Nothing outside every repository.
-func GitignoreInputs(boundary string, file string) (ignoreFiles []string, index string) {
-	if !IsRepositoryRoot(boundary) || !isWithin(file, boundary) {
-		return nil, ""
+// GitignoreDecision is GitignoreLeavesOut's answer with what it was read from, in one look: the `.gitignore` of
+// boundary and of each directory down to the file's, and the repository's exclude file, each as it was found, and its
+// index, "" when the reader takes none from it, which is then among IgnoreFiles. An edit to any of them changes the
+// answer, and `git add -f` changes the index alone, without moving a directory a run read, so a cache replaying a run
+// that left file out holds them as inputs (#r1wsj43).
+type GitignoreDecision struct {
+	LeavesOut   bool
+	IgnoreFiles []gitignore.LookedFor
+	Index       string
+}
+
+// DecideGitignore is the decision for file, below the repository whose root is boundary. It leaves nothing out and
+// names nothing where GitignoreLeavesOut would be false for want of a repository or of ignore files it can read.
+func DecideGitignore(boundary string, file string) GitignoreDecision {
+	relative, relativeError := filepath.Rel(boundary, file)
+	if !IsRepositoryRoot(boundary) || relativeError != nil || !filepath.IsLocal(relative) {
+		return GitignoreDecision{}
 	}
+	reads := disk_reads.New()
+	matcher, matcherError := gitignore.NewThrough(reads, boundary)
+	if matcherError != nil {
+		return GitignoreDecision{}
+	}
+	ignored, _, ignoredError := matcher.IgnoredPath(filepath.ToSlash(relative), false)
+	if ignoredError != nil {
+		return GitignoreDecision{}
+	}
+	decision := GitignoreDecision{LeavesOut: ignored}
 	for directory := filepath.Dir(file); isWithin(directory, boundary); directory = filepath.Dir(directory) {
-		ignoreFiles = append(ignoreFiles, filepath.Join(directory, gitignore.IgnoreFileName))
+		decision.IgnoreFiles = gitignore.AppendLookedFor(decision.IgnoreFiles, reads,
+			filepath.Join(directory, gitignore.IgnoreFileName))
 		if directory == boundary {
 			break
 		}
@@ -256,22 +277,17 @@ func GitignoreInputs(boundary string, file string) (ignoreFiles []string, index 
 	marker := filepath.Join(boundary, ".git")
 	if information, statError := os.Stat(marker); statError == nil {
 		if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-			ignoreFiles = append(ignoreFiles, excludePath)
+			decision.IgnoreFiles = gitignore.AppendLookedFor(decision.IgnoreFiles, reads, excludePath)
 		}
-	}
-	matcher, matcherError := gitignore.New(boundary)
-	if matcherError != nil {
-		return ignoreFiles, ""
 	}
 	// An index the reader takes nothing from is an input all the same, by its bytes or by its absence: a repository
 	// that has never staged a file has none, and its first `git add -f` writes one.
-	if matcher.IndexFallback() != nil {
-		if matcher.IndexFile() != "" {
-			ignoreFiles = append(ignoreFiles, matcher.IndexFile())
-		}
-		return ignoreFiles, ""
+	if matcher.IndexFallback() == nil {
+		decision.Index = matcher.IndexFile()
+	} else if matcher.IndexFile() != "" {
+		decision.IgnoreFiles = gitignore.AppendLookedFor(decision.IgnoreFiles, reads, matcher.IndexFile())
 	}
-	return ignoreFiles, matcher.IndexFile()
+	return decision
 }
 
 // IsRepositoryRoot reports whether directory holds a `.git`, a clone's directory or a submodule's or worktree's file,

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/gitignore"
 )
 
 // JoinFixtures admits the program's files under a skipped testdata directory, a nested testdata directory that holds
@@ -75,7 +77,9 @@ func TestJoinFixturesAdmitsOnlyTheProgramsFilesUnderTestdata(test *testing.T) {
 			enumeration.IgnoredByLayer[FixturesLayer],
 		)
 	}
-	if !slices.Contains(enumeration.IgnoreFiles, filepath.Join(root, "lib/testdata/.gitignore")) ||
+	if !slices.ContainsFunc(enumeration.IgnoreFiles, func(ignoreFile gitignore.LookedFor) bool {
+		return ignoreFile.Path == filepath.Join(root, "lib/testdata/.gitignore")
+	}) ||
 		!slices.Contains(enumeration.Directories, filepath.Join(root, "lib/testdata/deep/testdata")) {
 		test.Errorf("the entered directories and their ignore files were not recorded: %v %v",
 			enumeration.Directories, enumeration.IgnoreFiles)

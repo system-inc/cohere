@@ -101,6 +101,23 @@ func (reads *Reads) Named() Named {
 	}
 }
 
+// Answer is what the last look at path found, a file or something that can't be read, or nothing there, and whether
+// anything asked about it at all.
+func (reads *Reads) Answer(path string) (wasThere bool, wasAsked bool) {
+	if reads == nil {
+		return false, false
+	}
+	reads.mutex.Lock()
+	defer reads.mutex.Unlock()
+	cleaned := filepath.Clean(path)
+	return reads.files[cleaned], reads.files[cleaned] || reads.absent[cleaned]
+}
+
+// NameAbsent names path as not there, for a reader that a listing of its directory already told so.
+func (reads *Reads) NameAbsent(path string) {
+	reads.keep(func() { reads.absent[filepath.Clean(path)] = true })
+}
+
 // ReadFile is os.ReadFile, naming path.
 func (reads *Reads) ReadFile(path string) ([]byte, error) {
 	contents, readError := os.ReadFile(path)
