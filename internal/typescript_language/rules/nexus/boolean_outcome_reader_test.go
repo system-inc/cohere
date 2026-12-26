@@ -741,7 +741,7 @@ func TestConsistencyNoBooleanOutcomeNamesTheShapeAndASuggestion(test *testing.T)
 		{"a function with no name", `export default (): { isSuccessful: boolean } => ({ isSuccessful: true });`,
 			[]string{"a function's return type holds"}},
 		{"a schema", `export const SaveOutputSchema = Schema.output({ isSuccessful: Schema.boolean() });`,
-			[]string{"schema SaveOutputSchema holds", "Suggested name: SaveOutcomeType."}},
+			[]string{"schema SaveOutputSchema holds", "Suggested name: SaveOutcomeSchema."}},
 		{"a schema with no name", `export const all = [Schema.output({ isSuccessful: Schema.boolean() })];`,
 			[]string{"an output schema holds"}},
 	} {
@@ -794,10 +794,22 @@ func TestConsistencyNoBooleanOutcomeSuggestsOnlyANameItCanMake(test *testing.T) 
 		{"a default export with an error", `export default (): { ok: boolean; error?: string } => ({ ok: true });`, ""},
 		{"a callback", `[1].map((): { ok: boolean } => ({ ok: true }));`, ""},
 		{"a quoted method", `export class Post { 'send-now'(): { ok: boolean } { return { ok: true }; } }`, ""},
-		{"a private method", `export class Post { #send(): { ok: boolean } { return { ok: true }; } }`, "Send"},
-		{"a leading underscore", `export const _again = (): { ok: boolean } => ({ ok: true });`, "Again"},
-		{"an Output", `export interface SaveOutput { ok: boolean; error?: string }`, "Save"},
-		{"an Outcome", `export interface SaveOutcome { ok: boolean }`, "Save"},
+		{"a private method", `export class Post { #send(): { ok: boolean } { return { ok: true }; } }`, "SendOutcomeType"},
+		{"a leading underscore", `export const _again = (): { ok: boolean } => ({ ok: true });`, "AgainOutcomeType"},
+		{"an Output", `export interface SaveOutput { ok: boolean; error?: string }`, "SaveOutcomeType"},
+		{"an Outcome", `export interface SaveOutcome { ok: boolean }`, "SaveOutcomeType"},
+		{"a schema", `export const SaveOutputSchema = Schema.output({ ok: Schema.boolean() });`, "SaveOutcomeSchema"},
+		{"a schema named an Output", `export const SaveOutput = Schema.output({ ok: Schema.boolean() });`,
+			"SaveOutcomeSchema"},
+		{"a schema with an error", `export const SaveOutput = Schema.output({
+    ok: Schema.boolean(), error: Schema.string(),
+});`, "SaveOutcomeSchema"},
+		{"a schema a function keeps", `export function read() {
+    const saveOutput = Schema.output({ ok: Schema.boolean() });
+    return saveOutput;
+}`, "saveOutcomeSchema"},
+		{"a schema already called so", `export const SaveOutcomeSchema = Schema.output({ ok: Schema.boolean() });`,
+			""},
 		{"the word Outcome alone", `export interface Outcome { ok: boolean }`, ""},
 		{"the name it would suggest", `export type SaveOutcomeType = { ok: boolean; error?: string };`, ""},
 		{"an interface already called so", `export interface SaveOutcomeType { ok: boolean }`, ""},
@@ -813,8 +825,8 @@ func TestConsistencyNoBooleanOutcomeSuggestsOnlyANameItCanMake(test *testing.T) 
 			if row.want == "" && (strings.Contains(message, "Suggested name") || !strings.HasSuffix(message, "it.")) {
 				test.Errorf("got %q, want it to end without a suggestion", message)
 			}
-			if row.want != "" && !strings.HasSuffix(message, " Suggested name: "+row.want+"OutcomeType.") {
-				test.Errorf("got %q, want it to suggest %sOutcomeType", message, row.want)
+			if row.want != "" && !strings.HasSuffix(message, " Suggested name: "+row.want+".") {
+				test.Errorf("got %q, want it to suggest %s", message, row.want)
 			}
 		})
 	}

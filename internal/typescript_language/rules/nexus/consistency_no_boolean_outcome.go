@@ -38,7 +38,7 @@ func messageBooleanOutcome(outcome *booleanOutcome) rule.Message {
 		"flagName":    booleanOutcomeMemberName(outcome.flag),
 		"declaration": outcome.place.declaration,
 	}
-	suggested := suggestedOutcomeName(outcome.place.subject)
+	suggested := suggestedOutcomeName(outcome.place)
 	if suggested != "" {
 		values["suggested"] = suggested
 	}
@@ -59,16 +59,24 @@ func messageBooleanOutcome(outcome *booleanOutcome) rule.Message {
 	return rule.Message{Id: booleanOutcomeText.Id, Description: booleanOutcomeText.Render(values)}
 }
 
-// suggestedOutcomeName is the name a message puts before OutcomeType, made from a type's, a schema's or a function's,
-// and empty when that leaves nothing to make one from, or the very name the type has.
-func suggestedOutcomeName(subject string) string {
-	base := roleSuffixes.ReplaceAllString(strings.TrimLeft(subject, "_#"), "")
-	if base == "" || base+"OutcomeType" == subject {
+// suggestedOutcomeName is the name a message suggests, made from a type's, a schema's or a function's:
+// `SaveOutcomeType`, or `SaveOutcomeSchema` for a const that holds a schema. It is empty when the name leaves nothing
+// to make one from, and when it is the very name suggested.
+func suggestedOutcomeName(place booleanOutcomePlace) string {
+	base := roleSuffixes.ReplaceAllString(strings.TrimLeft(place.subject, "_#"), "")
+	if base == "" {
 		return ""
 	}
-	// A function's name opens in lower case, and the type suggested from it doesn't.
-	first, size := utf8.DecodeRuneInString(base)
-	return string(unicode.ToUpper(first)) + base[size:]
+	suggested := base + "OutcomeSchema"
+	if !place.isSchema {
+		// A function's name opens in lower case, and the type suggested from it doesn't.
+		first, size := utf8.DecodeRuneInString(base)
+		suggested = string(unicode.ToUpper(first)) + base[size:] + "OutcomeType"
+	}
+	if suggested == place.subject {
+		return ""
+	}
+	return suggested
 }
 
 // ConsistencyNoBooleanOutcome flags a result shape that reports how an operation turned out with a

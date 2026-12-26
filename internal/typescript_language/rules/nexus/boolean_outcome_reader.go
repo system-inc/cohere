@@ -43,6 +43,8 @@ type booleanOutcomePlace struct {
 	declaration string
 	// subject is the name a message makes its suggestion from: the shape's own, or its function's, and empty for none.
 	subject string
+	// isSchema is whether subject is a const that holds a schema, which a suggestion names as one.
+	isSchema bool
 	// isWholeResult is whether the shape is all that something answers, so a flag alone in it is all its caller learns.
 	isWholeResult bool
 }
@@ -303,6 +305,7 @@ func outputOutcomePlace(output *ast.Node) booleanOutcomePlace {
 				place.nameKind = booleanOutcomeNameKindOf(place.name, booleanOutcomeSchemaRoleWords)
 				place.declaration = "schema " + place.name
 				place.subject = place.name
+				place.isSchema = true
 			}
 			return place
 		default:
