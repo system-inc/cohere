@@ -6,35 +6,39 @@ enum PolicyAbbreviations {
     /* policy/Abbreviations.json, byte for byte. */
     static let file = ##"""
         {
-            "about": "The abbreviation vocabulary for nexus/consistency-no-abbreviated-identifier, read by the Go rule through go:embed and by the Swift engine directly. Each entry is one abbreviated word: `expansions` are the words it stands in for, the most common meaning first, and each form says where in a name the word is judged. A suffix or segment form matches the word capitalized, and suggests the expansion capitalized. A word with more than one common meaning lists every one, and its messages name them all and ask for whichever it means, never one guess; a word whose meanings are too many to list, or one of whose meanings has no full word to expand to, has no `expansions` and gives its `advice` instead. Only the Go engine fixes a name from this file, and only where a finding names one spelling, so a single expansion promises the rename is right wherever the word appears: a word with more than one expansion must never be fixed, since only its author knows which it means. Order is observable: within each form the rule reports the first entry that matches, so `ms` sits between `params` and `ref`, the early prefixes run `ctx` through `prev` in this order, and `vars` precedes `var`. An allowed segment is a proper noun whose letters hold a word here, and a name holding one is judged by no segment form: one opening with a capital holds anywhere in a name, and one opening lowercase, the noun spelled as a name's first word, only at the name's start or after anything but a letter. Framework exemptions (`params` in route files, `ref` in React property positions, `config` in middleware, TanStack's `queryFn`) are policy rather than vocabulary and stay in the Go rule.",
+            "about": "The abbreviation vocabulary for nexus/consistency-no-abbreviated-identifier, read by the Go rule through go:embed and by the Swift engine directly. Each entry is one abbreviated word: `expansions` are the words it stands in for, the most common meaning first, and each form says where in a name the word is judged. A suffix or segment form matches the word capitalized, and suggests the expansion capitalized. A word with more than one common meaning lists every one, and its messages name them all and ask for whichever it means, never one guess; a word whose meanings are too many to list, or one of whose meanings has no full word to expand to, has no `expansions` and gives its `advice` instead. Only the Go engine fixes a name from this file, and only where a finding names one spelling, so a single expansion promises the rename is right wherever the word appears: a word with more than one expansion must never be fixed, since only its author knows which it means. Order is observable: within each form the rule reports the first entry that matches, so `ms` sits between `params` and `ref`, the early prefixes run `ctx` through `prev` in this order, and `vars` precedes `var`. Every word but `ms`, which has a form of its own, and `acc`, judged only as the whole name, is judged between two words by its segment form, since our names end in what a thing is and hide a shortened word before it, as `SignArgsInterface` does (#fkcn31w). An allowed segment is a proper noun whose letters hold a word here, and a name holding one is judged by no segment form: one opening with a capital holds anywhere in a name, and one opening lowercase, the noun spelled as a name's first word, only at the name's start or after anything but a letter. Framework exemptions (`params` in route files, `ref` in React property positions, `config` in middleware, TanStack's `queryFn`) are policy rather than vocabulary and stay in the Go rule.",
             "abbreviations": [
                 {
                     "abbreviation": "prop",
                     "expansions": ["property"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "props",
                     "expansions": ["properties"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "param",
                     "expansions": ["parameter"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "params",
                     "expansions": ["parameters"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "ms",
@@ -47,21 +51,24 @@ enum PolicyAbbreviations {
                     "expansions": ["reference"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "config",
                     "expansions": ["configuration"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "idx",
                     "expansions": ["index"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "arg",
@@ -70,7 +77,8 @@ enum PolicyAbbreviations {
                     "reason": "The whole word and the prefix give advice rather than one rename, because the right name depends on what the argument is.",
                     "whole": { "style": "advice" },
                     "prefix": { "phase": "late", "style": "advice" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "args",
@@ -79,7 +87,8 @@ enum PolicyAbbreviations {
                     "reason": "`arguments` is a reserved binding, so the whole word and the prefix give advice rather than the bare expansion.",
                     "whole": { "style": "advice" },
                     "prefix": { "phase": "late", "style": "advice" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "acc",
@@ -92,7 +101,8 @@ enum PolicyAbbreviations {
                     "expansions": ["character"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "fn",
@@ -102,78 +112,89 @@ enum PolicyAbbreviations {
                     "prefix": { "phase": "late", "style": "advice" },
                     "suffix": {
                         "advice": "Use a more descriptive name, drop the \"Fn\" suffix or rename to a role like \"Handler\", \"Callback\", \"Factory\"."
-                    }
+                    },
+                    "segment": { "style": "advice" }
                 },
                 {
                     "abbreviation": "str",
                     "expansions": ["string"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "val",
                     "expansions": ["value"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "arr",
                     "expansions": ["array"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "obj",
                     "expansions": ["object"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "num",
                     "expansions": ["number"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "res",
-                    "expansions": ["result", "response", "resource", "reserve"],
-                    "reason": "It has four common meanings, so every message names them all. A census of the Go fix's renames found it meaning a result, MakeMap's reserve and result types, never a response.",
+                    "expansions": ["result", "response", "resource", "reserve", "resolution"],
+                    "reason": "It has five common meanings, so every message names them all, an image's `highRes` among them. A census of the Go fix's renames found it meaning a result, MakeMap's reserve and result types, never a response.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "err",
                     "expansions": ["error"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "req",
                     "expansions": ["request"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "msg",
                     "expansions": ["message"],
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
-                    "suffix": {}
+                    "suffix": {},
+                    "segment": {}
                 },
                 {
                     "abbreviation": "ctx",
                     "expansions": ["context"],
                     "reason": "An early prefix: judged before any suffix, so a name starting with it reports the prefix even when it also ends with an abbreviation.",
                     "whole": { "style": "plain" },
-                    "prefix": { "phase": "early" }
+                    "prefix": { "phase": "early" },
+                    "segment": {}
                 },
                 {
                     "abbreviation": "cwd",
@@ -224,25 +245,29 @@ enum PolicyAbbreviations {
                     "abbreviation": "opts",
                     "expansions": ["options"],
                     "whole": { "style": "plain" },
-                    "prefix": { "phase": "early" }
+                    "prefix": { "phase": "early" },
+                    "segment": {}
                 },
                 {
                     "abbreviation": "cur",
                     "expansions": ["current"],
                     "whole": { "style": "plain" },
-                    "prefix": { "phase": "early" }
+                    "prefix": { "phase": "early" },
+                    "segment": {}
                 },
                 {
                     "abbreviation": "pct",
                     "expansions": ["percent"],
                     "whole": { "style": "plain" },
-                    "prefix": { "phase": "early" }
+                    "prefix": { "phase": "early" },
+                    "segment": {}
                 },
                 {
                     "abbreviation": "prev",
                     "expansions": ["previous"],
                     "whole": { "style": "plain" },
-                    "prefix": { "phase": "early" }
+                    "prefix": { "phase": "early" },
+                    "segment": {}
                 },
                 {
                     "abbreviation": "vars",
@@ -703,6 +728,42 @@ enum PolicyAbbreviations {
                     "prefix": { "phase": "late", "style": "advice" },
                     "suffix": { "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt." },
                     "segment": { "style": "advice" }
+                },
+                {
+                    "abbreviation": "sig",
+                    "expansions": ["signature", "signal", "significant"],
+                    "reason": "Kirk's, on #fkcn31w, after `S3SigV4SignArgsInterface`. It has three common meanings, a request's signature, a process's signal as in `SigTerm`, and a number's significant digits as in `toSigFigs`, so every message names all three and the Go engine renames none. Every form needs a word boundary after it, so `sign`, `signal`, `Signature` and `design` never read as it.",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
+                },
+                {
+                    "abbreviation": "ext",
+                    "expansions": ["extension", "external", "extended"],
+                    "reason": "A file's extension nearly every time a count found it (#fkcn31w), but an outside system's id is an `extId`, and a certificate's `ExtKeyUsage` is its extended key usage, so every message names all three and the Go engine renames none. Every form needs a word boundary after it, so `extra`, `external`, `Extension`, `text`, `context` and `next` never read as it.",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
+                },
+                {
+                    "abbreviation": "avg",
+                    "expansions": ["average"],
+                    "reason": "Every form names the one expansion, and the Go engine offers it as a rename (#fkcn31w).",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
+                },
+                {
+                    "abbreviation": "btn",
+                    "expansions": ["button"],
+                    "reason": "Every form names the one expansion, and the Go engine offers it as a rename (#fkcn31w).",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
                 }
             ],
             "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],
