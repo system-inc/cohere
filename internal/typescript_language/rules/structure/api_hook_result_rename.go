@@ -23,6 +23,8 @@ import (
 //   - The new name is taken, declared or read anywhere the variable can be named, or already means something there, so
 //     one would capture the other or hide it. A member's name, `page.shelfApiRead`, takes nothing.
 //   - Another result that can be named in the same place should get the same name.
+//   - The variable is declared or named inside a namespace, a `declare module` or an enum, whose other parts may stand
+//     in other files and give the new name a meaning there (isInDeclarationOfParts).
 //   - The checker can't place an identifier of the old name, which the rename would then leave behind.
 //   - The file renders it, `<Shelf />`, since a tag that opens with a small letter is an element of the page.
 func apiHookResultRenameFixes(ruleContext rule.Context, result apiHookResult, others []apiHookResult) []rule.Fix {
@@ -52,10 +54,11 @@ func apiHookResultRenameFixes(ruleContext rule.Context, result apiHookResult, ot
 		}
 	}
 
+	// The declaration's own name is one of these identifiers, so what is asked of each is asked of it.
 	edits := []rule.Fix{}
 	for _, identifier := range reference.IdentifiersInReachOf(ruleContext, result.name) {
 		replacement, isReference, isSafe := renamedReference(ruleContext, identifier, symbol, result.expected)
-		if !isSafe {
+		if !isSafe || isReference && isInDeclarationOfParts(identifier) {
 			return nil
 		}
 		if isReference {
@@ -116,6 +119,16 @@ func isNameTaken(ruleContext rule.Context, declaration *ast.Node, reach *ast.Nod
 	}
 	return ruleContext.TypeChecker.ResolveName(name, declaration,
 		ast.SymbolFlagsValue|ast.SymbolFlagsType|ast.SymbolFlagsNamespace|ast.SymbolFlagsAlias, false) != nil
+}
+
+// isInDeclarationOfParts says whether an identifier stands inside a declaration that other files can add to: a
+// namespace, a `declare module`, a `declare global` or an enum, at any depth. What one part exports, every other part
+// names bare. So the new name may mean something here that no part in this file declares, and the compiler reads it
+// without a word.
+func isInDeclarationOfParts(identifier *ast.Node) bool {
+	return ast.FindAncestor(identifier.Parent, func(ancestor *ast.Node) bool {
+		return ancestor.Kind == ast.KindModuleDeclaration || ancestor.Kind == ast.KindEnumDeclaration
+	}) != nil
 }
 
 // isNameOfMember says whether an identifier only names a member or a label, which no scope holds: `page.shelfApiRead`,

@@ -1,6 +1,7 @@
 package structure
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -217,6 +218,76 @@ func TestApiHookResultIsNotRenamed(test *testing.T) {
 			}
 		})
 	}
+}
+
+// A namespace, a module and an enum can have parts in other files, and what one part exports the others name bare. Each
+// row has a part elsewhere that exports the new name, so the rename would hand a use to it and still compile.
+func TestApiHookResultIsNotRenamedInsideADeclarationOfParts(test *testing.T) {
+	test.Parallel()
+	const atTop = "const wrong = useApiRead(ShelfApi.Read);\n"
+	const taken = "const shelfApiRead: { value: string }; "
+	for name, row := range map[string]struct{ source, elsewhere string }{
+		"declared in a namespace": {
+			"export namespace Store {\n    const wrong = useApiRead(ShelfApi.Read);\n    export const text = " +
+				"wrong.value;\n}\n",
+			"declare module './Panel' { namespace Store { " + taken + "} }\nexport {};\n",
+		},
+		"declared in a namespace, named in one inside it": {
+			"export namespace Store {\n    const wrong = useApiRead(ShelfApi.Read);\n" +
+				"    export namespace Inner { export const text = wrong.value; }\n}\n",
+			"declare module './Panel' { namespace Store.Inner { " + taken + "} }\nexport {};\n",
+		},
+		"named in a namespace": {
+			atTop + "export namespace Store { export const text = wrong.value; }\n",
+			"declare module './Panel' { namespace Store { " + taken + "} }\nexport {};\n",
+		},
+		"named in a namespace inside another": {
+			atTop + "export namespace Store { export namespace Inner { export const text = wrong.value; } }\n",
+			"declare module './Panel' { namespace Store.Inner { " + taken + "} }\nexport {};\n",
+		},
+		"named in a function of a namespace, by its shorthand": {
+			atTop + "export namespace Store { export const hold = () => ({ wrong }); }\n",
+			"declare module './Panel' { namespace Store { " + taken + "} }\nexport {};\n",
+		},
+		"named in another module": {
+			atTop + "declare module './Box' { interface BoxInterface { one: typeof wrong } }\n",
+			"export const shelfApiRead = 12;\nexport interface BoxInterface { two?: string }\n",
+		},
+		"named in the global scope's part": {
+			atTop + "declare global { interface BoxInterface { one: typeof wrong } }\n",
+			"export {};\n",
+		},
+		"named in an enum": {
+			atTop + "export enum Size { Double = wrong.value.length * 2 }\n",
+			"declare module './Panel' { enum Size { shelfApiRead = 100 } }\nexport {};\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := apiHookFiles(apiHookSubject, row.source)
+			files["source/Box.ts"] = row.elsewhere
+			expectCompiles(test, files, "the row")
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireApiHookResultName, files, apiHookSubject)
+			rule_testing.ExpectFindings(test, result, apiHookMessageId)
+			if !strings.Contains(result.Diagnostics[0].Message.Description, "`shelfApiRead`") {
+				test.Errorf("the finding doesn't say the name: %s", result.Diagnostics[0].Message.Description)
+			}
+			if fixes := result.Diagnostics[0].Fixes; len(fixes) != 0 {
+				test.Errorf("a fix was made where another file may have the name: %v", fixes)
+			}
+		})
+	}
+}
+
+// A namespace and an enum in the variable's reach that only have a member of its old name hold nothing.
+func TestApiHookResultIsRenamedBesideADeclarationOfParts(test *testing.T) {
+	test.Parallel()
+	of := func(name string) string {
+		return "const " + name + " = useApiRead(ShelfApi.Read);\n" +
+			"export namespace Store { export const page = { wrong: 1 }; }\nexport enum Size { wrong = 1 }\n" +
+			"export function Panel() { return " + name + ".value + Store.page.wrong + Size.wrong; }\n"
+	}
+	expectApiHookRename(test, of("wrong"), of("shelfApiRead"))
 }
 
 // Two of one function in one scope tell themselves apart by what comes before the name, and are quiet.

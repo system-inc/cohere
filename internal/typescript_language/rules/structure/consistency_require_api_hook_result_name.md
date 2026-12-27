@@ -20,8 +20,8 @@ is given, so a reader sees at every use which function it is:
 | `useShelfApiWrite(ShelfApi.Print)`    | `shelfPrintApiWrite`     |
 | `useSuspenseApiRead(ShelfApi.Read)`   | `shelfSuspenseApiRead`   |
 
-- **The function is the path as written,** whose first name ends in `Api`. That `Api` is left out, and so is a last
-  `Read` where the function is a read, since the hook's name already says it.
+- **The function is the path as written,** whose first name ends in `Api` with more before it. That `Api` is left out,
+  and so is a last `Read` where the function is a read, since the hook's name already says it.
 - **The ending is the hook's name from its `Api` on,** with `Suspense` before it where the hook says it.
 - **It may begin with more,** `parentShelfApiRead`, with the rest in its capital. Two reads of one function in one scope
   tell themselves apart this way.
@@ -38,6 +38,7 @@ that extends it, or an intersection with it. Both have to hold.
 
 - A destructured result, `useApiRead(ShelfApi.Read).value`, and a result assigned to a variable after its declaration.
 - An argument with no path to read: a single name, a parameter, a call, `shelves.Read`, `ShelfApi['Read']`.
+- A path whose first name is `Api` alone, `Api.Shelf.Read`.
 - A function of Nexus's that streams, `ApiReadStreamFunction` or `ApiWriteStreamFunction`.
 - An argument whose type is `any`, and so everything where Nexus's types don't resolve.
 
@@ -51,9 +52,16 @@ declared or read anywhere the variable can be named or already means something t
 name, where another file can name the variable, where a type or a second `var` shares its name, and where the file
 renders it as a tag, since a tag that opens with a small letter is an element of the page.
 
+It's held too where the variable is declared or named inside a namespace, a `declare module`, a `declare global` or an
+enum. Another file may have a part of the same one that exports the new name, and the renamed use would read that.
+
 A comment that says the old name keeps it.
 
-## Known limit
+## Known limits
 
 Nexus's classes are known by name. A class called `ApiReadFunction` that the judged file declares itself is not taken
 for Nexus's, and one that another file declares is.
+
+The name is made of the function's own keys, so a key another rule refuses makes a name it refuses. For a package's
+`DeskApi.Btn` this rule asks for `deskBtnApiRead`, and `nexus/consistency-no-abbreviated-identifier` for
+`deskButtonApiRead`. Give the key a full name, or say why in a disable comment.
