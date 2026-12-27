@@ -1,8 +1,8 @@
 {
-    "why": "af16: a rule named in one word, `boundaries/dependencies`, is never set aside, so `dependencies_ref_current` is judged whole and passes as `dependenciesRefCurrent` does, where judging `ref current` alone would report `ref`",
+    "why": "af16: a rule named in one word, `boundaries/dependencies`, is never set aside, so `dependencies_acc` is judged whole and passes as `dependenciesAcc` does, where judging `acc` alone would report it",
     "expect": [],
     "options": {},
-    "path": "dependencies_ref_current",
+    "path": "dependencies_acc",
     "languages": [
         "typescript",
         "go",

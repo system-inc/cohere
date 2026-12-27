@@ -297,8 +297,9 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 
 // capitalizedPrefix is the prefix finding for a name that opens with a capital, asked last, with the guard each phase
 // has for the lowercase spelling: an early prefix is not reported where an allowed segment holds its letters. A word
-// is judged once whatever case its first letter is in, so `CharCodeAt` is found where `charCodeAt` is, and a file
-// name, which has no case, reads the same verdict as the type it is named for (#1t86wcj).
+// is judged once whatever case its first letter is in, so a file name, which has no case, reads the same verdict as the
+// type it is named for (#1t86wcj). `CharCodeAt` is found by its segment already, and this finds `CharInnoDbRow`, whose
+// segments an allowed segment silences.
 func (vocabulary *Vocabulary) capitalizedPrefix(prefix *Entry, capitalized bool, name string) (Finding, bool) {
 	if prefix == nil || !capitalized {
 		return Finding{}, false

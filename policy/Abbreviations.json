@@ -237,9 +237,11 @@
         {
             "abbreviation": "opts",
             "expansions": ["options"],
+            "advice": "Use \"Options\" for options, or a name with \"opted\" where somebody opts in or out.",
+            "reason": "Between two words it can be the verb, `customerOptsIn` (#fkcn31w), so the segment form asks rather than renaming: `customerOptionsIn` would say something else.",
             "whole": { "style": "plain" },
             "prefix": { "phase": "early" },
-            "segment": {}
+            "segment": { "style": "advice" }
         },
         {
             "abbreviation": "cur",

@@ -138,6 +138,23 @@ func TestIntegerIsAdvisedInEveryFormAndThePlatformsSpellingsAreLeft(test *testin
 	}
 }
 
+// A shortened word between two others is found (#fkcn31w), and renamed where it has one spelling. `sig` and `ext` have
+// three meanings each and `opts` is a verb too, so the Go engine renames none of them. middlewords.go also names
+// x509's ExtKeyUsage and calls filepath.Ext and flag.Arg, Go's spellings, and declares words that hold the same
+// letters, none carrying a want, so a rule that judged them fails on a finding no want expects.
+func TestAShortenedWordInTheMiddleIsRenamedAndGosSpellingsAreLeft(test *testing.T) {
+	test.Parallel()
+	want := []string{
+		`Rename "signArgsShape" to "signArgumentsShape" at its declaration and at every reference.`,
+		`Rename "avgRating" to "averageRating" at its declaration and at every reference.`,
+		`Rename "submitBtn" to "submitButton" at its declaration and at every reference.`,
+		`Rename "readConfigKind" to "readConfigurationKind" at its declaration and at every reference.`,
+	}
+	if got := renames(test, "middlewords"); !slices.Equal(got, want) {
+		test.Errorf("renames %q, want %q", got, want)
+	}
+}
+
 // A Go test function named for a registered rule holds the rule's name, which is the registry's and judged no more
 // than the file named for it is (#p8vappq): TestMaxLinesOptions and TestNoVarFires pass. The words around the rule's
 // name are the test's own, so TestMaxLinesCfg is still reported, as are TestMaxAgeIsKept, which names no rule, and a

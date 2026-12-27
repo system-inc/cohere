@@ -330,18 +330,17 @@ func TestConsistencyNoAbbreviatedIdentifierRunsWithoutOptions(test *testing.T) {
 	rule_testing.ExpectFindings(test, result, "abbreviatedIdentifier")
 }
 
-// A name that opens with a capital meets its prefix only with capitalizedPrefixes on (#1t86wcj): off by
-// default, it reads exactly what it read before, and on, `class CharCodeAt` is judged as `charCodeAt` is,
-// with the replacement in its case. A capitalized name another form already reports keeps that finding
-// either way, since the vocabulary asks the prefix last.
-func TestConsistencyNoAbbreviatedIdentifierJudgesCapitalizedPrefixesWhenAsked(test *testing.T) {
+// A shortened word that opens a capitalized name is judged by its segment form, whatever capitalizedPrefixes says, so
+// `class CharCodeAt` is judged as `charCodeAt` is, with the replacement in its case. The option decides only a name
+// whose segments an allowed segment silences, `CharInnoDbRow`, where the prefix is all that is left to ask (#1t86wcj).
+func TestConsistencyNoAbbreviatedIdentifierJudgesAWordThatOpensACapitalizedName(test *testing.T) {
 	test.Parallel()
-	source := "class CharCodeAt {}\nclass ParseCfg {}\n"
+	source := "class CharCodeAt {}\nclass ParseCfg {}\nclass CharInnoDbRow {}\n"
 	off := rule_testing.Run(test, ConsistencyNoAbbreviatedIdentifier, abbreviatedFile, source)
-	rule_testing.ExpectFindings(test, off, "abbreviatedWordSegment")
+	rule_testing.ExpectFindings(test, off, "abbreviatedWordSegment", "abbreviatedWordSegment")
 	on := rule_testing.RunWithOptions(test, ConsistencyNoAbbreviatedIdentifier, abbreviatedFile, source,
 		ConsistencyNoAbbreviatedIdentifierOptions{CapitalizedPrefixes: true})
-	rule_testing.ExpectFindings(test, on, "abbreviatedIdentifier", "abbreviatedWordSegment")
+	rule_testing.ExpectFindings(test, on, "abbreviatedWordSegment", "abbreviatedWordSegment", "abbreviatedIdentifier")
 	if !strings.Contains(on.Diagnostics[0].Message.Description, `Use "CharacterCodeAt"`) {
 		test.Errorf("got %q, want it to name CharacterCodeAt", on.Diagnostics[0].Message.Description)
 	}
@@ -1479,7 +1478,7 @@ func TestConsistencyNoAbbreviatedIdentifierReadsAKeywordTermAsAWord(test *testin
 	}
 }
 
-// TestConsistencyNoAbbreviatedIdentifierExemptsRefOnlyInsideAFunctionDestructuringIt pins where a
+// TestConsistencyNoAbbreviatedIdentifierExemptsReferenceOnlyInsideAFunctionDestructuringIt pins where a
 // binding named `ref` keeps React 19's spelling.
 //
 // The original exempts a binding only inside a function whose parameter destructures the `ref` key,
@@ -1489,7 +1488,7 @@ func TestConsistencyNoAbbreviatedIdentifierReadsAKeywordTermAsAWord(test *testin
 // typescript-eslint 8.73.0 against a real program: the reporting rows report once at the column
 // named, and the clean rows are each a way of destructuring `ref` at a parameter, a method and an
 // accessor included, since ESTree gives each a function for a value.
-func TestConsistencyNoAbbreviatedIdentifierExemptsRefOnlyInsideAFunctionDestructuringIt(test *testing.T) {
+func TestConsistencyNoAbbreviatedIdentifierExemptsReferenceOnlyInsideAFunctionDestructuringIt(test *testing.T) {
 	test.Parallel()
 
 	for _, testCase := range []struct {

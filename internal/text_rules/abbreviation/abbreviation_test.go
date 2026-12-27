@@ -78,7 +78,9 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"timeoutMs", []string{"timeoutInMilliseconds"}},
 		{"pos", []string{"position", "positive"}},
 		{"resultPos", []string{"resultPosition", "resultPositive"}},
-		{"fetchRes", []string{"fetchResult", "fetchResponse", "fetchResource", "fetchReserve"}},
+		{"fetchRes", []string{
+			"fetchResult", "fetchResponse", "fetchResource", "fetchReserve", "fetchResolution",
+		}},
 		{"ch", []string{"channel", "character"}},
 		{"outputDirPath", []string{"outputDirectoryPath", "outputDirectionPath"}},
 		{"authHeader", []string{"authenticationHeader", "authorizationHeader"}},
@@ -136,7 +138,10 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"OrmDatabaseImpl", nil},
 		// A capitalized name's prefix is spelled in its case (#1t86wcj).
 		{"CharCodeAt", []string{"CharacterCodeAt"}},
-		{"ArgCount", nil},
+		{"ArgCount", []string{"ArgumentCount"}},
+		// `opts` between two words can be the verb, so it asks (#fkcn31w).
+		{"customerOptsIn", nil},
+		{"weeklyOpts", nil},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -244,11 +249,11 @@ func TestFindNamesEveryMeaningOfAWordWithMore(test *testing.T) {
 		{"resultPos", abbreviation.Policy, `Identifier "resultPos" abbreviates "Pos". ` +
 			`Use "resultPosition" or "resultPositive", whichever it means.`},
 		{"res", abbreviation.Policy, `Identifier "res" should not be abbreviated. ` +
-			`Use "result", "response", "resource" or "reserve", whichever it means, or a more descriptive name.`},
+			`Use "result", "response", "resource", "reserve" or "resolution", whichever it means, or a more descriptive name.`},
 		{"resBody", abbreviation.Policy, `Identifier "resBody" should not be abbreviated. ` +
-			`Use "resultBody", "responseBody", "resourceBody" or "reserveBody", whichever it means.`},
+			`Use "resultBody", "responseBody", "resourceBody", "reserveBody" or "resolutionBody", whichever it means.`},
 		{"fetchRes", abbreviation.Policy, `Identifier "fetchRes" should not end with "Res". ` +
-			`Use "fetchResult", "fetchResponse", "fetchResource" or "fetchReserve", whichever it means.`},
+			`Use "fetchResult", "fetchResponse", "fetchResource", "fetchReserve" or "fetchResolution", whichever it means.`},
 		{"ch", abbreviation.Policy, `Identifier "ch" should not be abbreviated. ` +
 			`Use "channel" or "character", whichever it means, or a more descriptive name.`},
 		{"doneCh", abbreviation.Policy, `Identifier "doneCh" abbreviates "Ch". ` +
@@ -511,6 +516,55 @@ func TestFindJudgesTheComparisonWordsInEveryForm(test *testing.T) {
 		"alternate", "isAlternate", "light", "filter", "getResult", "isDefault", "length", "multiply",
 		"productGtin", "gtagEvent", "GtkWindow", "ltrDirection", "CompanyLtd", "OPERATOR_GTE", "GTE",
 		"lte", "isLte", "lteValue", "LteSignalStrength",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
+// A shortened word is refused between two others as it is at a name's start and end (#fkcn31w): our names end in what a
+// thing is, `Interface` or `Type`, and `S3SigV4SignArgsInterface` hid two before it. A name gets one finding, so that
+// one is told its `Args`, and told its `Sig` once `Args` is spelled out. `sig` and `ext` have three meanings each and
+// name them all, `avg` and `btn` have one, and the words that only hold those letters read clean.
+func TestFindJudgesAShortenedWordInTheMiddleOfAName(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"S3SigV4SignArgsInterface", `Identifier "S3SigV4SignArgsInterface" abbreviates "Args". ` +
+			`Use "S3SigV4SignArgumentsInterface".`},
+		{"S3SigV4SignArgumentsInterface", `Identifier "S3SigV4SignArgumentsInterface" abbreviates "Sig". ` +
+			`Use "S3SignatureV4SignArgumentsInterface", "S3SignalV4SignArgumentsInterface" or ` +
+			`"S3SignificantV4SignArgumentsInterface", whichever it means.`},
+		{"AnyFnType", `Identifier "AnyFnType" abbreviates "Fn". ` +
+			`Use "callback", "handler", "factory", or a more descriptive name.`},
+		{"BindingParamsInterface", `Identifier "BindingParamsInterface" abbreviates "Params". ` +
+			`Use "BindingParametersInterface".`},
+		{"FontConfigInputType", `Identifier "FontConfigInputType" abbreviates "Config". ` +
+			`Use "FontConfigurationInputType".`},
+		{"ConfigInterface", `Identifier "ConfigInterface" abbreviates "Config". Use "ConfigurationInterface".`},
+		{"sig", `Identifier "sig" should not be abbreviated. ` +
+			`Use "signature", "signal" or "significant", whichever it means, or a more descriptive name.`},
+		{"fileExt", `Identifier "fileExt" should not end with "Ext". ` +
+			`Use "fileExtension", "fileExternal" or "fileExtended", whichever it means.`},
+		{"avgRating", `Identifier "avgRating" should not be abbreviated. Use "averageRating".`},
+		{"submitBtnLabel", `Identifier "submitBtnLabel" abbreviates "Btn". Use "submitButtonLabel".`},
+		// `opts` is a verb too, so between two words it asks and offers no spelling to rename to.
+		{"ChatOptsInterface", `Identifier "ChatOptsInterface" abbreviates "Opts". ` +
+			`Use "Options" for options, or a name with "opted" where somebody opts in or out.`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"S3SignatureV4SignArgumentsInterface", "signRequest", "signalKind", "isSignalled", "designKind", "assignOrder",
+		"text", "context", "ContextKind", "next", "NextPage", "external", "ExternalType", "extension", "isExtraLarge",
+		"refundOrder", "isRefreshed", "previewImage", "currencyCode", "ChartKind", "readStreamName", "resetForm",
+		"averageRating", "submitButton", "MAX_ARGS_COUNT",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])

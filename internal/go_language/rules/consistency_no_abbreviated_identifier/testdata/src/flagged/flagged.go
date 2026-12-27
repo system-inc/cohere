@@ -52,7 +52,7 @@ type sizer interface {
 }
 
 // A type parameter, in the suffix form.
-func first[Res any](values []Res) Res { // want `Identifier "Res" should not end with "Res"\. Use "Result", "Response", "Resource" or "Reserve", whichever it means\.`
+func first[Res any](values []Res) Res { // want `Identifier "Res" should not end with "Res"\. Use "Result", "Response", "Resource", "Reserve" or "Resolution", whichever it means\.`
 	return values[0]
 }
 
@@ -103,8 +103,8 @@ func (items wideStack[Item]) Len(extra int) int { return len(items) + extra } //
 
 // A word is judged once, whatever case its first letter is in: CharCodeAt opens with the word charCodeAt opens with,
 // and a file named for it, char_code_at.go, is refused for that word, so the type is too (#1t86wcj).
-type CharCodeAt struct{} // want `Identifier "CharCodeAt" should not be abbreviated\. Use "CharacterCodeAt"\.`
+type CharCodeAt struct{} // want `Identifier "CharCodeAt" abbreviates "Char"\. Use "CharacterCodeAt"\.`
 
 // A capitalized name meets its prefix only where no other form reports, so ParseCfg above keeps its suffix finding and
 // MsgPrinter, which holds no other abbreviation, reads its prefix.
-func MsgPrinter() {} // want `Identifier "MsgPrinter" should not be abbreviated\. Use "MessagePrinter"\.`
+func MsgPrinter() {} // want `Identifier "MsgPrinter" abbreviates "Msg"\. Use "MessagePrinter"\.`
