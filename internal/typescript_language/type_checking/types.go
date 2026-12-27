@@ -148,12 +148,12 @@ func CollectAllCallSignatures(typeChecker *checker.Checker, subjectType *checker
 	if IsIntersectionType(subjectType) {
 		var signatures []*checker.Signature
 		for _, subtype := range subjectType.Types() {
-			sig := GetCallSignatures(typeChecker, subtype)
-			if len(sig) != 0 {
+			signature := GetCallSignatures(typeChecker, subtype)
+			if len(signature) != 0 {
 				if signatures != nil {
 					return []*checker.Signature{}
 				}
-				signatures = sig
+				signatures = signature
 			}
 		}
 		if signatures == nil {

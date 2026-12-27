@@ -37,9 +37,9 @@ type refsEnvironment struct {
 	referenceIdSeed int
 }
 
-// nextRefId mints a fresh ref identity. Every call site of this is a place the convergence equality
+// nextReferenceId mints a fresh ref identity. Every call site of this is a place the convergence equality
 // must not look, which is why it is funnelled through one method.
-func (environment *refsEnvironment) nextRefId() int {
+func (environment *refsEnvironment) nextReferenceId() int {
 	environment.referenceIdSeed++
 	return environment.referenceIdSeed
 }
@@ -158,7 +158,7 @@ func (environment *refsEnvironment) get(key static_single_assignment.IdentifierI
 func (environment *refsEnvironment) set(key static_single_assignment.IdentifierId, value *refsAccessType) {
 	operandId := environment.operandId(key)
 	current, hadCurrent := environment.data[operandId]
-	widened := refsJoin(value, current, environment.nextRefId)
+	widened := refsJoin(value, current, environment.nextReferenceId)
 	if !hadCurrent && widened.Kind == refsNone {
 		environment.data[operandId] = widened
 		return

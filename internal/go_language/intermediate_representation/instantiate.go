@@ -26,7 +26,7 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 	program := function.Program
 
 	// Compute signature.
-	var sig *types.Signature
+	var signature *types.Signature
 	var object *types.Func
 	if receiver := function.Signature.Recv(); receiver != nil {
 		// method, len(rtargs) > 0 || len(targs) > 0
@@ -39,29 +39,29 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 		}
 		if len(targs) > 0 {
 			// generic method
-			instSig, instantiateError := types.Instantiate(nil, object.Signature(), targs, false)
+			instSignature, instantiateError := types.Instantiate(nil, object.Signature(), targs, false)
 			if instantiateError != nil {
 				// Invariant: types.Instantiate returns an error only when it validates, and this call does not.
 				panic(instantiateError)
 			}
-			instance, ok := instSig.(*types.Signature)
+			instance, ok := instSignature.(*types.Signature)
 			if !ok {
 				// Invariant: types.Instantiate of a *types.Signature returns a *types.Signature.
 				panic("Instantiate of a Signature returned a non-signature")
 			}
-			sig = instance
+			signature = instance
 		} else {
 			// non-generic method on generic type
-			sig = object.Signature()
+			signature = object.Signature()
 		}
 	} else {
 		// function, len(rtargs) == 0 && len(targs) > 0
-		instSig, instantiateError := types.Instantiate(nil, function.Signature, targs, false)
+		instSignature, instantiateError := types.Instantiate(nil, function.Signature, targs, false)
 		if instantiateError != nil {
 			// Invariant: types.Instantiate returns an error only when it validates, and this call does not.
 			panic(instantiateError)
 		}
-		instance, ok := instSig.(*types.Signature)
+		instance, ok := instSignature.(*types.Signature)
 		if !ok {
 			// Invariant: types.Instantiate of a *types.Signature returns a *types.Signature.
 			panic("Instantiate of a Signature returned a non-signature")
@@ -69,7 +69,7 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 		object = function.object // instantiation does not exist yet
 		// The signature is the instance's own. go/ir shares one among all identical signatures, another function's
 		// among them, with that one's parameter names, positions and spelling.
-		sig = instance
+		signature = instance
 	}
 
 	// Always a wrapper. go/ir builds an instance from the generic body with its type arguments
@@ -90,7 +90,7 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 	ret := &Function{
 		name:            name,
 		object:          object,
-		Signature:       sig,
+		Signature:       signature,
 		Synthetic:       synthetic,
 		syntax:          function.syntax,          // \
 		typeInformation: function.typeInformation, //  } empty for non-created packages

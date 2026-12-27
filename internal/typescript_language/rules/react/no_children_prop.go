@@ -16,7 +16,7 @@ var messageNoChildrenProperty = rule.Message{
 		"or pass them as the arguments after the props object to `createElement`.",
 }
 
-var messageNoChildrenPropNestFunction = rule.Message{
+var messageNoChildrenPropertyNestFunction = rule.Message{
 	Id: "nestFunction",
 	Description: "A function is nested between this element's tags while the configuration allows " +
 		"function children only as a prop. A render function written as the element's children " +
@@ -24,15 +24,15 @@ var messageNoChildrenPropNestFunction = rule.Message{
 		"name that call. Pass the function as the `children` prop instead.",
 }
 
-var messageNoChildrenPropPassFunctionAsArguments = rule.Message{
+var messageNoChildrenPropertyPassFunctionAsArguments = rule.Message{
 	Id: "passFunctionAsArgs",
 	Description: "A function is passed to `createElement` as a child argument while the " +
 		"configuration allows function children only as a prop. Pass it as `children` in the " +
 		"props object instead, so a render function is named where it is passed.",
 }
 
-// NoChildrenPropOptions configures the rule, as upstream's single options object.
-type NoChildrenPropOptions struct {
+// NoChildrenPropertyOptions configures the rule, as upstream's single options object.
+type NoChildrenPropertyOptions struct {
 	// AllowFunctions permits a function as the `children` prop, and then reports a function passed
 	// the other way: nested between the tags, or as createElement's third argument. Off by default.
 	AllowFunctions bool `json:"allowFunctions"`
@@ -94,17 +94,17 @@ type NoChildrenPropOptions struct {
 // reports and `{[children]: 1}` does not, and the difference is that the first names the property
 // and the second names a variable holding some other name. `staticKeyName` below draws exactly
 // that line.
-var NoChildrenProperty = rule.Rule[NoChildrenPropOptions]{
+var NoChildrenProperty = rule.Rule[NoChildrenPropertyOptions]{
 	// No namespace prefix. The config writes `react/no-children-prop` and the parity guard strips
 	// the namespace on a `/` boundary, so a rule named `react-no-children-prop` would match no
 	// inventory entry, lint no files, and still pass every fixture in this file. The first rule in
 	// `internal/rules/next/` shipped that way and was inert, which is why this comment is here.
 	Name: "react/no-children-prop",
-	Run: func(ruleContext rule.Context, options rule.Given[NoChildrenPropOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[NoChildrenPropertyOptions]) rule.Listeners {
 		// An unconfigured rule gets the zero value, which is upstream's `allowFunctions: false`.
 		settings, _ := options.Read()
 		isFunction := func(node *ast.Node) bool {
-			return settings.AllowFunctions && noChildrenPropIsFunction(node)
+			return settings.AllowFunctions && noChildrenPropertyIsFunction(node)
 		}
 
 		listeners := rule.Listeners{
@@ -147,7 +147,7 @@ var NoChildrenProperty = rule.Rule[NoChildrenPropOptions]{
 						continue
 					}
 					if name, static := staticKeyName(key); static && name == "children" {
-						if !isFunction(noChildrenPropPropertyValue(property)) {
+						if !isFunction(noChildrenPropertyPropertyValue(property)) {
 							ruleContext.ReportNode(key, messageNoChildrenProperty)
 						}
 						return
@@ -157,7 +157,7 @@ var NoChildrenProperty = rule.Rule[NoChildrenPropOptions]{
 				// round, which upstream reports only under the option.
 				if arguments := node.AsCallExpression().Arguments.Nodes; len(arguments) == 3 &&
 					isFunction(arguments[2]) {
-					ruleContext.ReportNode(node, messageNoChildrenPropPassFunctionAsArguments)
+					ruleContext.ReportNode(node, messageNoChildrenPropertyPassFunctionAsArguments)
 				}
 			},
 		}
@@ -172,7 +172,7 @@ var NoChildrenProperty = rule.Rule[NoChildrenPropOptions]{
 				}
 				child := children.Nodes[0]
 				if child.Kind == ast.KindJsxExpression && isFunction(child.AsJsxExpression().Expression) {
-					ruleContext.ReportNode(node, messageNoChildrenPropNestFunction)
+					ruleContext.ReportNode(node, messageNoChildrenPropertyNestFunction)
 				}
 			}
 		}
@@ -180,12 +180,12 @@ var NoChildrenProperty = rule.Rule[NoChildrenPropOptions]{
 	},
 }
 
-// noChildrenPropIsFunction is upstream's `isFunction` without its option check: an arrow or a
+// noChildrenPropertyIsFunction is upstream's `isFunction` without its option check: an arrow or a
 // function expression, through any parentheses, which ESTree does not materialize.
 //
 // A method or accessor in a props object is passed as its own node rather than as a value, and is
 // a function too: ESTree gives it a FunctionExpression value.
-func noChildrenPropIsFunction(node *ast.Node) bool {
+func noChildrenPropertyIsFunction(node *ast.Node) bool {
 	if node == nil {
 		return false
 	}
@@ -197,10 +197,10 @@ func noChildrenPropIsFunction(node *ast.Node) bool {
 	return false
 }
 
-// noChildrenPropPropertyValue is the value a props-object member passes: a property's initializer,
+// noChildrenPropertyPropertyValue is the value a props-object member passes: a property's initializer,
 // or the member itself for a method or accessor, whose value is its function. A shorthand passes the
 // identifier.
-func noChildrenPropPropertyValue(property *ast.Node) *ast.Node {
+func noChildrenPropertyPropertyValue(property *ast.Node) *ast.Node {
 	switch property.Kind {
 	case ast.KindPropertyAssignment:
 		return property.AsPropertyAssignment().Initializer

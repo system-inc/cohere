@@ -33,17 +33,17 @@ type projectLocation struct {
 	// Swift package, which has none.
 	ConfigurationFileName string
 
-	// LintConfigFileName is the absolute path of the lint config.
-	LintConfigFileName string
+	// LintConfigurationFileName is the absolute path of the lint config.
+	LintConfigurationFileName string
 
 	// EnclosingRoot is the run's own Root when this is a repository nested in it that the run loads, whose library an
 	// AliasRoot row recognizes through the run's own tsconfig (settings_file.DetectionFor), and empty for the run's own
 	// project.
 	EnclosingRoot string
 
-	// LintConfigFileNameGiven is whether `--lint-configuration` named it. A named file that is missing is an
+	// LintConfigurationFileNameGiven is whether `--lint-configuration` named it. A named file that is missing is an
 	// error; the default one missing is zero config, the detected sets (#bfxz13m).
-	LintConfigFileNameGiven bool
+	LintConfigurationFileNameGiven bool
 
 	// ArgumentBase is the directory a path typed on the command line resolves against.
 	ArgumentBase string

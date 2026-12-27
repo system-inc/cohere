@@ -174,7 +174,7 @@ func getNestedLoc(parentNode *estree.Node, node *estree.Node, rootOffset int) (s
 		return firstTruthyString(
 			estree.String(rawString(parentNode, "params")),
 			node.Get("value"),
-		), getAtRuleParamsRootOffset(parentNode), true
+		), getAtRuleParametersRootOffset(parentNode), true
 	}
 
 	if strings.HasPrefix(node.Type(), "selector-") {
@@ -204,7 +204,7 @@ func getValueRootOffset(node *estree.Node) int {
 	return result
 }
 
-func getAtRuleParamsRootOffset(node *estree.Node) int {
+func getAtRuleParametersRootOffset(node *estree.Node) int {
 	result, _ := numberIn(sourceOf(node), "startOffset")
 
 	if name, isString := asString(node.Get("name")); node.Type() == "css-atrule" && isString {
@@ -286,7 +286,7 @@ func getSelectorRootOffset(
 	}
 
 	if parameters, isString := rawStringIn(parentNode, "params"); isString {
-		return getAtRuleParamsRootOffset(parentNode) + getStringOffset(parameters, selectorText)
+		return getAtRuleParametersRootOffset(parentNode) + getStringOffset(parameters, selectorText)
 	}
 
 	if value, isString := rawStringIn(parentNode, "value"); parentNode.Type() == "css-decl" && isString {

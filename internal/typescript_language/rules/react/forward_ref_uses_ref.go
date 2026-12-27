@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-var messageForwardRefUsesReference = rule.Message{
+var messageForwardReferenceUsesReference = rule.Message{
 	Id: "forwardRefUsesRef",
 	Description: "A function wrapped in `forwardRef` takes only one parameter, so the ref React " +
 		"passes as the second one is dropped on the floor. Every consumer writing " +
@@ -21,17 +21,17 @@ var messageForwardRefUsesReference = rule.Message{
 		"ignores the ref.",
 }
 
-var messageForwardRefAddRefParameter = rule.Message{
+var messageForwardReferenceAddReferenceParameter = rule.Message{
 	Id:          "forwardRefAddRefParameter",
 	Description: "Add a `ref` parameter.",
 }
 
-var messageForwardRefRemoveWrapper = rule.Message{
+var messageForwardReferenceRemoveWrapper = rule.Message{
 	Id:          "forwardRefRemoveWrapper",
 	Description: "Remove the `forwardRef` wrapper.",
 }
 
-// ForwardRefUsesReference flags a `forwardRef` call whose function takes exactly one parameter.
+// ForwardReferenceUsesReference flags a `forwardRef` call whose function takes exactly one parameter.
 //
 //	valid:   forwardRef((props, ref) => null)
 //	valid:   forwardRef(() => {})
@@ -140,7 +140,7 @@ var messageForwardRefRemoveWrapper = rule.Message{
 // parent node is. Nothing asks what an identifier binds to, so nothing declares `NeedsTypeChecker`,
 // and declaring it would not let the rule answer the aliased-import case anyway, because upstream
 // does not ask that question either.
-var ForwardRefUsesReference = rule.Rule[rule.NoOptions]{
+var ForwardReferenceUsesReference = rule.Rule[rule.NoOptions]{
 	Name: "react/forward-ref-uses-ref",
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -175,7 +175,7 @@ var ForwardRefUsesReference = rule.Rule[rule.NoOptions]{
 					return
 				}
 
-				ruleContext.ReportNodeWithSuggestions(first, messageForwardRefUsesReference,
+				ruleContext.ReportNodeWithSuggestions(first, messageForwardReferenceUsesReference,
 					suggestionsFor(ruleContext, node, first, parameters)...)
 			},
 		}
@@ -272,7 +272,7 @@ func suggestionsFor(
 	var suggestions []rule.Suggestion
 	if canRemoveForwardReference(function, call) {
 		suggestions = append(suggestions, rule.Suggestion{
-			Message: messageForwardRefRemoveWrapper,
+			Message: messageForwardReferenceRemoveWrapper,
 			Fixes: []rule.Fix{
 				// `ReplaceApart` rather than `rule.ReplaceRange`, on both halves. The
 				// call's own `Pos()` starts at its leading trivia, so replacing that span
@@ -285,9 +285,9 @@ func suggestionsFor(
 			},
 		})
 	}
-	if addReference, isFound := addRefParameterFix(ruleContext, function, parameters); isFound {
+	if addReference, isFound := addReferenceParameterFix(ruleContext, function, parameters); isFound {
 		suggestions = append(suggestions, rule.Suggestion{
-			Message: messageForwardRefAddRefParameter,
+			Message: messageForwardReferenceAddReferenceParameter,
 			Fixes:   []rule.Fix{addReference},
 		})
 	}
@@ -342,7 +342,8 @@ func isInExpressionStatement(node *ast.Node) bool {
 	return current != nil && current.Kind == ast.KindExpressionStatement
 }
 
-// addRefParameterFix rewrites the parameter list to end with `, ref)`, or reports that it found no list to rewrite.
+// addReferenceParameterFix rewrites the parameter list to end with `, ref)`, or reports that it found no list to
+// rewrite.
 //
 // The span is the parameter list including its parentheses where it has them, which an arrow with a
 // single unparenthesized parameter does not. Upstream rebuilds the text rather than inserting,
@@ -350,7 +351,7 @@ func isInExpressionStatement(node *ast.Node) bool {
 // missing opening paren. `forwardRef(a => {})` becoming `forwardRef((a, ref) => {})` needs the second, and
 // `function(a, ) {}` the first, which is why upstream ships fixture pairs for both. A comment behind the last parameter
 // stays where it is, on its side of the comma.
-func addRefParameterFix(ruleContext rule.Context, function *ast.Node, parameters []*ast.Node) (rule.Fix, bool) {
+func addReferenceParameterFix(ruleContext rule.Context, function *ast.Node, parameters []*ast.Node) (rule.Fix, bool) {
 	source := ruleContext.SourceFile.Text()
 	start, isParenthesized := parameterListStart(source, function, parameters[0])
 	end := parameters[len(parameters)-1].End()

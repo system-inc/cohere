@@ -30,7 +30,7 @@ func (referenceValues setStateReferenceValues) step(
 	switch instructionValue := instruction.Value.(type) {
 	case *high_level_intermediate_representation.PropertyLoad:
 		if referenceValues[instructionValue.Object.Identifier] ||
-			instructionValue.Property == "current" && isRefTyped(ruleContext, function, instructionValue.Object) {
+			instructionValue.Property == "current" && isReferenceTyped(ruleContext, function, instructionValue.Object) {
 			referenceValues[target] = true
 		}
 	case *high_level_intermediate_representation.ComputedLoad:

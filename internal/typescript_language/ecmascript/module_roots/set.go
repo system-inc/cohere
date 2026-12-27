@@ -61,7 +61,7 @@ func (set *Set) IsRoot(fileName string) (bool, Reason) {
 	// (next_js.ProjectEntryAt). This errs permissive, as the set does throughout: a stray `middleware.ts` deep in a
 	// module goes unreported, and the live entry of a Next project nested below the run's root is never reported as
 	// dead.
-	if buildConfigFiles[stem] || next_js.IsProjectEntryName(stem) {
+	if buildConfigurationFiles[stem] || next_js.IsProjectEntryName(stem) {
 		return true, ReasonBuildConfiguration
 	}
 

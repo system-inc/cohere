@@ -123,7 +123,7 @@ func nextClosureFiles(source string, extra map[string]string) map[string]string 
 // Each rule declines a file next.config loads: next.config under each name Next reads, a file it loads through
 // another, a re-export, and a dynamic import. The baseline first: the same file in a project with no next.config is
 // reported, so the silence is next.config's.
-func TestNextConfigurationClosureDeclinesWhatNextConfigLoads(test *testing.T) {
+func TestNextConfigurationClosureDeclinesWhatNextConfigurationLoads(test *testing.T) {
 	test.Parallel()
 	configurations := map[string]map[string]string{
 		"next.config.ts":  {"next.config.ts": nextClosureImport},
@@ -165,7 +165,7 @@ func TestNextConfigurationClosureDeclinesWhatNextConfigLoads(test *testing.T) {
 
 // next.config itself is the closure's first file, so each rule declines it. The baseline first: the same next.config
 // below the project root, which Next never reads, is reported.
-func TestNextConfigurationClosureDeclinesNextConfigItself(test *testing.T) {
+func TestNextConfigurationClosureDeclinesNextConfigurationItself(test *testing.T) {
 	test.Parallel()
 	for _, closureRule := range nextClosureRules() {
 		test.Run(closureRule.name, func(test *testing.T) {
@@ -188,7 +188,7 @@ func TestNextConfigurationClosureDeclinesNextConfigItself(test *testing.T) {
 // an import type, one it names through an alias, which doesn't resolve where Next loads next.config, one a next.config
 // below the project root loads, and one that imports next.config rather than being imported by it. The baseline
 // first: the plain import is declined, so each report below is the case's.
-func TestNextConfigurationClosureJudgesWhatNextConfigDoesNotLoad(test *testing.T) {
+func TestNextConfigurationClosureJudgesWhatNextConfigurationDoesNotLoad(test *testing.T) {
 	test.Parallel()
 	configurations := map[string]map[string]string{
 		"an import written type": {

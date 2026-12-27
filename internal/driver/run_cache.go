@@ -263,7 +263,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 	session, replay := beginRunCacheSession(invocation, location.Root, anchor, walkSections,
 		"root="+anchor.Resolved(),
 		"tsconfig="+anchor.Stable(location.ConfigurationFileName),
-		"lint-configuration="+anchor.Stable(location.LintConfigFileName),
+		"lint-configuration="+anchor.Stable(location.LintConfigurationFileName),
 		fmt.Sprintf("color=%t", invocation.output.Style.color),
 		// What the run leaves to nearer projects changes what it reports, and it arrives by a variable the
 		// arguments do not show. See ownership.go.
@@ -285,7 +285,11 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 // it, detected afresh (settings_chain.DetectionOf): a key on the outcome, never on the module's bytes, so an edit to
 // the library's code re-judges nothing while an export gone, or a module newly reached, is a different key.
 func libraryOutcome(location projectLocation, anchor program.PathAnchor) string {
-	return settings_chain.DetectionOf(location.LintConfigFileName, location.Root, location.EnclosingRoot).Outcome(
+	return settings_chain.DetectionOf(
+		location.LintConfigurationFileName,
+		location.Root,
+		location.EnclosingRoot,
+	).Outcome(
 		anchor.Stable,
 	)
 }
@@ -783,14 +787,14 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 	invocation.runCache.extraFiles = append(invocation.runCache.extraFiles, files...)
 }
 
-// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read,
-// its library recognized by its own directory's tsconfig. An embedded set is named as `cohere:<name>`, which no file
-// is; a caller that stats what it is handed takes settings_file.SourcesOnDisk of it.
+// lintConfigurationSources is the lint config and every source it extends, or the config alone when the chain cannot
+// be read, its library recognized by its own directory's tsconfig. An embedded set is named as `cohere:<name>`, which
+// no file is; a caller that stats what it is handed takes settings_file.SourcesOnDisk of it.
 //
 // The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
 // so a run with an unreadable base is never recorded or replayed, and declareFormatWalk declines one whose base went
 // since. It only keeps the callers here, which name inputs, from naming none.
-func lintConfigSources(path string) []string {
+func lintConfigurationSources(path string) []string {
 	sources, sourcesOfError := settings_chain.SourcesOf(path, "", "")
 	if sourcesOfError != nil || len(sources) == 0 {
 		return []string{path}
@@ -835,10 +839,10 @@ func declareSettingsInputs(
 	}
 }
 
-// declareNestedLintConfigInputs adds what each nested repository's configuration was read from to this run's inputs,
-// as declareSettingsInputs adds the run's: its chain, each file present or absent, and both names of its settings
-// file, so one created where a repository kept none misses. And every directory between a program file and the
-// settings that govern it, so a settings file or a `.git` created in a plain folder on the way, which the next run
+// declareNestedLintConfigurationInputs adds what each nested repository's configuration was read from to this run's
+// inputs, as declareSettingsInputs adds the run's: its chain, each file present or absent, and both names of its
+// settings file, so one created where a repository kept none misses. And every directory between a program file and
+// the settings that govern it, so a settings file or a `.git` created in a plain folder on the way, which the next run
 // refuses or reads as a new repository, misses too (#r1wsj43). And the git ignore files and index a nested
 // repository's rules were read from to leave a plain folder's settings file out, so the run that no longer leaves it
 // out misses and refuses it: the ignore files present or absent, the index keyed on what it decides there.
@@ -850,7 +854,7 @@ func declareSettingsInputs(
 // under --tsconfig never reads, misses and the repository is recognized afresh (#c8hbhd2).
 // The run's own project needs none of these: its key holds its outcome, detected afresh (libraryOutcome), and holds no
 // nested repository's.
-func declareNestedLintConfigInputs(
+func declareNestedLintConfigurationInputs(
 	invocation *cohereInvocation,
 	lintConfiguration *settings.Configuration,
 	nested nestedConfigurations,
@@ -1005,7 +1009,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		if settings_file.IsFileName(filepath.Base(path)) {
 			session.extraFiles = append(
 				session.extraFiles,
-				settings_file.SourcesOnDisk(lintConfigSources(path))...,
+				settings_file.SourcesOnDisk(lintConfigurationSources(path))...,
 			)
 			continue
 		}

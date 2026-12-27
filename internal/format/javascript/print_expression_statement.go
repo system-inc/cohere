@@ -70,7 +70,7 @@ func expressionNeedsAsiProtection(path *Path, options *Options) bool {
 		"TemplateLiteral", "TemplateElement", "RegExpLiteral":
 		return true
 	case "ArrowFunctionExpression":
-		if !shouldPrintParamsWithoutParens(path, options) {
+		if !shouldPrintParametersWithoutParens(path, options) {
 			return true
 		}
 	case "UnaryExpression":

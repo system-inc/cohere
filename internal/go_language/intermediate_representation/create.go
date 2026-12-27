@@ -88,13 +88,13 @@ func memberFromObject(irPackage *Package, object types.Object, syntax ast.Node, 
 		}
 
 	case *types.Func:
-		sig, isSignature := typedObject.Type().(*types.Signature)
+		signature, isSignature := typedObject.Type().(*types.Signature)
 		if !isSignature {
 			// Invariant: go/types gives every *types.Func a *types.Signature type.
 			panic(fmt.Sprintf(
 				"memberFromObject: func %s has type %s, not a signature", typedObject, typedObject.Type()))
 		}
-		if sig.Recv() == nil && name == "init" {
+		if signature.Recv() == nil && name == "init" {
 			irPackage.ninit++
 			name = fmt.Sprintf("init#%d", irPackage.ninit)
 		}
@@ -103,7 +103,7 @@ func memberFromObject(irPackage *Package, object types.Object, syntax ast.Node, 
 		irPackage.created = append(irPackage.created, function)
 		irPackage.values[typedObject] = function
 		irPackage.Functions = append(irPackage.Functions, function)
-		if name != "_" && sig.Recv() == nil {
+		if name != "_" && signature.Recv() == nil {
 			irPackage.members[name] = function // package-level function
 		}
 
@@ -143,7 +143,7 @@ func createFunction(
 	typeInformation *types.Info,
 	goversion string,
 ) *Function {
-	sig, isSignature := object.Type().(*types.Signature)
+	signature, isSignature := object.Type().(*types.Signature)
 	if !isSignature {
 		// Invariant: go/types gives every *types.Func a *types.Signature type.
 		panic(fmt.Sprintf("createFunction: func %s has type %s, not a signature", object, object.Type()))
@@ -153,7 +153,7 @@ func createFunction(
 	function := &Function{
 		name:            name,
 		object:          object,
-		Signature:       sig,
+		Signature:       signature,
 		build:           (*builder).buildFromSyntax,
 		typeInformation: typeInformation,
 		goversion:       goversion,
@@ -161,12 +161,12 @@ func createFunction(
 		syntax:          syntax,
 		Package:         nil, // may be set by caller
 		Program:         program,
-		recvtypeparams:  sig.RecvTypeParams(),
-		typeparams:      sig.TypeParams(),
+		recvtypeparams:  signature.RecvTypeParams(),
+		typeparams:      signature.TypeParams(),
 	}
 	if syntax == nil {
 		function.Synthetic = "from type information"
-		function.build = (*builder).buildParamsOnly
+		function.build = (*builder).buildParametersOnly
 	}
 	if function.hasTypeParameters() {
 		function.generic = new(generic)

@@ -164,7 +164,7 @@ func refsCollectTemporaries(
 				// ref-like name that upstream's regex accepts in this position.
 				env.setPropertyName(instruction.LValue.Identifier, instructionValue.Property)
 				if instructionValue.Property == "current" &&
-					refsIsRefBinding(ruleContext, function, env, instructionValue.Object.Identifier) {
+					refsIsReferenceBinding(ruleContext, function, env, instructionValue.Object.Identifier) {
 					continue
 				}
 				// A load whose result is itself a ref is not aliased to its object either, for the
@@ -177,7 +177,7 @@ func refsCollectTemporaries(
 				// `columnId: string` produced a cluster of findings in one file, all on the non-ref
 				// fields. Upstream never has this problem because it types each property independently
 				// rather than aliasing through the object.
-				if refsIsUseRefType(ruleContext, function, instruction.LValue.Identifier) {
+				if refsIsUseReferenceType(ruleContext, function, instruction.LValue.Identifier) {
 					continue
 				}
 				env.define(instruction.LValue.Identifier, instructionValue.Object.Identifier)
@@ -188,7 +188,7 @@ func refsCollectTemporaries(
 	}
 }
 
-// refsIsRefBinding is the two-signal ref test: the checker's type or the binding's name.
+// refsIsReferenceBinding is the two-signal ref test: the checker's type or the binding's name.
 //
 // Both are required and each covers a part of the corpus the other cannot. See the rule comment for
 // the measurements.
@@ -206,22 +206,22 @@ func refsCollectTemporaries(
 // `props.ref.current` the object is `t11` with an empty name, and `t11` resolves through the
 // temporaries map to the value produced by the `ref` property load. `refsEnvironment.operandId` is
 // upstream's `Env::operand_id` and is the resolution that recovers it.
-func refsIsRefBinding(
+func refsIsReferenceBinding(
 	ruleContext rule.Context,
 	function *high_level_intermediate_representation.Function,
 	env *refsEnvironment,
 	id static_single_assignment.IdentifierId,
 ) bool {
-	if refsIsUseRefType(ruleContext, function, id) {
+	if refsIsUseReferenceType(ruleContext, function, id) {
 		return true
 	}
-	if refsIsRefLikeName(refsIdentifierName(function, id)) {
+	if refsIsReferenceLikeName(refsIdentifierName(function, id)) {
 		return true
 	}
 	if env == nil {
 		return false
 	}
-	if refsIsRefLikeName(env.nameOf(function, id)) {
+	if refsIsReferenceLikeName(env.nameOf(function, id)) {
 		return true
 	}
 	// A property load names its result by the property read, but only the exact name `ref` is
@@ -232,7 +232,7 @@ func refsIsRefBinding(
 		return true
 	}
 	resolved := env.operandId(id)
-	return resolved != id && refsIsUseRefType(ruleContext, function, resolved)
+	return resolved != id && refsIsUseReferenceType(ruleContext, function, resolved)
 }
 
 // refsRunOneRound is one pass over every block, phi and instruction.
@@ -300,7 +300,7 @@ func refsRunOneRound(
 			for _, entry := range phi.Operands {
 				operandTypes = append(operandTypes, env.get(entry.Place.Identifier))
 			}
-			env.set(phi.Place.Identifier, refsJoinMany(operandTypes, env.nextRefId))
+			env.set(phi.Place.Identifier, refsJoinMany(operandTypes, env.nextReferenceId))
 		}
 
 		for _, instructionId := range block.Instructions {
@@ -339,7 +339,7 @@ func refsRunOneRound(
 		}
 
 		if branch, isIf := block.Terminal.(*high_level_intermediate_representation.If); isIf {
-			if test := env.get(branch.Test.Identifier); test != nil && test.Kind == refsGuard && test.HasRefId {
+			if test := env.get(branch.Test.Identifier); test != nil && test.Kind == refsGuard && test.HasReferenceId {
 				alreadyRegistered := false
 				for _, safe := range safeBlocks {
 					if safe.ReferenceId == test.ReferenceId {
@@ -383,8 +383,8 @@ func refsSeedType(
 	id static_single_assignment.IdentifierId,
 	env *refsEnvironment,
 ) *refsAccessType {
-	if refsIsRefBinding(ruleContext, function, env, id) {
-		return &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true}
+	if refsIsReferenceBinding(ruleContext, function, env, id) {
+		return &refsAccessType{Kind: refsReference, ReferenceId: env.nextReferenceId(), HasReferenceId: true}
 	}
 	return &refsAccessType{Kind: refsNone}
 }
@@ -400,7 +400,7 @@ func refsApplyDeclaredType(
 	env *refsEnvironment,
 	id static_single_assignment.IdentifierId,
 ) {
-	if !refsIsRefBinding(ruleContext, function, env, id) {
+	if !refsIsReferenceBinding(ruleContext, function, env, id) {
 		return
 	}
 	current := env.get(id)
@@ -419,7 +419,7 @@ func refsApplyDeclaredType(
 	if current != nil && current.Kind == refsStructure && current.Function != nil {
 		return
 	}
-	env.set(id, &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true})
+	env.set(id, &refsAccessType{Kind: refsReference, ReferenceId: env.nextReferenceId(), HasReferenceId: true})
 }
 
 // refsCheckDirectValueAccess reports only a bare ref value, not a function that reads one.
@@ -435,7 +435,7 @@ func refsCheckDirectValueAccess(
 	if current == nil {
 		return findings
 	}
-	if refsDestructure(current).Kind == refsRefValue {
+	if refsDestructure(current).Kind == refsReferenceValue {
 		return append(
 			findings,
 			refsFinding{Kind: refsFindingValueAccess, Value: id, HasValue: true, Node: env.accessNodes[id]},
@@ -455,13 +455,13 @@ func refsCheckValueAccess(
 		return findings
 	}
 	resolved := refsDestructure(current)
-	if resolved.Kind == refsRefValue {
+	if resolved.Kind == refsReferenceValue {
 		return append(
 			findings,
 			refsFinding{Kind: refsFindingValueAccess, Value: id, HasValue: true, Node: env.accessNodes[id]},
 		)
 	}
-	if resolved.Kind == refsStructure && resolved.Function != nil && resolved.Function.ReadRefEffect {
+	if resolved.Kind == refsStructure && resolved.Function != nil && resolved.Function.ReadReferenceEffect {
 		return append(
 			findings,
 			refsFinding{Kind: refsFindingValueAccess, Value: id, HasValue: true, Node: env.accessNodes[id]},
@@ -482,9 +482,9 @@ func refsCheckPassedToFunction(
 	}
 	resolved := refsDestructure(current)
 	switch {
-	case resolved.Kind == refsReference || resolved.Kind == refsRefValue:
+	case resolved.Kind == refsReference || resolved.Kind == refsReferenceValue:
 		return append(findings, refsFinding{Kind: refsFindingPassedToFunction, Value: id, HasValue: true})
-	case resolved.Kind == refsStructure && resolved.Function != nil && resolved.Function.ReadRefEffect:
+	case resolved.Kind == refsStructure && resolved.Function != nil && resolved.Function.ReadReferenceEffect:
 		return append(findings, refsFinding{Kind: refsFindingPassedToFunction, Value: id, HasValue: true})
 	}
 	return findings
@@ -502,7 +502,7 @@ func refsCheckUpdate(
 		return findings
 	}
 	resolved := refsDestructure(current)
-	if resolved.Kind == refsReference || resolved.Kind == refsRefValue {
+	if resolved.Kind == refsReference || resolved.Kind == refsReferenceValue {
 		return append(findings, refsFinding{Kind: refsFindingUpdate, Value: id, HasValue: true, Node: node})
 	}
 	return findings
@@ -715,16 +715,16 @@ func refsTransfer(
 			// `useThing({v: r.current})` reports, and `useEffect(() => {}, [ref.current])` reports
 			// twice. The corpus fixture `error.hook-ref-value` is that third shape and it is the
 			// test that caught this exemption when it was written one step too wide.
-			isRefObject := false
+			isReferenceObject := false
 			if current := env.get(place.Identifier); current != nil {
-				isRefObject = refsDestructure(current).Kind == refsReference
+				isReferenceObject = refsDestructure(current).Kind == refsReference
 			}
-			if !isRefObject || !refsAggregateIsExempt(ruleContext, function, env, instruction) {
+			if !isReferenceObject || !refsAggregateIsExempt(ruleContext, function, env, instruction) {
 				collected = refsCheckDirectValueAccess(env, place.Identifier, collected)
 			}
 			elementTypes = append(elementTypes, env.get(place.Identifier))
 		})
-		joined := refsJoinMany(elementTypes, env.nextRefId)
+		joined := refsJoinMany(elementTypes, env.nextReferenceId)
 		switch joined.Kind {
 		case refsNone, refsGuard, refsNullable:
 			env.set(target, &refsAccessType{Kind: refsNone})
@@ -783,8 +783,11 @@ func refsTransfer(
 		if instructionValue.Operator == "!" {
 			if operand := env.get(
 				instructionValue.Value.Identifier,
-			); operand != nil && operand.Kind == refsRefValue && operand.HasRefId {
-				env.set(target, &refsAccessType{Kind: refsGuard, ReferenceId: operand.ReferenceId, HasRefId: true})
+			); operand != nil && operand.Kind == refsReferenceValue && operand.HasReferenceId {
+				env.set(
+					target,
+					&refsAccessType{Kind: refsGuard, ReferenceId: operand.ReferenceId, HasReferenceId: true},
+				)
 				collected = append(
 					collected,
 					refsFinding{Kind: refsFindingValueAccess, Value: instructionValue.Value.Identifier, HasValue: true},
@@ -817,7 +820,7 @@ func refsTransfer(
 
 // refsCallResultIsReference asks the checker what a call yields, through the call's own syntax.
 //
-// `refsIsRefBinding` reaches the checker through `Identifier.Node`, which a call's temporary lvalue
+// `refsIsReferenceBinding` reaches the checker through `Identifier.Node`, which a call's temporary lvalue
 // does not have. This asks the same question of the call expression instead.
 func refsCallResultIsReference(
 	ruleContext rule.Context,
@@ -902,7 +905,7 @@ func refsAggregateIsExempt(
 				if env.operandId(argument.Place.Identifier) != env.operandId(aggregate) {
 					continue
 				}
-				if refsIsRefBinding(ruleContext, function, env, candidate.LValue.Identifier) ||
+				if refsIsReferenceBinding(ruleContext, function, env, candidate.LValue.Identifier) ||
 					refsCallResultIsReference(ruleContext, candidate) {
 					return true
 				}
@@ -968,13 +971,13 @@ func refsPropertyLoadTransfer(
 			env.accessNodes[target] = instruction.Node
 		}
 		env.set(target, &refsAccessType{
-			Kind:          refsRefValue,
-			Span:          target,
-			HasSpan:       true,
-			ReferenceSpan: object,
-			HasRefSpan:    true,
-			ReferenceId:   objectType.ReferenceId,
-			HasRefId:      objectType.HasRefId,
+			Kind:             refsReferenceValue,
+			Span:             target,
+			HasSpan:          true,
+			ReferenceSpan:    object,
+			HasReferenceSpan: true,
+			ReferenceId:      objectType.ReferenceId,
+			HasReferenceId:   objectType.HasReferenceId,
 		})
 	default:
 		env.set(target, refsSeedType(ruleContext, function, target, env))
@@ -1059,10 +1062,10 @@ func refsNestedFunctionTransfer(
 			functionType.ReturnType = returned
 		}
 	} else {
-		functionType.ReadRefEffect = true
+		functionType.ReadReferenceEffect = true
 		for _, finding := range innerFindings {
 			if finding.HasValue {
-				functionType.ReferenceAccessSpan, functionType.HasRefAccessSpan = finding.Value, true
+				functionType.ReferenceAccessSpan, functionType.HasReferenceAccessSpan = finding.Value, true
 				break
 			}
 		}
@@ -1165,7 +1168,7 @@ func refsCallTransfer(
 		if calleeType.Function.ReturnType != nil {
 			returnType = calleeType.Function.ReturnType
 		}
-		if calleeType.Function.ReadRefEffect {
+		if calleeType.Function.ReadReferenceEffect {
 			didError = true
 			collected = append(
 				collected,
@@ -1182,7 +1185,7 @@ func refsCallTransfer(
 		//
 		// Measured on one of our own repositories: without this the `mergeReferences([inner, ref])` sites all
 		// report, and upstream is silent on that exact input.
-		isRefResult := refsIsRefBinding(ruleContext, function, env, target) ||
+		isReferenceResult := refsIsReferenceBinding(ruleContext, function, env, target) ||
 			refsCallResultIsReference(ruleContext, instruction)
 		hookName := env.nameOf(function, callee)
 		isHook := refsIsHookName(hookName)
@@ -1202,7 +1205,7 @@ func refsCallTransfer(
 		switch {
 		// Producing a ref (the `mergeRefs` shape) or calling a hook: only a bare ref value in the
 		// arguments is a problem, because the ref object itself is what these legitimately take.
-		case isRefResult || (isHook && !isStateHook):
+		case isReferenceResult || (isHook && !isStateHook):
 			high_level_intermediate_representation.EachPlace(instruction.Value, func(
 				place high_level_intermediate_representation.Place,
 				role high_level_intermediate_representation.PlaceRole,
@@ -1256,7 +1259,7 @@ func refsStoreTransfer(
 	foundSafe := false
 	if target := env.get(
 		object,
-	); target != nil && target.Kind == refsReference && target.HasRefId && computedKey == nil {
+	); target != nil && target.Kind == refsReference && target.HasReferenceId && computedKey == nil {
 		for index, safe := range *safeBlocks {
 			if safe.ReferenceId == target.ReferenceId {
 				*safeBlocks = append((*safeBlocks)[:index], (*safeBlocks)[index+1:]...)
@@ -1278,7 +1281,7 @@ func refsStoreTransfer(
 		if storedType := env.get(stored.Identifier); storedType != nil && storedType.Kind == refsStructure {
 			merged := storedType
 			if target := env.get(object); target != nil {
-				merged = refsJoin(merged, target, env.nextRefId)
+				merged = refsJoin(merged, target, env.nextReferenceId)
 			}
 			env.set(object, merged)
 		}
@@ -1302,18 +1305,18 @@ func refsBinaryTransfer(
 	leftType := env.get(value.Left.Identifier)
 	rightType := env.get(value.Right.Identifier)
 
-	foundRefId, hasRefId := 0, false
-	if leftType != nil && leftType.Kind == refsRefValue && leftType.HasRefId {
-		foundRefId, hasRefId = leftType.ReferenceId, true
-	} else if rightType != nil && rightType.Kind == refsRefValue && rightType.HasRefId {
-		foundRefId, hasRefId = rightType.ReferenceId, true
+	foundReferenceId, hasReferenceId := 0, false
+	if leftType != nil && leftType.Kind == refsReferenceValue && leftType.HasReferenceId {
+		foundReferenceId, hasReferenceId = leftType.ReferenceId, true
+	} else if rightType != nil && rightType.Kind == refsReferenceValue && rightType.HasReferenceId {
+		foundReferenceId, hasReferenceId = rightType.ReferenceId, true
 	}
 
 	nullish := (leftType != nil && leftType.Kind == refsNullable) ||
 		(rightType != nil && rightType.Kind == refsNullable)
 
-	if hasRefId && nullish {
-		env.set(target, &refsAccessType{Kind: refsGuard, ReferenceId: foundRefId, HasRefId: true})
+	if hasReferenceId && nullish {
+		env.set(target, &refsAccessType{Kind: refsGuard, ReferenceId: foundReferenceId, HasReferenceId: true})
 		return collected
 	}
 	collected = refsCheckValueAccess(env, value.Left.Identifier, collected)

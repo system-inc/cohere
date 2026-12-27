@@ -201,7 +201,7 @@ func InferReactive(function *Function, typeChecker *shimchecker.Checker) {
 		stable:      map[static_single_assignment.IdentifierId]bool{},
 		// Collected once here rather than asked per value: the fixpoint calls `isStableType` many
 		// times over the same identifiers.
-		useRefResults: useRefResultValues(function),
+		useReferenceResults: useReferenceResultValues(function),
 	}
 	state.run()
 }
@@ -223,9 +223,9 @@ type reactivity struct {
 	// not ask again. Made on first use, so a state built by hand needs no entry for it.
 	notStable map[static_single_assignment.IdentifierId]bool
 
-	// useRefResults holds every value that came from a direct `useRef` call in this function,
+	// useReferenceResults holds every value that came from a direct `useRef` call in this function,
 	// including the bindings and loads it flows into. See `isStableType`.
-	useRefResults map[static_single_assignment.IdentifierId]bool
+	useReferenceResults map[static_single_assignment.IdentifierId]bool
 
 	// hookResults maps a call's result to the hook's name, for the positional exemption below.
 	//
@@ -577,12 +577,12 @@ func (state *reactivity) isStableType(id static_single_assignment.IdentifierId) 
 		// (`InferReactivePlaces.ts:283`) -- so the value is reactive, its dependency survives
 		// `PruneNonReactiveDependencies`, and the rule reports. Answering the name here marked it
 		// stable, and the dependency was pruned before the comparison saw it.
-		return state.useRefResults[id]
+		return state.useReferenceResults[id]
 	}
 	return false
 }
 
-// useRefResultValues names every value produced by a direct `useRef` call.
+// useReferenceResultValues names every value produced by a direct `useRef` call.
 //
 // Upstream asks `isUseRefType`, which is `id.type.kind === 'Object' && id.type.shapeId ===
 // 'BuiltInUseRefId'` (`HIR.ts:1822`). That shape is not TypeScript's type: it is assigned by
@@ -595,7 +595,7 @@ func (state *reactivity) isStableType(id static_single_assignment.IdentifierId) 
 // does not carry it across a user function boundary: `useCustomRef()` returns `useRef(...)` and
 // upstream still says the result is not a ref. Following aliases further than upstream does would
 // re-break those two fixtures in the other direction.
-func useRefResultValues(function *Function) map[static_single_assignment.IdentifierId]bool {
+func useReferenceResultValues(function *Function) map[static_single_assignment.IdentifierId]bool {
 	refs := map[static_single_assignment.IdentifierId]bool{}
 	if function == nil {
 		return refs

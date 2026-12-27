@@ -967,7 +967,7 @@ func immutabilityHasBackEdge(function *high_level_intermediate_representation.Fu
 	return false
 }
 
-// immutabilityIsRefValue reports whether a value is a React ref, which is exempt from this rule.
+// immutabilityIsReferenceValue reports whether a value is a React ref, which is exempt from this rule.
 //
 // Two signals, and both are needed for the same reason refs.go documents at length: the checker
 // sees a `useRef` call and cannot see a ref arriving as an untyped prop, while the name test sees
@@ -983,7 +983,7 @@ func immutabilityHasBackEdge(function *high_level_intermediate_representation.Fu
 //
 // The property name is checked too, because the exemption is for writing a ref's `current` and not
 // for writing arbitrary properties onto a ref object.
-func immutabilityIsRefValue(
+func immutabilityIsReferenceValue(
 	ruleContext rule.Context,
 	function *high_level_intermediate_representation.Function,
 	state *immutabilityState,
@@ -1010,10 +1010,10 @@ func immutabilityIsRefValue(
 			}
 		}
 	}
-	if refsIsRefLikeName(immutabilityIdentifierName(function, id)) {
+	if refsIsReferenceLikeName(immutabilityIdentifierName(function, id)) {
 		return true
 	}
-	return refsIsRefLikeName(state.nameOf(function, id))
+	return refsIsReferenceLikeName(state.nameOf(function, id))
 }
 
 // immutabilityLoopBlocks is the set of blocks a back edge can re-enter.

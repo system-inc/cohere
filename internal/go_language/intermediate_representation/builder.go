@@ -92,8 +92,8 @@ var (
 	jLateYield    = stringConstant("yield function called after range loop exit", nil)
 
 	vDeferStack = &Builtin{
-		name: "ssa:deferstack",
-		sig:  types.NewSignatureType(nil, nil, nil, nil, types.NewTuple(anonymousVariable(tDeferStack)), false),
+		name:      "ssa:deferstack",
+		signature: types.NewSignatureType(nil, nil, nil, nil, types.NewTuple(anonymousVariable(tDeferStack)), false),
 	}
 )
 
@@ -176,19 +176,19 @@ func (packageBuilder *builder) buildFunction(function *Function) {
 	})
 }
 
-// buildParamsOnly builds fn.Parameters from fn.Signature, but does not build fn.Body.
-func (packageBuilder *builder) buildParamsOnly(function *Function) {
+// buildParametersOnly builds fn.Parameters from fn.Signature, but does not build fn.Body.
+func (packageBuilder *builder) buildParametersOnly(function *Function) {
 	// For external (C, asm) functions or functions loaded from
 	// export data, we must set fn.Parameters even though there is no
 	// body code to reference them.
 	if receiver := function.Signature.Recv(); receiver != nil {
 		// The parameter has no syntax node, so it carries no position.
-		function.addParamVariable(receiver, nil)
+		function.addParameterVariable(receiver, nil)
 	}
 	parameters := function.Signature.Params()
 	for index, length := 0, parameters.Len(); index < length; index++ {
 		// The parameter has no syntax node, so it carries no position.
-		function.addParamVariable(parameters.At(index), nil)
+		function.addParameterVariable(parameters.At(index), nil)
 	}
 }
 
@@ -205,7 +205,7 @@ func (packageBuilder *builder) buildFromSyntax(function *Function) {
 		receiverField = syntax.Recv
 		body = syntax.Body
 		if body == nil {
-			packageBuilder.buildParamsOnly(function) // no body (non-Go function)
+			packageBuilder.buildParametersOnly(function) // no body (non-Go function)
 			return
 		}
 	case *ast.FuncLit:
@@ -213,7 +213,7 @@ func (packageBuilder *builder) buildFromSyntax(function *Function) {
 		body = syntax.Body
 	case nil:
 		// Invariant: buildFromSyntax is the build strategy only of functions created with syntax, as createFunction
-		// gives one without syntax buildParamsOnly.
+		// gives one without syntax buildParametersOnly.
 		panic("no syntax")
 	default:
 		// Invariant: the syntax of a function built from syntax is the FuncDecl createFunction was given or the
@@ -267,7 +267,7 @@ func (packageBuilder *builder) buildYieldFunction(function *Function) {
 	function.startBody()
 	parameters := function.Signature.Params()
 	for variable := range parameters.Variables() {
-		function.addParamVariable(variable, nil)
+		function.addParameterVariable(variable, nil)
 	}
 
 	// Initial targets

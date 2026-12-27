@@ -77,9 +77,9 @@ func DecodeNoUnstableNestedComponentsOptions(raw []byte) (NoUnstableNestedCompon
 	return options, nil
 }
 
-// componentAsPropsInformation is appended to the message when the component sits in a prop and the option
+// componentAsPropertiesInformation is appended to the message when the component sits in a prop and the option
 // that would allow it is off. Copied byte for byte from upstream's constant of the same name.
-const componentAsPropsInformation = " If you want to allow component creation in props, set allowAsProps option to true."
+const componentAsPropertiesInformation = " If you want to allow component creation in props, set allowAsProps option to true."
 
 // NoUnstableNestedComponents keeps a component from being defined inside another component's render.
 //
@@ -152,7 +152,7 @@ var NoUnstableNestedComponents = rule.Rule[NoUnstableNestedComponentsOptions]{
 		if settings.PropertyNamePattern == "" {
 			settings.PropertyNamePattern = "render*"
 		}
-		propertyNameMatches := compilePropNamePattern(settings.PropertyNamePattern)
+		propertyNameMatches := compilePropertyNamePattern(settings.PropertyNamePattern)
 
 		return rule.Listeners{
 			ast.KindSourceFile: func(sourceFile *ast.Node) {
@@ -342,7 +342,7 @@ func isJsxAttributeOfExpressionContainer(node *ast.Node) bool {
 // propertyNamePatternMatchers holds compilePropNamePattern's matcher for each pattern seen.
 var propertyNamePatternMatchers sync.Map
 
-// compilePropNamePattern turns upstream's minimatch pattern into a matcher.
+// compilePropertyNamePattern turns upstream's minimatch pattern into a matcher.
 //
 // Upstream calls `minimatch(text, pattern)` on a prop name. minimatch is a path matcher and its
 // extra machinery is all about paths: `/` separators, a leading dot being hidden, brace expansion,
@@ -363,22 +363,22 @@ var propertyNamePatternMatchers sync.Map
 // objects on a cold run of a large project. A matcher depends only on its pattern, so each is compiled once and
 // kept in propNamePatternMatchers. Keyed by the pattern rather than held in one variable, because a
 // run can lint under more than one configuration.
-func compilePropNamePattern(pattern string) func(string) bool {
+func compilePropertyNamePattern(pattern string) func(string) bool {
 	stored, found := propertyNamePatternMatchers.Load(pattern)
 	if !found {
-		stored, _ = propertyNamePatternMatchers.LoadOrStore(pattern, buildPropNamePattern(pattern))
+		stored, _ = propertyNamePatternMatchers.LoadOrStore(pattern, buildPropertyNamePattern(pattern))
 	}
 	matcher, isMatcher := stored.(func(string) bool)
 	if !isMatcher {
 		// Invariant: this function is the only writer to propNamePatternMatchers, and it stores only
-		// what buildPropNamePattern returns.
+		// what buildPropertyNamePattern returns.
 		panic("react: propNamePatternMatchers held something other than a matcher")
 	}
 	return matcher
 }
 
-// buildPropNamePattern compiles one pattern, for compilePropNamePattern to keep.
-func buildPropNamePattern(pattern string) func(string) bool {
+// buildPropertyNamePattern compiles one pattern, for compilePropNamePattern to keep.
+func buildPropertyNamePattern(pattern string) func(string) bool {
 	var builder strings.Builder
 	builder.WriteString("^")
 	for _, character := range pattern {

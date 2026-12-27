@@ -37,40 +37,40 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesAnExternalMappedTypesKeysAlone(
 		},
 		{
 			"a Record over an External alias",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\n" +
-				"export const table: Record<ConfigKeyExternalType, number> = { cfg: 1, 'msg': 2 };\n",
+			"type TableKeyExternalType = 'cfg' | 'msg';\n" +
+				"export const table: Record<TableKeyExternalType, number> = { cfg: 1, 'msg': 2 };\n",
 			nil,
 		},
 		{
 			"a mapped type written out over an External alias",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\n" +
-				"export const table: { readonly [Key in ConfigKeyExternalType]?: number } = { cfg: 1, msg: 2 };\n",
+			"type TableKeyExternalType = 'cfg' | 'msg';\n" +
+				"export const table: { readonly [Key in TableKeyExternalType]?: number } = { cfg: 1, msg: 2 };\n",
 			nil,
 		},
 		{
 			"a Record over a union of two External aliases",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\ntype RequestKeyExternalType = 'ctx' | 'req';\n" +
-				"export const table: Record<ConfigKeyExternalType | RequestKeyExternalType, number> = " +
+			"type TableKeyExternalType = 'cfg' | 'msg';\ntype RequestKeyExternalType = 'ctx' | 'req';\n" +
+				"export const table: Record<TableKeyExternalType | RequestKeyExternalType, number> = " +
 				"{ cfg: 1, msg: 2, ctx: 3, req: 4 };\n",
 			nil,
 		},
 		{
 			"a Record over an External kind's alias",
-			"type ConfigKeyExternalKindType = 'cfg' | 'msg';\n" +
-				"export const table: Record<ConfigKeyExternalKindType, number> = { cfg: 1, msg: 2 };\n",
+			"type TableKeyExternalKindType = 'cfg' | 'msg';\n" +
+				"export const table: Record<TableKeyExternalKindType, number> = { cfg: 1, msg: 2 };\n",
 			nil,
 		},
 		{
 			"a value under an External key keeps its own keys judged",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\n" +
-				"export const table: Record<ConfigKeyExternalType, Readonly<Record<string, number>>> = " +
+			"type TableKeyExternalType = 'cfg' | 'msg';\n" +
+				"export const table: Record<TableKeyExternalType, Readonly<Record<string, number>>> = " +
 				"{ cfg: { ctx: 1 }, msg: { req: 2 } };\n",
 			[]string{"ctx", "req"},
 		},
 		{
 			"control, a Record over a plain key union",
-			"type ConfigKey = 'cfg' | 'msg';\n" +
-				"export const table: Record<ConfigKey, number> = { cfg: 1, 'msg': 2 };\n",
+			"type TableKey = 'cfg' | 'msg';\n" +
+				"export const table: Record<TableKey, number> = { cfg: 1, 'msg': 2 };\n",
 			[]string{"cfg", "'msg'"},
 		},
 		{
@@ -80,70 +80,70 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesAnExternalMappedTypesKeysAlone(
 		},
 		{
 			"control, a key the External alias doesn't hold, which the checker refuses as excess",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\n" +
-				"export const table: Record<ConfigKeyExternalType, number> = { cfg: 1, msg: 2, ctx: 3 };\n",
+			"type TableKeyExternalType = 'cfg' | 'msg';\n" +
+				"export const table: Record<TableKeyExternalType, number> = { cfg: 1, msg: 2, ctx: 3 };\n",
 			[]string{"ctx"},
 		},
 		{
 			"control, a mapped type over an alias whose name holds External elsewhere",
-			"type ExternalConfigKeyType = 'cfg' | 'msg';\n" +
-				"export const table: { [Key in ExternalConfigKeyType]: number } = { cfg: 1, msg: 2 };\n",
+			"type ExternalTableKeyType = 'cfg' | 'msg';\n" +
+				"export const table: { [Key in ExternalTableKeyType]: number } = { cfg: 1, msg: 2 };\n",
 			[]string{"cfg", "msg"},
 		},
 		{
 			"control, a union that mixes a literal of the project's into an External alias",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\n" +
-				"export const table: Record<ConfigKeyExternalType | 'ctx', number> = { cfg: 1, msg: 2, ctx: 3 };\n",
+			"type TableKeyExternalType = 'cfg' | 'msg';\n" +
+				"export const table: Record<TableKeyExternalType | 'ctx', number> = { cfg: 1, msg: 2, ctx: 3 };\n",
 			[]string{"cfg", "msg", "ctx"},
 		},
 		{
 			"a Record over the keys of an External interface",
-			"interface ConfigExternalInterface { readonly cfg: number; readonly msg: number }\n" +
-				"export const table: Record<keyof ConfigExternalInterface, number> = { cfg: 1, msg: 2 };\n",
+			"interface TableExternalInterface { readonly cfg: number; readonly msg: number }\n" +
+				"export const table: Record<keyof TableExternalInterface, number> = { cfg: 1, msg: 2 };\n",
 			nil,
 		},
 		{
 			"a Record over the keys of an External alias of a type literal",
-			"type ConfigExternalType = { readonly cfg: number; readonly msg: number };\n" +
-				"export const table: Record<keyof ConfigExternalType, number> = { cfg: 1, msg: 2 };\n",
+			"type TableExternalType = { readonly cfg: number; readonly msg: number };\n" +
+				"export const table: Record<keyof TableExternalType, number> = { cfg: 1, msg: 2 };\n",
 			nil,
 		},
 		{
 			"control, a Record over the keys of the project's own interface, judged at its members",
-			"interface ConfigInterface { readonly cfg: number; readonly msg: number }\n" +
-				"export const table: Record<keyof ConfigInterface, number> = { cfg: 1, msg: 2 };\n",
+			"interface TableInterface { readonly cfg: number; readonly msg: number }\n" +
+				"export const table: Record<keyof TableInterface, number> = { cfg: 1, msg: 2 };\n",
 			[]string{"cfg", "msg", "cfg", "msg"},
 		},
 		{
 			"control, a Record over the keys of the project's own alias of a type literal, judged at its members",
-			"type ConfigType = { readonly cfg: number; readonly msg: number };\n" +
-				"export const table: Record<keyof ConfigType, number> = { cfg: 1, msg: 2 };\n",
+			"type TableType = { readonly cfg: number; readonly msg: number };\n" +
+				"export const table: Record<keyof TableType, number> = { cfg: 1, msg: 2 };\n",
 			[]string{"cfg", "msg", "cfg", "msg"},
 		},
 		{
 			"control, a Record over the keys of a class, which no name makes External",
-			"class ConfigExternalInterface { readonly cfg = 1; readonly msg = 2 }\n" +
-				"export const table: Record<keyof ConfigExternalInterface, number> = { cfg: 1, msg: 2 };\n",
+			"class TableExternalInterface { readonly cfg = 1; readonly msg = 2 }\n" +
+				"export const table: Record<keyof TableExternalInterface, number> = { cfg: 1, msg: 2 };\n",
 			[]string{"cfg", "msg", "cfg", "msg"},
 		},
 		{
 			"control, a Record over the keys of an interface whose name holds External elsewhere",
-			"interface ExternalConfigShape { readonly cfg: number; readonly msg: number }\n" +
-				"export const table: Record<keyof ExternalConfigShape, number> = { cfg: 1, msg: 2 };\n",
+			"interface ExternalTableShape { readonly cfg: number; readonly msg: number }\n" +
+				"export const table: Record<keyof ExternalTableShape, number> = { cfg: 1, msg: 2 };\n",
 			[]string{"cfg", "msg", "cfg", "msg"},
 		},
 		{
 			"control, keys an `as` clause respells from an External alias",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\n" +
-				"export const table: { [Key in ConfigKeyExternalType as `${Key}Value`]: number } = " +
+			"type TableKeyExternalType = 'cfg' | 'msg';\n" +
+				"export const table: { [Key in TableKeyExternalType as `${Key}Value`]: number } = " +
 				"{ cfgValue: 1, msgValue: 2 };\n",
 			[]string{"cfgValue", "msgValue"},
 		},
 		{
 			"control, keys a generic mapped type's `as` clause respells, given an External alias",
-			"type ConfigKeyExternalType = 'cfg' | 'msg';\n" +
+			"type TableKeyExternalType = 'cfg' | 'msg';\n" +
 				"type ValueTable<Key extends string> = { [Name in Key as `${Name}Value`]: number };\n" +
-				"export const table: ValueTable<ConfigKeyExternalType> = { cfgValue: 1, msgValue: 2 };\n",
+				"export const table: ValueTable<TableKeyExternalType> = { cfgValue: 1, msgValue: 2 };\n",
 			[]string{"cfgValue", "msgValue"},
 		},
 	}

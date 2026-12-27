@@ -8,13 +8,13 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// childrenPropFile is where the fixtures pretend to live.
+// childrenPropertyFile is where the fixtures pretend to live.
 //
 // A `.tsx` extension rather than `.ts`, and it is load-bearing rather than cosmetic. The harness
 // picks its script kind from the suffix, and `.ts` parses `<div children />` as a type assertion
 // instead of JSX, producing a tree with no JsxAttribute node in it at all. Every JSX fixture below
 // would then pass by finding nothing, which reads exactly like a rule that works.
-const childrenPropFile = "/repository/source/Children.tsx"
+const childrenPropertyFile = "/repository/source/Children.tsx"
 
 // The corpus is oxc's, copied rather than rewritten.
 //
@@ -48,7 +48,7 @@ func TestNoChildrenPropFires(test *testing.T) {
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText), "noChildrenProp")
+				rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText), "noChildrenProp")
 		})
 	}
 }
@@ -109,7 +109,7 @@ func TestNoChildrenPropStaysSilent(test *testing.T) {
 	for _, sourceText := range cases {
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText))
+			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText))
 		})
 	}
 }
@@ -144,7 +144,7 @@ func TestNoChildrenPropPointsAtTheName(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, NoChildrenProperty, childrenPropFile, testCase.sourceText)
+			result := rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, testCase.sourceText)
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("want exactly one finding, got %d", len(result.Diagnostics))
 			}
@@ -168,7 +168,7 @@ func TestNoChildrenPropPointsAtTheName(test *testing.T) {
 func TestNoChildrenPropRendersItsMessage(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(test, NoChildrenProperty, childrenPropFile, `<div children />;`)
+	result := rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, `<div children />;`)
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("want exactly one finding, got %d", len(result.Diagnostics))
 	}
@@ -214,7 +214,7 @@ func TestNoChildrenPropCoversEveryPropertyKind(test *testing.T) {
 		test.Run("reports "+sourceText, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText), "noChildrenProp")
+				rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText), "noChildrenProp")
 		})
 	}
 
@@ -236,7 +236,7 @@ func TestNoChildrenPropCoversEveryPropertyKind(test *testing.T) {
 	for _, sourceText := range silent {
 		test.Run("silent on "+sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText))
+			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText))
 		})
 	}
 }
@@ -251,7 +251,7 @@ func TestNoChildrenPropCoversEveryPropertyKind(test *testing.T) {
 func TestNoChildrenPropSurvivesAComputedKey(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile,
+	rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile,
 		"declare const key: string;\nReact.createElement(\"div\", {[key]: 1});\n"))
 }
 
@@ -264,7 +264,7 @@ func TestNoChildrenPropSurvivesAComputedKey(test *testing.T) {
 func TestNoChildrenPropDeclinesASubstitutingTemplateKey(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile,
+	rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile,
 		"declare const part: string;\nReact.createElement(\"div\", {[`children${part}`]: 1});\n"))
 }
 
@@ -288,7 +288,7 @@ func TestNoChildrenPropReadsTheCalleeTheWayTheShelfDoes(test *testing.T) {
 		test.Run("reports "+sourceText, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText), "noChildrenProp")
+				rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText), "noChildrenProp")
 		})
 	}
 
@@ -299,7 +299,7 @@ func TestNoChildrenPropReadsTheCalleeTheWayTheShelfDoes(test *testing.T) {
 	for _, sourceText := range silent {
 		test.Run("silent on "+sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText))
+			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText))
 		})
 	}
 }
@@ -313,7 +313,7 @@ func TestNoChildrenPropReadsTheCalleeTheWayTheShelfDoes(test *testing.T) {
 func TestNoChildrenPropDeclinesANamespacedAttributeName(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile,
+	rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile,
 		`<svg xlink:children="x" />;`))
 }
 
@@ -325,7 +325,7 @@ func TestNoChildrenPropDeclinesANamespacedAttributeName(test *testing.T) {
 func TestNoChildrenPropReportsOncePerCall(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectFindings(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile,
+	rule_testing.ExpectFindings(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile,
 		`React.createElement("div", {children: 1, "children": 2});`), "noChildrenProp")
 }
 
@@ -338,7 +338,7 @@ func TestNoChildrenPropReportsOncePerCall(test *testing.T) {
 func TestNoChildrenPropReportsPerJsxAttribute(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectFindings(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile,
+	rule_testing.ExpectFindings(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile,
 		`<div children="a" children="b" />;`), "noChildrenProp", "noChildrenProp")
 }
 
@@ -370,7 +370,7 @@ func TestNoChildrenPropSurvivesDegenerateInput(test *testing.T) {
 					test.Fatalf("panicked rather than reporting: %v", recovered)
 				}
 			}()
-			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText))
+			rule_testing.ExpectClean(test, rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText))
 		})
 	}
 }
@@ -385,7 +385,9 @@ func TestNoChildrenPropSurvivesDegenerateInput(test *testing.T) {
 func TestNoChildrenPropAllowFunctions(test *testing.T) {
 	test.Parallel()
 
-	allowed, decodeOptionsError := rule.DecodeOptionsInto[NoChildrenPropOptions]()([]byte(`{"allowFunctions": true}`))
+	allowed, decodeOptionsError := rule.DecodeOptionsInto[NoChildrenPropertyOptions]()(
+		[]byte(`{"allowFunctions": true}`),
+	)
 	if decodeOptionsError != nil {
 		test.Fatalf("decoding allowFunctions: %v", decodeOptionsError)
 	}
@@ -401,13 +403,13 @@ func TestNoChildrenPropAllowFunctions(test *testing.T) {
 				test.Parallel()
 				rule_testing.ExpectClean(
 					test,
-					rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropFile, sourceText, allowed),
+					rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropertyFile, sourceText, allowed),
 				)
 				// The control: without the option the same source reports, so the option is what
 				// made it clean.
 				rule_testing.ExpectFindings(
 					test,
-					rule_testing.Run(test, NoChildrenProperty, childrenPropFile, sourceText),
+					rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, sourceText),
 					"noChildrenProp",
 				)
 			})
@@ -435,7 +437,7 @@ func TestNoChildrenPropAllowFunctions(test *testing.T) {
 				result := rule_testing.RunWithOptions(
 					test,
 					NoChildrenProperty,
-					childrenPropFile,
+					childrenPropertyFile,
 					testCase.sourceText,
 					allowed,
 				)
@@ -448,7 +450,7 @@ func TestNoChildrenPropAllowFunctions(test *testing.T) {
 				// Without the option, a function passed this way is ordinary children.
 				rule_testing.ExpectClean(
 					test,
-					rule_testing.Run(test, NoChildrenProperty, childrenPropFile, testCase.sourceText),
+					rule_testing.Run(test, NoChildrenProperty, childrenPropertyFile, testCase.sourceText),
 				)
 			})
 		}
@@ -465,7 +467,7 @@ func TestNoChildrenPropAllowFunctions(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(
 				test,
-				rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropFile, sourceText, allowed),
+				rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropertyFile, sourceText, allowed),
 				"noChildrenProp",
 			)
 		})
@@ -474,7 +476,7 @@ func TestNoChildrenPropAllowFunctions(test *testing.T) {
 	// which ESTree does not materialize, and a method or getter, whose ESTree value is a function.
 	test.Run("a parenthesized function nested as the only child under allowFunctions", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropFile,
+		rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropertyFile,
 			"<MyComponent>{(() => {})}</MyComponent>;", allowed), "nestFunction")
 	})
 	for _, sourceText := range []string{
@@ -489,7 +491,7 @@ func TestNoChildrenPropAllowFunctions(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(
 				test,
-				rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropFile, sourceText, allowed),
+				rule_testing.RunWithOptions(test, NoChildrenProperty, childrenPropertyFile, sourceText, allowed),
 			)
 		})
 	}

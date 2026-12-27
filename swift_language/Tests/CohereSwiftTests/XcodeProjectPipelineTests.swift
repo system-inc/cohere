@@ -1309,7 +1309,7 @@ struct XcodeProjectPipelineTests {
      An Xcode root has no Package.swift, so the config note names the file its project is defined by, beside which the
      first settings candidate goes: the spec for an xcodegen root, the bundle for a committed project (#zskc1pa).
      */
-    @Test func theConfigNoteNamesTheXcodeProjectsDefinition() async throws {
+    @Test func theConfigurationNoteNamesTheXcodeProjectsDefinition() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.cleanCounter)
         defer { TemporaryFolder.remove(fixture.repository) }

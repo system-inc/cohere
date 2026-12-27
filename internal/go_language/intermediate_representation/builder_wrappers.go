@@ -29,7 +29,7 @@ func (packageBuilder *builder) buildWrapper(function *Function) {
 			var call Call
 			call.Call.Value = &Builtin{
 				name: "ssa:wrapnilchk",
-				sig: types.NewSignatureType(
+				signature: types.NewSignatureType(
 					nil,
 					nil,
 					nil,
@@ -112,11 +112,11 @@ func (packageBuilder *builder) buildBound(function *Function) {
 // Mutates: function gains its body, which ends in the return of the call's results
 func (packageBuilder *builder) buildInstantiationWrapper(function *Function) {
 	orig := function.topLevelOrigin
-	sig := function.Signature
+	signature := function.Signature
 
 	function.startBody()
-	if sig.Recv() != nil {
-		function.addParamVariable(sig.Recv(), nil)
+	if signature.Recv() != nil {
+		function.addParameterVariable(signature.Recv(), nil)
 	}
 	createParameters(function, 0)
 
@@ -136,7 +136,7 @@ func (packageBuilder *builder) buildInstantiationWrapper(function *Function) {
 	argumentOffset := 0
 	for index, argument := range function.Parameters {
 		var parameterType types.Type
-		if index == 0 && sig.Recv() != nil {
+		if index == 0 && signature.Recv() != nil {
 			parameterType = orig.Signature.Recv().Type()
 			argumentOffset = 1
 		} else {
@@ -147,13 +147,13 @@ func (packageBuilder *builder) buildInstantiationWrapper(function *Function) {
 
 	results := function.emit(&call, nil)
 	var ret Return
-	switch resultTypes := sig.Results(); resultTypes.Len() {
+	switch resultTypes := signature.Results(); resultTypes.Len() {
 	case 0:
 		// no results, do nothing.
 	case 1:
 		ret.Results = []Value{emitTypeCoercion(function, results, resultTypes.At(0).Type(), nil)}
 	default:
-		for index := 0; index < sig.Results().Len(); index++ {
+		for index := 0; index < signature.Results().Len(); index++ {
 			value := emitExtract(function, results, index, nil)
 			ret.Results = append(ret.Results, emitTypeCoercion(function, value, resultTypes.At(index).Type(), nil))
 		}

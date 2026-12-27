@@ -14,7 +14,7 @@ var lenResults = types.NewTuple(anonymousVariable(tInteger))
 func makeLength(operandType types.Type) *Builtin {
 	lenParameters := types.NewTuple(anonymousVariable(operandType))
 	return &Builtin{
-		name: "len",
-		sig:  types.NewSignatureType(nil, nil, nil, lenParameters, lenResults, false),
+		name:      "len",
+		signature: types.NewSignatureType(nil, nil, nil, lenParameters, lenResults, false),
 	}
 }

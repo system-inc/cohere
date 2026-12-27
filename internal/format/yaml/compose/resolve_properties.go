@@ -4,7 +4,7 @@ package compose
 
 import "github.com/system-inc/cohere/internal/format/yaml/cst"
 
-type resolvePropsOptions struct {
+type resolvePropertiesOptions struct {
 	// flow is "flow map" or "flow sequence" inside a flow collection, "" (undefined) elsewhere.
 	flow      string
 	indicator string
@@ -30,7 +30,7 @@ type properties struct {
 	start                int
 }
 
-func resolveProperties(tokens []*cst.Token, options resolvePropsOptions) properties {
+func resolveProperties(tokens []*cst.Token, options resolvePropertiesOptions) properties {
 	flow, indicator, next, onError := options.flow, options.indicator, options.next, options.onError
 	spaceBefore := false
 	atNewline := options.startOnNewline

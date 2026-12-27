@@ -520,7 +520,7 @@ func findSetStateCall(
 	}
 
 	isDerivedFromReference := func(place high_level_intermediate_representation.Place) bool {
-		return referenceDerived[place.Identifier] || isRefTyped(ruleContext, function, place)
+		return referenceDerived[place.Identifier] || isReferenceTyped(ruleContext, function, place)
 	}
 
 	// The control-dominance half of the ref exemption, upstream's `isRefControlledBlock`.
@@ -530,7 +530,10 @@ func findSetStateCall(
 	// and a branch on `reference.current` taints through the same loop that later reaches the
 	// setter. The predicate is only ever called at a setter, by which point every instruction above
 	// it in the walk has been seen.
-	isRefControlledBlock := high_level_intermediate_representation.ControlDominators(function, isDerivedFromReference)
+	isReferenceControlledBlock := high_level_intermediate_representation.ControlDominators(
+		function,
+		isDerivedFromReference,
+	)
 
 	for _, block := range function.Blocks {
 		// A phi joining a ref-derived operand is ref-derived. Upstream does the same, and it is
@@ -555,14 +558,14 @@ func findSetStateCall(
 			// `ref.current` is the canonical ref read. Upstream special-cases exactly this shape,
 			// keying on the property name and the object being ref-typed.
 			if load, isLoad := instruction.Value.(*high_level_intermediate_representation.PropertyLoad); isLoad {
-				if load.Property == "current" && isRefTyped(ruleContext, function, load.Object) {
+				if load.Property == "current" && isReferenceTyped(ruleContext, function, load.Object) {
 					referenceDerived[target] = true
 				}
 			}
 
 			// Any instruction reading a ref-derived operand produces a ref-derived value, which is
 			// what makes `r.current + 1` and `arr[r.current]` exempt.
-			if instructionReadsRefDerived(instruction, isDerivedFromReference) {
+			if instructionReadsReferenceDerived(instruction, isDerivedFromReference) {
 				referenceDerived[target] = true
 
 				// A store binds through its own lvalue as well as the instruction's, and both have
@@ -605,7 +608,7 @@ func findSetStateCall(
 				// no input can reach asserts nothing.
 				destructure, isDestructure := instruction.Value.(*high_level_intermediate_representation.Destructure)
 				if isDestructure {
-					markPatternRefDerived(destructure.LValue, referenceDerived)
+					markPatternReferenceDerived(destructure.LValue, referenceDerived)
 				}
 			}
 
@@ -668,7 +671,7 @@ func findSetStateCall(
 				// so is the same synchronization written the other way. `if (previous.current !==
 				// value) setValue(value)` reaches here with an argument that is not ref-derived,
 				// and upstream is silent on it because the ref decides whether the call happens.
-				if isRefControlledBlock(block.Id) {
+				if isReferenceControlledBlock(block.Id) {
 					return high_level_intermediate_representation.Place{}, false
 				}
 				return instructionValue.Callee, true
@@ -680,7 +683,7 @@ func findSetStateCall(
 	return high_level_intermediate_representation.Place{}, false
 }
 
-// instructionReadsRefDerived reports whether any operand of this instruction is ref-derived.
+// instructionReadsReferenceDerived reports whether any operand of this instruction is ref-derived.
 //
 // Upstream reaches this through `eachInstructionValueOperand`, a generic operand iterator over its
 // whole instruction set, and this asks the representation's own, `EachPlace`, for every place an
@@ -692,7 +695,7 @@ func findSetStateCall(
 // number)`, `setState([ref.current])`, `setState({value: ref.current})`, a template of
 // `ref.current`, `await ref.current`, `new Date(ref.current)`, and a branch on a cast or a template
 // of a ref (#n6p74sr). A list cannot keep up with the instruction set; the visitor is kept with it.
-func instructionReadsRefDerived(
+func instructionReadsReferenceDerived(
 	instruction *high_level_intermediate_representation.Instruction,
 	isDerived func(high_level_intermediate_representation.Place) bool,
 ) bool {
@@ -750,7 +753,7 @@ func translateAcrossCaptures[Fact any, Facts ~map[static_single_assignment.Ident
 	return inner
 }
 
-// markPatternRefDerived taints every binding a destructuring pattern introduces.
+// markPatternReferenceDerived taints every binding a destructuring pattern introduces.
 //
 // Upstream walks the same shapes through `eachInstructionLValue`. Rest and default places are
 // included: `const {height = fallback} = ref.current...` binds `height` from a ref on the path where
@@ -758,7 +761,7 @@ func translateAcrossCaptures[Fact any, Facts ~map[static_single_assignment.Ident
 // other, which is a distinction upstream does not draw either.
 //
 // Mutates: referenceDerived marks every binding the pattern introduces as derived from a ref.
-func markPatternRefDerived(
+func markPatternReferenceDerived(
 	pattern high_level_intermediate_representation.Pattern,
 	referenceDerived map[static_single_assignment.IdentifierId]bool,
 ) {
@@ -768,7 +771,7 @@ func markPatternRefDerived(
 	case *high_level_intermediate_representation.ObjectPattern:
 		for _, property := range shape.Properties {
 			if property.Value != nil {
-				markPatternRefDerived(property.Value, referenceDerived)
+				markPatternReferenceDerived(property.Value, referenceDerived)
 			}
 			if property.Default != nil {
 				referenceDerived[property.Default.Identifier] = true
@@ -781,7 +784,7 @@ func markPatternRefDerived(
 		for _, element := range shape.Elements {
 			// A hole from `[a, , b]` has a nil Value and binds nothing.
 			if element.Value != nil {
-				markPatternRefDerived(element.Value, referenceDerived)
+				markPatternReferenceDerived(element.Value, referenceDerived)
 			}
 			if element.Default != nil {
 				referenceDerived[element.Default.Identifier] = true
@@ -907,8 +910,8 @@ func isSetterTyped(
 	return typeAliasNameOf(ruleContext, function, place) == setStateTypeAliasName
 }
 
-// isRefTyped asks the checker whether a value is a ref object.
-func isRefTyped(
+// isReferenceTyped asks the checker whether a value is a ref object.
+func isReferenceTyped(
 	ruleContext rule.Context,
 	function *high_level_intermediate_representation.Function,
 	place high_level_intermediate_representation.Place,

@@ -16,14 +16,18 @@ import (
 func TestNoObjCallsFiresAndStaysQuiet(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectFindings(test, rule_testing.RunTyped(test, NoObjCalls, "input.ts", "Math();"), "unexpectedCall")
 	rule_testing.ExpectFindings(
 		test,
-		rule_testing.RunTyped(test, NoObjCalls, "input.ts", "let j = JSON; j();"),
+		rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "Math();"),
+		"unexpectedCall",
+	)
+	rule_testing.ExpectFindings(
+		test,
+		rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "let j = JSON; j();"),
 		"unexpectedRefCall",
 	)
-	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjCalls, "input.ts", "var Math; Math();"))
-	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjCalls, "input.ts", "JSON.parse('{}');"))
+	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "var Math; Math();"))
+	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "JSON.parse('{}');"))
 }
 
 // TestNoObjCallsReportsOnlyTheNamespaceObjects pins the list as the whole discrimination.
@@ -41,7 +45,7 @@ func TestNoObjCallsReportsOnlyTheNamespaceObjects(test *testing.T) {
 		"new globalThis.Date();",
 		"new Date();",
 	} {
-		rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjCalls, "input.ts", source))
+		rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjectCalls, "input.ts", source))
 	}
 }
 
@@ -56,21 +60,21 @@ func TestNoObjCallsTakesAnUndeclaredGlobalObjectAsTheGlobal(test *testing.T) {
 
 	rule_testing.ExpectFindings(
 		test,
-		rule_testing.RunTyped(test, NoObjCalls, "input.ts", "window.JSON();"),
+		rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "window.JSON();"),
 		"unexpectedCall",
 	)
 	rule_testing.ExpectFindings(
 		test,
-		rule_testing.RunTyped(test, NoObjCalls, "input.ts", "var foo = self.Math; foo();"),
+		rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "var foo = self.Math; foo();"),
 		"unexpectedRefCall",
 	)
 	rule_testing.ExpectClean(
 		test,
-		rule_testing.RunTyped(test, NoObjCalls, "input.ts", "function f(window: any) { window.JSON(); }"),
+		rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "function f(window: any) { window.JSON(); }"),
 	)
 	rule_testing.ExpectClean(
 		test,
-		rule_testing.RunTyped(test, NoObjCalls, "input.ts", "function f(globalThis: any) { globalThis.Math(); }"),
+		rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "function f(globalThis: any) { globalThis.Math(); }"),
 	)
 }
 
@@ -80,10 +84,10 @@ func TestNoObjCallsTakesAnUndeclaredGlobalObjectAsTheGlobal(test *testing.T) {
 func TestNoObjCallsDoesNotFollowAnArithmeticAssignment(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjCalls, "input.ts", "let x; x += JSON; x();"))
+	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "let x; x += JSON; x();"))
 	rule_testing.ExpectFindings(
 		test,
-		rule_testing.RunTyped(test, NoObjCalls, "input.ts", "let x; x ??= JSON; x();"),
+		rule_testing.RunTyped(test, NoObjectCalls, "input.ts", "let x; x ??= JSON; x();"),
 		"unexpectedRefCall",
 	)
 }
@@ -101,7 +105,7 @@ func TestNoObjCallsNamesTheCalleeAndTheGlobal(test *testing.T) {
 		{"(a ? JSON : b)();", []string{"a value", "`JSON`"}},
 	}
 	for _, testCase := range cases {
-		result := rule_testing.RunTyped(test, NoObjCalls, "input.ts", testCase.source)
+		result := rule_testing.RunTyped(test, NoObjectCalls, "input.ts", testCase.source)
 		if len(result.Diagnostics) != 1 {
 			test.Errorf("%s: %d findings, want 1", testCase.source, len(result.Diagnostics))
 			continue
@@ -126,12 +130,12 @@ func TestNoObjCallsNamesTheCalleeAndTheGlobal(test *testing.T) {
 func TestNoObjCallsRequiresTheTypedHarness(test *testing.T) {
 	test.Parallel()
 
-	if !NoObjCalls.NeedsTypeChecker {
-		test.Fatal("NoObjCalls must declare NeedsTypeChecker; it tells a local from a global by asking the checker")
+	if !NoObjectCalls.NeedsTypeChecker {
+		test.Fatal("NoObjectCalls must declare NeedsTypeChecker; it tells a local from a global by asking the checker")
 	}
 	for _, source := range []string{"Math();", "globalThis.Math();"} {
-		rule_testing.ExpectClean(test, rule_testing.Run(test, NoObjCalls, "input.ts", source))
-		if result := rule_testing.RunTyped(test, NoObjCalls, "input.ts", source); len(result.Diagnostics) != 1 {
+		rule_testing.ExpectClean(test, rule_testing.Run(test, NoObjectCalls, "input.ts", source))
+		if result := rule_testing.RunTyped(test, NoObjectCalls, "input.ts", source); len(result.Diagnostics) != 1 {
 			test.Errorf("%s: the typed harness must reach one finding, got %d", source, len(result.Diagnostics))
 		}
 	}

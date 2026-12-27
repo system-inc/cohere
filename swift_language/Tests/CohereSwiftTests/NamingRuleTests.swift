@@ -46,12 +46,14 @@ struct NamingRuleTests {
         #expect(vocabulary.earlyPrefixes.map(\.abbreviation) == ["ctx", "db", "tx", "opts", "cur", "pct", "prev"])
         #expect(
             vocabulary.segments.map(\.abbreviation) == [
-                "cwd", "dir", "env", "cli", "len", "seq", "db", "tx", "vars", "var",
+                "prop", "props", "param", "params", "ref", "config", "idx", "arg", "args", "char", "fn", "str",
+                "val", "arr", "obj", "num", "res", "err", "req", "msg", "ctx",
+                "cwd", "dir", "env", "cli", "len", "seq", "db", "tx", "opts", "cur", "pct", "prev", "vars", "var",
                 "buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
                 "auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
-                "certs", "cert", "temps", "temp", "ints", "int",
+                "certs", "cert", "temps", "temp", "ints", "int", "sig", "ext", "avg", "btn",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -64,7 +66,7 @@ struct NamingRuleTests {
         )
     }
 
-    /* The Go test's count: every form of every entry judged once, 267 in all. */
+    /* The Go test's count: every form of every entry judged once, 308 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -96,7 +98,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 267)
+        #expect(judged == 308)
     }
 
     @Test(arguments: [
@@ -147,15 +149,15 @@ struct NamingRuleTests {
         ),
         (
             "policy", "res",
-            #"Identifier "res" should not be abbreviated. Use "result", "response", "resource" or "reserve", whichever it means, or a more descriptive name."#,
+            #"Identifier "res" should not be abbreviated. Use "result", "response", "resource", "reserve" or "resolution", whichever it means, or a more descriptive name."#,
         ),
         (
             "policy", "resBody",
-            #"Identifier "resBody" should not be abbreviated. Use "resultBody", "responseBody", "resourceBody" or "reserveBody", whichever it means."#,
+            #"Identifier "resBody" should not be abbreviated. Use "resultBody", "responseBody", "resourceBody", "reserveBody" or "resolutionBody", whichever it means."#,
         ),
         (
             "policy", "fetchRes",
-            #"Identifier "fetchRes" should not end with "Res". Use "fetchResult", "fetchResponse", "fetchResource" or "fetchReserve", whichever it means."#,
+            #"Identifier "fetchRes" should not end with "Res". Use "fetchResult", "fetchResponse", "fetchResource", "fetchReserve" or "fetchResolution", whichever it means."#,
         ),
         (
             "policy", "ch",
@@ -639,6 +641,45 @@ struct NamingRuleTests {
         )
     }
 
+    /* A shortened word is refused between two others, and `sig`, `ext`, `avg` and `btn` are known (#fkcn31w): Go's `TestFindJudgesAShortenedWordInTheMiddleOfAName`. */
+    @Test(arguments: [
+        (
+            "S3SigV4SignArgsInterface",
+            #"Identifier "S3SigV4SignArgsInterface" abbreviates "Args". Use "S3SigV4SignArgumentsInterface"."#,
+        ),
+        (
+            "S3SigV4SignArgumentsInterface",
+            #"Identifier "S3SigV4SignArgumentsInterface" abbreviates "Sig". Use "S3SignatureV4SignArgumentsInterface", "S3SignalV4SignArgumentsInterface" or "S3SignificantV4SignArgumentsInterface", whichever it means."#,
+        ),
+        (
+            "AnyFnType",
+            #"Identifier "AnyFnType" abbreviates "Fn". Use "callback", "handler", "factory", or a more descriptive name."#,
+        ),
+        (
+            "fileExt",
+            #"Identifier "fileExt" should not end with "Ext". Use "fileExtension", "fileExternal" or "fileExtended", whichever it means."#,
+        ),
+        (
+            "ChatOptsInterface",
+            #"Identifier "ChatOptsInterface" abbreviates "Opts". Use "Options" for options, or a name with "opted" where somebody opts in or out."#,
+        ),
+        ("avgRating", #"Identifier "avgRating" should not be abbreviated. Use "averageRating"."#),
+        ("submitBtnLabel", #"Identifier "submitBtnLabel" abbreviates "Btn". Use "submitButtonLabel"."#),
+    ])
+    func aShortenedWordIsRefusedInTheMiddleOfAName(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that hold those letters are no abbreviation. */
+    @Test(arguments: [
+        "S3SignatureV4SignArgumentsInterface", "signRequest", "isSignalled", "designKind", "context", "NextPage",
+        "ExternalType", "isExtraLarge", "refundOrder", "previewImage", "currencyCode", "ChartKind",
+    ])
+    func wordsHoldingTheSameLettersAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
     /*
      `Var` and `Vars` can mean JavaScript's var keyword, as a rule against it is named `NoVar`, which no word spells
      out, so they offer no name: Go's `TestFindAsksWhetherAWordMeansTheKeyword`.
@@ -743,27 +784,27 @@ struct NamingRuleTests {
 
     /*
      A word is judged once, whatever case its first letter is in (#1t86wcj): `CharCodeAt` opens with the word
-     `charCodeAt` opens with, its suggestion keeps the capital, and an advice-style prefix names the word as the name
-     spells it. A capitalized name meets its prefix only where no other form reports, so `CfgLoader`, `DbValue` and
-     `MaxWidth` keep their segment and `CharProps` its suffix, and an early prefix keeps its allowed-segment guard while a name
-     holding an allowed segment still meets a prefix whose letters it does not hold. Each text is cohere-go's for the
+     `charCodeAt` opens with, and its suggestion keeps the capital. A capitalized name meets its prefix only where no
+     other form reports, so `CharCodeAt`, `CfgLoader` and `MaxWidth` read their segment and `CharProps` its suffix, and
+     the prefix is left a name whose segments an allowed segment silences, `CtxInnoDbRows`, where an advice-style one
+     names the word as the name spells it and an early one keeps its allowed-segment guard. Each text is cohere-go's for the
      same name, so the two engines read one verdict.
      */
     @Test(arguments: [
         (
-            "CharCodeAt", "prefix", "char",
-            #"Identifier "CharCodeAt" should not be abbreviated. Use "CharacterCodeAt"."#,
+            "CharCodeAt", "segment", "char",
+            #"Identifier "CharCodeAt" abbreviates "Char". Use "CharacterCodeAt"."#,
         ),
         (
-            "ArgCount", "prefix", "arg",
-            #"Identifier "Arg" should not be abbreviated. Use "argument", "commandArgument", or a more descriptive name."#,
+            "ArgCount", "segment", "arg",
+            #"Identifier "ArgCount" abbreviates "Arg". Use "ArgumentCount"."#,
         ),
-        ("MsgPrinter", "prefix", "msg", #"Identifier "MsgPrinter" should not be abbreviated. Use "MessagePrinter"."#),
+        ("MsgPrinter", "segment", "msg", #"Identifier "MsgPrinter" abbreviates "Msg". Use "MessagePrinter"."#),
         /* `max` has a segment form (#p8vappq), so `MaxWidth` keeps its segment as `CfgLoader` does. */
         ("MaxWidth", "segment", "max", #"Identifier "MaxWidth" abbreviates "Max". Use "MaximumWidth"."#),
         (
-            "ResBody", "prefix", "res",
-            #"Identifier "ResBody" should not be abbreviated. Use "ResultBody", "ResponseBody", "ResourceBody" or "ReserveBody", whichever it means."#,
+            "ResBody", "segment", "res",
+            #"Identifier "ResBody" abbreviates "Res". Use "ResultBody", "ResponseBody", "ResourceBody", "ReserveBody" or "ResolutionBody", whichever it means."#,
         ),
         (
             "CtxInnoDbRows", "prefix", "ctx",
@@ -910,11 +951,10 @@ struct NamingRuleTests {
     }
 
     /*
-     A declared name opening with a capital meets its prefix where no other form reports, as cohere-go's fixture has
-     it (#1t86wcj): `CharCodeAt` and `MsgPrinter` read their prefix, `ArgCount` names the word as it spells it, and
-     `ParseCfg` keeps its segment.
+     A shortened word that opens a capitalized declaration is judged as one that ends it is, as cohere-go's fixture
+     has it (#1t86wcj).
      */
-    @Test func aCapitalizedDeclarationIsJudgedByItsPrefix() throws {
+    @Test func aCapitalizedDeclarationIsJudgedByItsOpeningWord() throws {
         let source = """
             struct CharCodeAt {}
             func MsgPrinter() {}
@@ -924,7 +964,7 @@ struct NamingRuleTests {
             """
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
-                "CharCodeAt:1", "MsgPrinter:2", "Arg:3", "ParseCfg:4",
+                "CharCodeAt:1", "MsgPrinter:2", "ArgCount:3", "ParseCfg:4",
             ]
         )
     }

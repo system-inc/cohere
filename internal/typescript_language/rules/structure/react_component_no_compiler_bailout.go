@@ -180,7 +180,7 @@ func reactComponentNoCompilerBailoutIsMemoCallback(function *ast.Node) bool {
 	if call == nil || call.Kind != ast.KindCallExpression {
 		return false
 	}
-	return react.MemoOrForwardRefCallbackOf(function) == function && react.CompilationRootOf(function) == nil
+	return react.MemoOrForwardReferenceCallbackOf(function) == function && react.CompilationRootOf(function) == nil
 }
 
 // reactComponentNoCompilerBailoutCoverOf is the react-hooks rule that reports a validator's reason, by the

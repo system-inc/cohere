@@ -121,11 +121,11 @@ func GetTypeName(
 		decls := symbol.Declarations()
 		if len(decls) > 0 {
 			if ast.IsTypeParameterDeclaration(decls[0]) {
-				typeParamDecl := decls[0].AsTypeParameterDeclaration()
-				if typeParamDecl.Constraint != nil {
+				typeParameterDecl := decls[0].AsTypeParameterDeclaration()
+				if typeParameterDecl.Constraint != nil {
 					return GetTypeName(
 						typeChecker,
-						checker.CheckerGetTypeFromTypeNode(typeChecker, typeParamDecl.Constraint),
+						checker.CheckerGetTypeFromTypeNode(typeChecker, typeParameterDecl.Constraint),
 					)
 				}
 			}

@@ -128,8 +128,8 @@ func isNextConventionFile(projectRoot string, fileName string) bool {
 // directive (`@tailwind base`).
 var tailwindImport = regexp.MustCompile(`@import\s+(url\()?["']tailwindcss[/"']|@tailwind\s`)
 
-// tailwindConfigFiles are the config file names Tailwind 3 reads at the project root.
-var tailwindConfigFiles = []string{
+// tailwindConfigurationFiles are the config file names Tailwind 3 reads at the project root.
+var tailwindConfigurationFiles = []string{
 	"tailwind.config.ts",
 	"tailwind.config.js",
 	"tailwind.config.mjs",
@@ -175,7 +175,7 @@ func detectTailwind(
 	); read && tailwindImport.MatchString(contents) {
 		return entryPoint, ""
 	}
-	for _, name := range tailwindConfigFiles {
+	for _, name := range tailwindConfigurationFiles {
 		if fileExists(filepath.Join(projectRoot, name)) {
 			return entryPoint, ""
 		}

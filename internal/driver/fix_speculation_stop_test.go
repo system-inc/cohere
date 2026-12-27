@@ -199,9 +199,9 @@ func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 
 	graph, directory := buildNarrowFixtureGraph(test, files)
 	location := projectLocation{
-		Root:                  directory,
-		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
-		LintConfigFileName:    filepath.Join(directory, "Cohere.ts"),
+		Root:                      directory,
+		ConfigurationFileName:     filepath.Join(directory, "tsconfig.json"),
+		LintConfigurationFileName: filepath.Join(directory, "Cohere.ts"),
 	}
 	if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 		test.Fatal(configureLintError)

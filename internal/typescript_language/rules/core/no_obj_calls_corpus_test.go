@@ -213,7 +213,7 @@ func TestNoObjCallsAgreesWithEsLint(test *testing.T) {
 	}
 
 	for index, testCase := range cases {
-		result := rule_testing.RunTyped(test, NoObjCalls, "input.ts", testCase.code)
+		result := rule_testing.RunTyped(test, NoObjectCalls, "input.ts", testCase.code)
 		source := result.SourceFile.Text()
 		var got []string
 		for _, diagnostic := range result.Diagnostics {

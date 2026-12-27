@@ -555,7 +555,7 @@ func TestConsistentReturnFires(test *testing.T) {
 	}
 }
 
-// TestConsistentReturnDecoderAcceptsTheShapesTheConfigLayerDelivers crosses the config boundary.
+// TestConsistentReturnDecoderAcceptsTheShapesTheConfigurationLayerDelivers crosses the config boundary.
 //
 // Every fixture above reaches the decoder with bytes this test file built. The config layer builds
 // different bytes: `internal/settings/load.go` parses a rule setting as
@@ -567,7 +567,7 @@ func TestConsistentReturnFires(test *testing.T) {
 // `meta.schema` for this rule declares one element, so the two spellings coincide and the object
 // arrives whole. That is the fact being pinned, rather than assumed: if it were variadic there would
 // be a second shape to accept.
-func TestConsistentReturnDecoderAcceptsTheShapesTheConfigLayerDelivers(test *testing.T) {
+func TestConsistentReturnDecoderAcceptsTheShapesTheConfigurationLayerDelivers(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name      string

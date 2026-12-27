@@ -21,7 +21,7 @@ import (
 // Each shape walks one directive above a line the rule reports, through a real config, and says whether the
 // finding is withheld, and how the directive's name reads: unknown and reported, a rule cohere doesn't run, or
 // known. Each quiet shape follows a reported one, so a pair says what the spelling turns on.
-func TestADirectiveNamesARuleOnlyByASpellingTheRuleOrConfigGives(test *testing.T) {
+func TestADirectiveNamesARuleOnlyByASpellingTheRuleOrConfigurationGives(test *testing.T) {
 	test.Parallel()
 	// Stands in for core require-await, with Nexus's twin declared, and reports every variable statement.
 	requireAwait := rule.Rule[rule.NoOptions]{

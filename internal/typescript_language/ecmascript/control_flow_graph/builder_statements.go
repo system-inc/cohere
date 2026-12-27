@@ -337,7 +337,7 @@ func (builder *Builder[E]) switchStatement(node *ast.Node) {
 
 	defaultIndex := -1
 	firstCaseIndex := -1
-	testCur := builder.current
+	testCurrent := builder.current
 	for index, clause := range clauses {
 		if clause.Kind == ast.KindDefaultClause {
 			defaultIndex = index
@@ -346,7 +346,7 @@ func (builder *Builder[E]) switchStatement(node *ast.Node) {
 		if firstCaseIndex == -1 {
 			firstCaseIndex = index
 		}
-		builder.current = testCur
+		builder.current = testCurrent
 		builder.expression(clause.AsCaseClause().Expression)
 		dispatchFrom[index] = builder.current
 		dispatchEdge[index] = builder.linkWithCycleBarrier(builder.current, bodies[index], false)
@@ -354,13 +354,13 @@ func (builder *Builder[E]) switchStatement(node *ast.Node) {
 		builder.link(builder.current, nextTest)
 		builder.test(clause, bodies[index], nextTest)
 		builder.enter(nextTest)
-		testCur = builder.current
+		testCurrent = builder.current
 	}
 	if defaultIndex >= 0 {
-		dispatchFrom[defaultIndex] = testCur
-		dispatchEdge[defaultIndex] = builder.linkWithCycleBarrier(testCur, bodies[defaultIndex], false)
+		dispatchFrom[defaultIndex] = testCurrent
+		dispatchEdge[defaultIndex] = builder.linkWithCycleBarrier(testCurrent, bodies[defaultIndex], false)
 	} else {
-		builder.link(testCur, after)
+		builder.link(testCurrent, after)
 	}
 
 	builder.pushJump(node, after, nil, nil)

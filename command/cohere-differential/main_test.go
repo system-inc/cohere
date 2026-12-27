@@ -20,7 +20,7 @@ import (
 // guarantee to a run that has none.
 func TestAControlWhereItsRuleCannotFireIsRefused(test *testing.T) {
 	test.Parallel()
-	lintConfiguration := configurationFrom(test, lintConfigFile{
+	lintConfiguration := configurationFrom(test, lintConfigurationFile{
 		Rules:          map[string]string{"nexus/consistency-no-enum": "error"},
 		IgnorePatterns: []string{"ignored-here/**"},
 	})
@@ -83,9 +83,9 @@ func TestAControlWhereItsRuleCannotFireIsRefused(test *testing.T) {
 // an override turned that rule off for exactly that directory.
 func TestAnOverrideThatScopesTheRuleOffIsCaught(test *testing.T) {
 	test.Parallel()
-	lintConfiguration := configurationFrom(test, lintConfigFile{
+	lintConfiguration := configurationFrom(test, lintConfigurationFile{
 		Rules: map[string]string{"nexus/consistency-no-enum": "error"},
-		Overrides: []lintConfigOverride{{
+		Overrides: []lintConfigurationOverride{{
 			Files: []string{"generated/**/*.ts"},
 			Rules: map[string]string{"nexus/consistency-no-enum": "off"},
 		}},
@@ -127,7 +127,7 @@ func TestAnOverrideThatScopesTheRuleOffIsCaught(test *testing.T) {
 // cohere registers as `react-hooks/exhaustive-deps`.
 func TestAControlsRuleFindsTheConfigsOwnKey(test *testing.T) {
 	test.Parallel()
-	lintConfiguration := configurationFrom(test, lintConfigFile{
+	lintConfiguration := configurationFrom(test, lintConfigurationFile{
 		Rules: map[string]string{"nexus/consistency-no-enum": "error", "react/exhaustive-deps": "error"},
 	})
 
@@ -144,16 +144,16 @@ func TestAControlsRuleFindsTheConfigsOwnKey(test *testing.T) {
 	}
 }
 
-// lintConfigFile is the part of a lint config file these tests write: each rule's severity, the paths it
+// lintConfigurationFile is the part of a lint config file these tests write: each rule's severity, the paths it
 // ignores, and the overrides that scope rules by path.
-type lintConfigFile struct {
-	Rules          map[string]string    `json:"rules"`
-	IgnorePatterns []string             `json:"ignorePatterns,omitempty"`
-	Overrides      []lintConfigOverride `json:"overrides,omitempty"`
+type lintConfigurationFile struct {
+	Rules          map[string]string           `json:"rules"`
+	IgnorePatterns []string                    `json:"ignorePatterns,omitempty"`
+	Overrides      []lintConfigurationOverride `json:"overrides,omitempty"`
 }
 
-// lintConfigOverride is one override: the files it matches and each rule's severity there.
-type lintConfigOverride struct {
+// lintConfigurationOverride is one override: the files it matches and each rule's severity there.
+type lintConfigurationOverride struct {
 	Files []string          `json:"files"`
 	Rules map[string]string `json:"rules"`
 }
@@ -163,7 +163,7 @@ type lintConfigOverride struct {
 // Built through configuration.Load rather than by hand so the test exercises the same parsing, override
 // ordering, and root resolution the command does. A hand-built Config would test this guard against
 // a shape the loader never produces.
-func configurationFrom(test *testing.T, raw lintConfigFile) *settings.Configuration {
+func configurationFrom(test *testing.T, raw lintConfigurationFile) *settings.Configuration {
 	test.Helper()
 
 	directory := test.TempDir()

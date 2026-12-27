@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-const defaultParamLastFile = "/repository/source/Parameters.ts"
+const defaultParameterLastFile = "/repository/source/Parameters.ts"
 
 // TestDefaultParamLastFires carries all 45 failing cases from the typescript-eslint corpus
 // verbatim, plus cases pinning decisions the corpus never exercises. The corpus states a messageId
@@ -231,7 +231,7 @@ func TestDefaultParamLastFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, DefaultParamLast, defaultParamLastFile, testCase.sourceText)
+			result := rule_testing.Run(test, DefaultParameterLast, defaultParameterLastFile, testCase.sourceText)
 			rule_testing.ExpectFindings(test, result, testCase.messageIds...)
 		})
 	}
@@ -382,7 +382,7 @@ func TestDefaultParamLastStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, DefaultParamLast, defaultParamLastFile, testCase.sourceText)
+			result := rule_testing.Run(test, DefaultParameterLast, defaultParameterLastFile, testCase.sourceText)
 			rule_testing.ExpectClean(test, result)
 		})
 	}
@@ -570,7 +570,7 @@ func TestDefaultParamLastSpans(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, DefaultParamLast, defaultParamLastFile, testCase.sourceText)
+			result := rule_testing.Run(test, DefaultParameterLast, defaultParameterLastFile, testCase.sourceText)
 			if len(result.Diagnostics) != len(testCase.wantTexts) {
 				test.Fatalf("got %d findings, want %d", len(result.Diagnostics), len(testCase.wantTexts))
 			}
@@ -594,7 +594,7 @@ func TestDefaultParamLastSpans(test *testing.T) {
 func TestDefaultParamLastMessageReadsAsWritten(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(test, DefaultParamLast, defaultParamLastFile,
+	result := rule_testing.Run(test, DefaultParameterLast, defaultParameterLastFile,
 		"function foo(a = 1, b: number) {}")
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("got %d findings, want 1", len(result.Diagnostics))

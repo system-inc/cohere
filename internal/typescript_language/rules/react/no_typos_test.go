@@ -746,7 +746,7 @@ func TestNoTyposJsDocComponentAnnotationIsNotHonored(test *testing.T) {
 	rule_testing.ExpectFindings(test, runNoTypos(test, real), "typoStaticClassProp")
 }
 
-// TestNoTyposImportBindingsGateThePropTypeArms pins the guard that makes two ids inert.
+// TestNoTyposImportBindingsGateThePropertyTypeArms pins the guard that makes two ids inert.
 //
 // `checkValidProp` returns immediately when neither package name is known, so a file that imports
 // neither `prop-types` nor `react` produces no prop-type findings however misspelled it is. That is
@@ -756,7 +756,7 @@ func TestNoTyposJsDocComponentAnnotationIsNotHonored(test *testing.T) {
 // The source-order rows are the reason this rule walks the file rather than registering per-kind
 // listeners: upstream sets the binding as ESLint reaches the import, so a propTypes object written
 // above the import sees no binding.
-func TestNoTyposImportBindingsGateThePropTypeArms(test *testing.T) {
+func TestNoTyposImportBindingsGateThePropertyTypeArms(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
@@ -795,9 +795,9 @@ func TestNoTyposImportBindingsGateThePropTypeArms(test *testing.T) {
 			[]string{"typoPropType"},
 		},
 		// The rows above cannot see the import guard on their own, and a mutant deleting it survived
-		// them: with no import both the guard and `isPropTypesPackage` decline, so both versions
+		// them: with no import both the guard and `isPropertyTypesPackage` decline, so both versions
 		// reach silence by different routes. The three below separate them. A chain qualifier
-		// reached through a call never consults `isPropTypesPackage` at all, so the import guard is
+		// reached through a call never consults `isPropertyTypesPackage` at all, so the import guard is
 		// the only thing deciding, and it flips on whether either package has been named.
 		{
 			"a call-chain typo is silent with no import",
@@ -937,13 +937,13 @@ func TestNoTyposReturningJsxDecidesTheMemberArm(test *testing.T) {
 	}
 }
 
-// TestNoTyposAcceptsEveryPropTypesModuleKey pins the accept set, quirks included.
+// TestNoTyposAcceptsEveryPropertyTypesModuleKey pins the accept set, quirks included.
 //
 // Upstream takes `Object.keys(require('prop-types'))` wholesale, so three module helpers that are
 // not prop types at all are accepted: `checkPropTypes`, `resetWarningCache`, and the package's own
 // `PropTypes` self-reference. That is an accident rather than a decision, and reproducing it matters
 // because narrowing the set would report where upstream is silent. Measured on the installed build.
-func TestNoTyposAcceptsEveryPropTypesModuleKey(test *testing.T) {
+func TestNoTyposAcceptsEveryPropertyTypesModuleKey(test *testing.T) {
 	test.Parallel()
 
 	const preamble = "import PropTypes from 'prop-types';\ndeclare const React: any;\nclass Foo extends React.Component {}\n"

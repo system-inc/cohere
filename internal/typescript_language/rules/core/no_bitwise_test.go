@@ -307,12 +307,12 @@ func TestNoBitwiseParenthesizedZeroDivergesFromUpstream(test *testing.T) {
 	rule_testing.ExpectFindings(test, result, messageNoBitwise.Id)
 }
 
-// TestNoBitwiseDecoderAcceptsTheShapesTheConfigLayerDelivers crosses the config boundary.
+// TestNoBitwiseDecoderAcceptsTheShapesTheConfigurationLayerDelivers crosses the config boundary.
 //
 // Every fixture above reaches the decoder with bytes this test file built; the config layer builds
 // different bytes. `meta.schema` declares one element here, so the cohere spelling and upstream's
 // coincide, and that is the fact being pinned rather than assumed.
-func TestNoBitwiseDecoderAcceptsTheShapesTheConfigLayerDelivers(test *testing.T) {
+func TestNoBitwiseDecoderAcceptsTheShapesTheConfigurationLayerDelivers(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name      string

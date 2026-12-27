@@ -30,11 +30,11 @@ import (
 type Builtin struct {
 	node
 
-	name string
-	sig  *types.Signature
+	name      string
+	signature *types.Signature
 }
 
-func (builtin *Builtin) Type() types.Type { return builtin.sig }
+func (builtin *Builtin) Type() types.Type { return builtin.signature }
 
 func (builtin *Builtin) Name() string { return builtin.name }
 

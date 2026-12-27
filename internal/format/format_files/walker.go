@@ -236,7 +236,7 @@ func newWalkerGovernedBy(
 		return failed, fmt.Errorf(
 			"%s: %w; delete it, since the format block's \"ignore\" in the Nexus tier (%s) and the ignorePatterns of the settings file say what the walk skips",
 			leftover,
-			format_options.ErrorPrettierConfigRemains,
+			format_options.ErrorPrettierConfigurationRemains,
 			settings_file.NexusFileName,
 		)
 	}

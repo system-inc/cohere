@@ -551,7 +551,7 @@ func TestAdvice(test *testing.T) {
 		{"res_body.go", LanguageGo, AbbreviatedFileName, map[string]string{
 			"fileName":   "res_body.go",
 			"word":       "res",
-			"expansions": `"result", "response", "resource" or "reserve", whichever it means`,
+			"expansions": `"result", "response", "resource", "reserve" or "resolution", whichever it means`,
 		}},
 		{"sb.go", LanguageGo, AbbreviatedFileNameAdvice, map[string]string{
 			"fileName": "sb.go", "word": "sb", "advice": "Spell out what it holds.",
@@ -670,8 +670,8 @@ func TestAbbreviatedJudgesTheWordsBesideARulesName(test *testing.T) {
 		}
 	}
 	// helpers is a word in full; and dependencies, a rule's one-word name, is the file's own word, so the whole name is
-	// judged, as the identifier dependenciesRefCurrent would be, and passes.
-	for _, fileName := range []string{"no_var_helpers.go", "dependencies_ref_current_test.go"} {
+	// judged, as the identifier dependenciesAcc would be, and passes, since `acc` is judged only alone.
+	for _, fileName := range []string{"no_var_helpers.go", "dependencies_acc_test.go"} {
 		words, _ := Words(fileName, LanguageGo)
 		if finding, found := Abbreviated(words, registeredForTest); found {
 			test.Errorf("%s: reported %q, and it passes", fileName, finding.Entry.Abbreviation)

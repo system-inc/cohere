@@ -125,7 +125,7 @@ func hasReadOnlyClosureEffects(function *Function, seen map[*Function]bool) bool
 }
 
 func referenceDerivedValues(function *Function) map[static_single_assignment.IdentifierId]bool {
-	refs := useRefResultValues(function)
+	refs := useReferenceResultValues(function)
 	for {
 		changed := false
 		mark := func(from, into static_single_assignment.IdentifierId) {

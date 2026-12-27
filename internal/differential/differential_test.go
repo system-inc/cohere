@@ -395,7 +395,7 @@ func TestUnknownConfigurationDoesNotExcuseEveryRule(test *testing.T) {
 //
 // The key keeps the plugin now (#3yp57wc), so a config key is cohere's spelling of its rule, with
 // the gate's plugin names translated.
-func TestAPluginPrefixedConfigKeyKeepsTheRuleName(test *testing.T) {
+func TestAPluginPrefixedConfigurationKeyKeepsTheRuleName(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		raw    string

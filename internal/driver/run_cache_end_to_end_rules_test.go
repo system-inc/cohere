@@ -177,7 +177,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 				)
 			}},
 		// The two above under a config that names its sets, which is read on its own goroutine beside the graph
-		// build (lintConfigAhead) rather than after it. The read moved; the declaration of what it read did not,
+		// build (lintConfigurationAhead) rather than after it. The read moved; the declaration of what it read did not,
 		// and these show the run cache still names the config and the base it extends on that path.
 		{"the lint config changed, on a config read ahead of the build", false,
 			func(fixture *runCacheFixture) {
@@ -187,7 +187,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 						`{"extends":["cohere:react"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error"}}`,
 					),
 				)
-				fixture.requireConfigReadAhead()
+				fixture.requireConfigurationReadAhead()
 			},
 			func(fixture *runCacheFixture) {
 				fixture.write(
@@ -207,7 +207,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 						`{"extends":["cohere:react","./lint/base.json"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off"}}`,
 					),
 				)
-				fixture.requireConfigReadAhead()
+				fixture.requireConfigurationReadAhead()
 			},
 			func(fixture *runCacheFixture) {
 				fixture.write("lint/base.json", `{"rules":{"base/consistency-no-console":"error"}}`)

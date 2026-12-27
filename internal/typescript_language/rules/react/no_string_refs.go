@@ -15,7 +15,7 @@ var messageThisRefsDeprecated = rule.Message{
 		"a ref callback and read that field instead of going through `refs`.",
 }
 
-var messageStringInRefDeprecated = rule.Message{
+var messageStringInReferenceDeprecated = rule.Message{
 	Id: "stringInRefDeprecated",
 	Description: "A ref written as a string asks React to keep the node in a name-keyed registry " +
 		"rather than handing it to you. The name is resolved against whichever component owns " +
@@ -246,12 +246,12 @@ var NoStringRefs = rule.Rule[NoStringRefsOptions]{
 				if !named || name != "ref" {
 					return
 				}
-				if !isStringRefValue(node.AsJsxAttribute().Initializer, settings.NoTemplateLiterals) {
+				if !isStringReferenceValue(node.AsJsxAttribute().Initializer, settings.NoTemplateLiterals) {
 					return
 				}
 				// The whole attribute, not its name. Upstream passes `node` to `report`, and `node`
 				// here is the JSXAttribute.
-				ruleContext.ReportNode(node, messageStringInRefDeprecated)
+				ruleContext.ReportNode(node, messageStringInReferenceDeprecated)
 			},
 		}
 
@@ -484,12 +484,12 @@ func isEs5FactoryCall(node *ast.Node) bool {
 	return false
 }
 
-// isStringRefValue reports whether a ref attribute's value is a string this rule refuses.
+// isStringReferenceValue reports whether a ref attribute's value is a string this rule refuses.
 //
 // The bare-attribute case is the one worth naming: `<div ref />` has no initializer at all, and
 // `containsStringLiteral` opens with `!!node.value` for exactly that shape. It is silent here for
 // the same reason.
-func isStringRefValue(initializer *ast.Node, noTemplateLiterals bool) bool {
+func isStringReferenceValue(initializer *ast.Node, noTemplateLiterals bool) bool {
 	if initializer == nil {
 		return false
 	}

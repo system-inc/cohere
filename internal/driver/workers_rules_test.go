@@ -12,7 +12,7 @@ import (
 // A worker's main that loads a translations file is reported once a wrangler config names that main, and the same
 // files with no wrangler config are no worker's and report nothing, since which files run on a worker is the configs'
 // fact and never a folder's.
-func TestAWorkerLoadingTranslationsIsReportedOnlyWhereAWranglerConfigNamesIt(test *testing.T) {
+func TestAWorkerLoadingTranslationsIsReportedOnlyWhereAWranglerConfigurationNamesIt(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name       string

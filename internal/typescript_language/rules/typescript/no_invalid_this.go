@@ -661,7 +661,7 @@ func callDoesNotBindThis(call *ast.Node, current *ast.Node) bool {
 		return count != 3 || arguments.Nodes[1] != current ||
 			isNullOrUndefinedLiteral(arguments.Nodes[2])
 	}
-	if isThisArgMethodAccess(callee) {
+	if isThisArgumentMethodAccess(callee) {
 		return count != 2 || arguments.Nodes[0] != current ||
 			isNullOrUndefinedLiteral(arguments.Nodes[1])
 	}
@@ -682,20 +682,20 @@ func isSpecificMemberAccess(callee *ast.Node, object string, property string) bo
 	return name != nil && name.Kind == ast.KindIdentifier && name.Text() == property
 }
 
-// thisArgMethodNames is upstream's `arrayOrTypedArrayPattern` method list: the Array methods whose
+// thisArgumentMethodNames is upstream's `arrayOrTypedArrayPattern` method list: the Array methods whose
 // second argument is a thisArg.
 //
 // A plain lookup rather than upstream's regular expression over the receiver, because upstream's
 // pattern also constrains the receiver to an array-looking name and this does not need to: the
 // method name alone is what its `isMethodWhichHasThisArg` tests, walking down a member chain to the
 // last property and matching the name against this set.
-var thisArgMethodNames = map[string]struct{}{
+var thisArgumentMethodNames = map[string]struct{}{
 	"every": {}, "filter": {}, "find": {}, "findIndex": {}, "findLast": {},
 	"findLastIndex": {}, "flatMap": {}, "forEach": {}, "map": {}, "some": {},
 }
 
-// isThisArgMethodAccess answers whether a callee names one of the Array methods that take a thisArg.
-func isThisArgMethodAccess(callee *ast.Node) bool {
+// isThisArgumentMethodAccess answers whether a callee names one of the Array methods that take a thisArg.
+func isThisArgumentMethodAccess(callee *ast.Node) bool {
 	if callee == nil || callee.Kind != ast.KindPropertyAccessExpression {
 		return false
 	}
@@ -703,6 +703,6 @@ func isThisArgMethodAccess(callee *ast.Node) bool {
 	if name == nil || name.Kind != ast.KindIdentifier {
 		return false
 	}
-	_, ok := thisArgMethodNames[name.Text()]
+	_, ok := thisArgumentMethodNames[name.Text()]
 	return ok
 }

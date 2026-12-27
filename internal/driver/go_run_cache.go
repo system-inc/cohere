@@ -28,7 +28,7 @@ func beginGoRunCache(invocation *cohereInvocation, location projectLocation) run
 	anchor := program.NewPathAnchor(location.Root)
 	facts := goRunCacheFacts(
 		anchor,
-		location.LintConfigFileName,
+		location.LintConfigurationFileName,
 		invocation.output.Style.color,
 		invocation.childEnvironment(),
 		invocation.lookPath,

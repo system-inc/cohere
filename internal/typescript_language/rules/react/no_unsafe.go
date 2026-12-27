@@ -66,12 +66,12 @@ type NoUnsafeOptions struct {
 // mid-migration carries both. The prefixed three are checked unconditionally; the unprefixed three
 // only under `checkAliases`. That asymmetry is the whole option surface.
 const (
-	unsafeWillMountName             = "UNSAFE_componentWillMount"
-	unsafeWillReceivePropsName      = "UNSAFE_componentWillReceiveProps"
-	unsafeWillUpdateName            = "UNSAFE_componentWillUpdate"
-	unsafeAliasWillMountName        = "componentWillMount"
-	unsafeAliasWillReceivePropsName = "componentWillReceiveProps"
-	unsafeAliasWillUpdateName       = "componentWillUpdate"
+	unsafeWillMountName                  = "UNSAFE_componentWillMount"
+	unsafeWillReceivePropertiesName      = "UNSAFE_componentWillReceiveProps"
+	unsafeWillUpdateName                 = "UNSAFE_componentWillUpdate"
+	unsafeAliasWillMountName             = "componentWillMount"
+	unsafeAliasWillReceivePropertiesName = "componentWillReceiveProps"
+	unsafeAliasWillUpdateName            = "componentWillUpdate"
 )
 
 // NoUnsafe reports the deprecated React lifecycle methods on a component.
@@ -243,13 +243,13 @@ var NoUnsafe = rule.Rule[NoUnsafeOptions]{
 			switch text {
 			case unsafeWillMountName:
 				return messageUnsafeComponentWillMount, true
-			case unsafeWillReceivePropsName:
+			case unsafeWillReceivePropertiesName:
 				return messageUnsafeComponentWillReceiveProperties, true
 			case unsafeWillUpdateName:
 				return messageUnsafeComponentWillUpdate, true
 			case unsafeAliasWillMountName:
 				return messageUnsafeComponentWillMount, settings.CheckAliases
-			case unsafeAliasWillReceivePropsName:
+			case unsafeAliasWillReceivePropertiesName:
 				return messageUnsafeComponentWillReceiveProperties, settings.CheckAliases
 			case unsafeAliasWillUpdateName:
 				return messageUnsafeComponentWillUpdate, settings.CheckAliases

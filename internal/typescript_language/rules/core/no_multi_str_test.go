@@ -6,15 +6,15 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// multiStrFile is where the fixtures pretend to live.
-const multiStrFile = "/repository/source/MultiStr.ts"
+// multiStringFile is where the fixtures pretend to live.
+const multiStringFile = "/repository/source/MultiStr.ts"
 
-// multiStrJsxFile is the same, for the cases that have to parse as JSX.
+// multiStringJsxFile is the same, for the cases that have to parse as JSX.
 //
 // The extension decides the script kind in the harness, so a JSX case named `.ts` parses as
 // TypeScript and quietly contains no JSX node at all, which would make a JSX-gated assertion pass
 // for the wrong reason.
-const multiStrJsxFile = "/repository/source/MultiStr.tsx"
+const multiStringJsxFile = "/repository/source/MultiStr.tsx"
 
 // The corpus is ESLint's own, copied rather than rewritten.
 //
@@ -42,7 +42,7 @@ func TestNoMultiStrFires(test *testing.T) {
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.Run(test, NoMultiString, multiStrFile, sourceText), "multilineString")
+				rule_testing.Run(test, NoMultiString, multiStringFile, sourceText), "multilineString")
 		})
 	}
 }
@@ -60,13 +60,13 @@ func TestNoMultiStrStaysSilent(test *testing.T) {
 	test.Run("a string on one line", func(test *testing.T) {
 		test.Parallel()
 		rule_testing.ExpectClean(test,
-			rule_testing.Run(test, NoMultiString, multiStrFile, "var a = 'Line 1 Line 2';"))
+			rule_testing.Run(test, NoMultiString, multiStringFile, "var a = 'Line 1 Line 2';"))
 	})
 
 	test.Run("a JSX element whose text spans lines", func(test *testing.T) {
 		test.Parallel()
 		rule_testing.ExpectClean(test,
-			rule_testing.Run(test, NoMultiString, multiStrJsxFile, "var a = <div>\n<h1>Wat</h1>\n</div>;"))
+			rule_testing.Run(test, NoMultiString, multiStringJsxFile, "var a = <div>\n<h1>Wat</h1>\n</div>;"))
 	})
 }
 
@@ -115,7 +115,7 @@ func TestNoMultiStrJsxExemption(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, NoMultiString, multiStrJsxFile, testCase.sourceText)
+			result := rule_testing.Run(test, NoMultiString, multiStringJsxFile, testCase.sourceText)
 			if testCase.wantFires {
 				rule_testing.ExpectFindings(test, result, "multilineString")
 			} else {
@@ -152,7 +152,7 @@ func TestNoMultiStrDistinguishesEscapesFromContinuations(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, NoMultiString, multiStrFile, testCase.sourceText)
+			result := rule_testing.Run(test, NoMultiString, multiStringFile, testCase.sourceText)
 			if testCase.wantFires {
 				rule_testing.ExpectFindings(test, result, "multilineString")
 			} else {
@@ -184,7 +184,7 @@ func TestNoMultiStrDeclinesOtherLiteralKinds(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.Run(test, NoMultiString, multiStrFile, testCase.sourceText))
+			rule_testing.ExpectClean(test, rule_testing.Run(test, NoMultiString, multiStringFile, testCase.sourceText))
 		})
 	}
 }
@@ -216,7 +216,7 @@ func TestNoMultiStrReportsTheWholeLiteral(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, NoMultiString, multiStrFile, testCase.sourceText)
+			result := rule_testing.Run(test, NoMultiString, multiStringFile, testCase.sourceText)
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("got %d findings, want 1", len(result.Diagnostics))
 			}
@@ -237,7 +237,7 @@ func TestNoMultiStrReportsTheWholeLiteral(test *testing.T) {
 func TestNoMultiStrMessage(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(test, NoMultiString, multiStrFile, "var x = 'Line 1 \\\n Line 2'")
+	result := rule_testing.Run(test, NoMultiString, multiStringFile, "var x = 'Line 1 \\\n Line 2'")
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("got %d findings, want 1", len(result.Diagnostics))
 	}

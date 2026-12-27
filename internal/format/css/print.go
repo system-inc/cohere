@@ -428,7 +428,7 @@ func printDeclaration(path *astPath, options *printerOptions, print printFunctio
 			doc.Softline,
 			doc.Text("}"),
 		}
-	case isTemplatePropNode(node) &&
+	case isTemplatePropertyNode(node) &&
 		!isRawTruthy(parentNode, "semicolon") &&
 		characterBefore(options.OriginalText, locEnd(node)) != ";":
 		ending = doc.Text("")

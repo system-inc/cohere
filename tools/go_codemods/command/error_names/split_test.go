@@ -721,9 +721,9 @@ func TestWordCasing(test *testing.T) {
 	}
 }
 
-// TestOnlyErrWordsAreAbbreviatedErrors confirms a name holding an advice-only word and no Err is not this
+// TestOnlyErrorWordsAreAbbreviatedErrors confirms a name holding an advice-only word and no Err is not this
 // pass's (another pass expands it).
-func TestOnlyErrWordsAreAbbreviatedErrors(test *testing.T) {
+func TestOnlyErrorWordsAreAbbreviatedErrors(test *testing.T) {
 	test.Parallel()
 	result := runPass(test, fixtureSource(test, "func caller() int {\n\targsCount := 1\n\treturn argsCount\n}\n"))
 	if len(result.candidates) != 0 {

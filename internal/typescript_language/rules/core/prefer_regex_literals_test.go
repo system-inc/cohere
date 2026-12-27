@@ -84,13 +84,13 @@ var preferRegexLiteralsDecidedByGlobalsConfiguration = []preferRegexLiteralsRow{
 	},
 }
 
-// TestPreferRegexLiteralsReportsWhatTheGlobalsConfigWouldHaveSilenced pins those four as reporting.
+// TestPreferRegexLiteralsReportsWhatTheGlobalsConfigurationWouldHaveSilenced pins those four as reporting.
 //
 // Asserting the divergence rather than deleting the cases is the point: if cohere ever grows a
 // surface for declaring a global off, this test is what tells the next reader these four were a
 // known consequence of not having one, and it fails the moment the behaviour changes in either
 // direction.
-func TestPreferRegexLiteralsReportsWhatTheGlobalsConfigWouldHaveSilenced(test *testing.T) {
+func TestPreferRegexLiteralsReportsWhatTheGlobalsConfigurationWouldHaveSilenced(test *testing.T) {
 	test.Parallel()
 
 	for _, row := range preferRegexLiteralsDecidedByGlobalsConfiguration {

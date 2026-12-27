@@ -131,13 +131,13 @@ func TestParseRegexCharacterClassSetDifferenceWithClass(test *testing.T) {
 	if len(els) != 3 {
 		test.Fatalf("len=%d (got %+v)", len(els), els)
 	}
-	if els[0].Kind != RegexCharSingle || els[0].Value != 'a' {
+	if els[0].Kind != RegexCharacterSingle || els[0].Value != 'a' {
 		test.Errorf("[0] = %+v", els[0])
 	}
-	if els[1].Kind != RegexCharBreaker {
+	if els[1].Kind != RegexCharacterBreaker {
 		test.Errorf("[1] (--) = %+v", els[1])
 	}
-	if els[2].Kind != RegexCharBreaker {
+	if els[2].Kind != RegexCharacterBreaker {
 		test.Errorf("[2] (nested [b]) = %+v", els[2])
 	}
 }
@@ -146,11 +146,11 @@ func TestParseRegexCharacterClassMultipleRangesAndSets(test *testing.T) {
 	test.Parallel()
 	// `[\dA-Z\sa-z]`: alternating sets and ranges.
 	els := parseClass(test, `[\dA-Z\sa-z]`, RegexFlags{})
-	wantKinds := []RegexCharElementKind{
-		RegexCharBreaker, // \d
-		RegexCharRange,   // A-Z
-		RegexCharBreaker, // \s
-		RegexCharRange,   // a-z
+	wantKinds := []RegexCharacterElementKind{
+		RegexCharacterBreaker, // \d
+		RegexCharacterRange,   // A-Z
+		RegexCharacterBreaker, // \s
+		RegexCharacterRange,   // a-z
 	}
 	if len(els) != len(wantKinds) {
 		test.Fatalf("len=%d, want %d (got %+v)", len(els), len(wantKinds), els)
@@ -256,7 +256,7 @@ func TestIterateRegexCharacterClassesMalformed(test *testing.T) {
 // Layer 2: character class element parser
 // ---------------------------------------------------------------------------
 
-func parseClass(test *testing.T, pattern string, flags RegexFlags) []RegexCharElement {
+func parseClass(test *testing.T, pattern string, flags RegexFlags) []RegexCharacterElement {
 	test.Helper()
 	els, _, ok := ParseRegexCharacterClass(pattern, 0, flags)
 	if !ok {
@@ -272,7 +272,7 @@ func TestParseRegexCharacterClassBasicChars(test *testing.T) {
 		test.Fatalf("len=%d, want 3", len(els))
 	}
 	for index, want := range []uint32{'a', 'b', 'c'} {
-		if els[index].Kind != RegexCharSingle || els[index].Value != want {
+		if els[index].Kind != RegexCharacterSingle || els[index].Value != want {
 			test.Errorf("[%d] = %+v", index, els[index])
 		}
 	}
@@ -305,7 +305,7 @@ func TestParseRegexCharacterClassRange(test *testing.T) {
 		test.Fatalf("len=%d, want 1", len(els))
 	}
 	element := els[0]
-	if element.Kind != RegexCharRange || element.Value != 'a' || element.Maximum != 'z' {
+	if element.Kind != RegexCharacterRange || element.Value != 'a' || element.Maximum != 'z' {
 		test.Errorf("range = %+v", element)
 	}
 	if element.Start != 1 || element.End != 4 {
@@ -320,7 +320,7 @@ func TestParseRegexCharacterClassRangeWithEscape(test *testing.T) {
 	if len(els) != 1 {
 		test.Fatalf("len=%d, want 1", len(els))
 	}
-	if els[0].Kind != RegexCharRange || els[0].Value != 0x41 || els[0].Maximum != 0x5A {
+	if els[0].Kind != RegexCharacterRange || els[0].Value != 0x41 || els[0].Maximum != 0x5A {
 		test.Errorf("got %+v", els[0])
 	}
 }
@@ -403,8 +403,8 @@ func TestParseRegexCharacterClassSurrogatePairCollapse(test *testing.T) {
 func TestParseRegexCharacterClassCharacterSetBreaker(test *testing.T) {
 	test.Parallel()
 	els := parseClass(test, `[a\db]`, RegexFlags{})
-	wantKinds := []RegexCharElementKind{
-		RegexCharSingle, RegexCharBreaker, RegexCharSingle,
+	wantKinds := []RegexCharacterElementKind{
+		RegexCharacterSingle, RegexCharacterBreaker, RegexCharacterSingle,
 	}
 	if len(els) != len(wantKinds) {
 		test.Fatalf("len=%d, want %d", len(els), len(wantKinds))
@@ -419,7 +419,7 @@ func TestParseRegexCharacterClassCharacterSetBreaker(test *testing.T) {
 func TestParseRegexCharacterClassPropertyEscape(test *testing.T) {
 	test.Parallel()
 	els := parseClass(test, `[\p{Letter}a]`, RegexFlags{Unicode: true})
-	if len(els) != 2 || els[0].Kind != RegexCharBreaker || els[1].Value != 'a' {
+	if len(els) != 2 || els[0].Kind != RegexCharacterBreaker || els[1].Value != 'a' {
 		test.Errorf("got %+v", els)
 	}
 	if els[0].Start != 1 || els[0].End != 11 {
@@ -430,7 +430,7 @@ func TestParseRegexCharacterClassPropertyEscape(test *testing.T) {
 func TestParseRegexCharacterClassQuotedDisjunction(test *testing.T) {
 	test.Parallel()
 	els := parseClass(test, `[\q{abc}]`, RegexFlags{UnicodeSets: true})
-	if len(els) != 1 || els[0].Kind != RegexCharBreaker {
+	if len(els) != 1 || els[0].Kind != RegexCharacterBreaker {
 		test.Errorf("got %+v", els)
 	}
 }
@@ -438,8 +438,8 @@ func TestParseRegexCharacterClassQuotedDisjunction(test *testing.T) {
 func TestParseRegexCharacterClassVFlagSetOperator(test *testing.T) {
 	test.Parallel()
 	els := parseClass(test, `[a--b]`, RegexFlags{UnicodeSets: true})
-	wantKinds := []RegexCharElementKind{
-		RegexCharSingle, RegexCharBreaker, RegexCharSingle,
+	wantKinds := []RegexCharacterElementKind{
+		RegexCharacterSingle, RegexCharacterBreaker, RegexCharacterSingle,
 	}
 	if len(els) != len(wantKinds) {
 		test.Fatalf("len=%d, want %d (got %+v)", len(els), len(wantKinds), els)
@@ -451,7 +451,7 @@ func TestParseRegexCharacterClassVFlagSetOperator(test *testing.T) {
 	}
 
 	els = parseClass(test, `[a&&b]`, RegexFlags{UnicodeSets: true})
-	if len(els) != 3 || els[1].Kind != RegexCharBreaker {
+	if len(els) != 3 || els[1].Kind != RegexCharacterBreaker {
 		test.Errorf("&& got %+v", els)
 	}
 }
@@ -463,7 +463,7 @@ func TestParseRegexCharacterClassVFlagNestedAsBreaker(test *testing.T) {
 	if len(els) != 3 {
 		test.Fatalf("len=%d (got %+v)", len(els), els)
 	}
-	if els[1].Kind != RegexCharBreaker {
+	if els[1].Kind != RegexCharacterBreaker {
 		test.Errorf("[1] should be breaker: %+v", els[1])
 	}
 }
@@ -619,13 +619,13 @@ func TestParseRegexCharacterClassRangeWithDashChain(test *testing.T) {
 	if len(els) != 3 {
 		test.Fatalf("len=%d (got %+v)", len(els), els)
 	}
-	if els[0].Kind != RegexCharRange || els[0].Value != 'a' || els[0].Maximum != 'b' {
+	if els[0].Kind != RegexCharacterRange || els[0].Value != 'a' || els[0].Maximum != 'b' {
 		test.Errorf("[0] = %+v", els[0])
 	}
-	if els[1].Kind != RegexCharSingle || els[1].Value != '-' {
+	if els[1].Kind != RegexCharacterSingle || els[1].Value != '-' {
 		test.Errorf("[1] = %+v", els[1])
 	}
-	if els[2].Kind != RegexCharSingle || els[2].Value != 'c' {
+	if els[2].Kind != RegexCharacterSingle || els[2].Value != 'c' {
 		test.Errorf("[2] = %+v", els[2])
 	}
 }

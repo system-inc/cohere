@@ -188,13 +188,13 @@ func TestConsistencyRequireApiKeyNameLeavesAKeyToldItsWords(test *testing.T) {
 		return keys
 	}
 	told := covered(rule_testing.RunTypedFiles(test, ConsistencyRequireApiKeyName, files, apiKeySubject))
-	if want := []string{"cancelOrder", "Thing", "fetch-order", "MsgOrder"}; !slices.Equal(told, want) {
+	if want := []string{"cancelOrder", "Thing", "fetch-order"}; !slices.Equal(told, want) {
 		test.Errorf("the rule reports %v, want %v", told, want)
 	}
 	words := covered(rule_testing.RunTypedFiles(test, ConsistencyNoAbbreviatedIdentifier, files, apiKeySubject))
 	words = append(words,
 		covered(rule_testing.RunTypedFiles(test, ConsistencyNoReplacedWord, files, apiKeySubject))...)
-	if want := []string{"Msg", "cancelMsg", "TmpOrder", "fetchOrder"}; !slices.Equal(words, want) {
+	if want := []string{"Msg", "cancelMsg", "TmpOrder", "MsgOrder", "fetchOrder"}; !slices.Equal(words, want) {
 		test.Errorf("the rules on words report %v, want %v", words, want)
 	}
 }

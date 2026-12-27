@@ -33,8 +33,8 @@ type frameworkVariantFixture struct {
 	Cases           []struct {
 		Name     string `json:"name"`
 		Registry *struct {
-			Entries         []frameworkVariantFixtureEntry `json:"entries"`
-			CompareFnOrders []int                          `json:"compareFnOrders"`
+			Entries               []frameworkVariantFixtureEntry `json:"entries"`
+			CompareFunctionOrders []int                          `json:"compareFnOrders"`
 		} `json:"registry"`
 	} `json:"cases"`
 }
@@ -64,7 +64,7 @@ func frameworkVariantFixtureRegistry(test *testing.T, name string) ([]frameworkV
 	fixture := loadFrameworkVariantFixture(test)
 	for _, aCase := range fixture.Cases {
 		if aCase.Name == name && aCase.Registry != nil {
-			return aCase.Registry.Entries, aCase.Registry.CompareFnOrders
+			return aCase.Registry.Entries, aCase.Registry.CompareFunctionOrders
 		}
 	}
 	test.Fatalf("the fixture holds no registry for %q", name)
@@ -138,15 +138,15 @@ func TestFrameworkVariantTableMatchesTailwind(test *testing.T) {
 // the tree would sort wrongly and nothing would be missing from the table a reader inspected.
 func TestFrameworkVariantComparisonGroupsMatchTailwind(test *testing.T) {
 	test.Parallel()
-	entries, compareFnOrders := frameworkVariantFixtureRegistry(test, "framework-default")
+	entries, compareFunctionOrders := frameworkVariantFixtureRegistry(test, "framework-default")
 
-	if len(compareFnOrders) == 0 {
+	if len(compareFunctionOrders) == 0 {
 		test.Fatal("the fixture reports no comparison orders, so this test would pass vacuously")
 	}
-	if len(FrameworkVariantComparisonGroups) != len(compareFnOrders) {
+	if len(FrameworkVariantComparisonGroups) != len(compareFunctionOrders) {
 		test.Fatalf(
 			"the table holds %d comparison groups and Tailwind reported %d",
-			len(FrameworkVariantComparisonGroups), len(compareFnOrders),
+			len(FrameworkVariantComparisonGroups), len(compareFunctionOrders),
 		)
 	}
 
@@ -154,7 +154,7 @@ func TestFrameworkVariantComparisonGroupsMatchTailwind(test *testing.T) {
 	for _, group := range FrameworkVariantComparisonGroups {
 		generated[group.Order] = group
 	}
-	for _, order := range compareFnOrders {
+	for _, order := range compareFunctionOrders {
 		if _, isPresent := generated[order]; !isPresent {
 			test.Errorf("Tailwind registers a comparison at order %d and the table does not", order)
 		}

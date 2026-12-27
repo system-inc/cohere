@@ -12,7 +12,7 @@ import (
 // every '@project' import would go unjudged.
 func TestTheBareProjectImportRuleLoadsAndJudges(test *testing.T) {
 	test.Parallel()
-	bound, decodeError := optionsThroughTheConfigLayer(test, "nexus/boundary-no-project-import", `"error"`)
+	bound, decodeError := optionsThroughTheConfigurationLayer(test, "nexus/boundary-no-project-import", `"error"`)
 	if decodeError != nil {
 		test.Fatalf("the bare severity was refused at load: %v", decodeError)
 	}

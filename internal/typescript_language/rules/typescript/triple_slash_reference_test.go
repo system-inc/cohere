@@ -558,7 +558,7 @@ func TestDecodeTripleSlashReferenceOptions(test *testing.T) {
 	}
 }
 
-// TestTripleSlashReferenceUsesDefaultsWhenTheConfigNamesNoOptions is the fixture for the defect the
+// TestTripleSlashReferenceUsesDefaultsWhenTheConfigurationNamesNoOptions is the fixture for the defect the
 // dry run found, and it is the only test here that does not go through the decoder.
 //
 // Every other fixture calls `DecodeTripleSlashReferenceOptions`, which is exactly why none of them
@@ -575,7 +575,7 @@ func TestDecodeTripleSlashReferenceOptions(test *testing.T) {
 // The nil case is the one the config actually produces. A value of the wrong type must not silently
 // disable the rule either, and since #ymag4q6 it cannot be written: the rule and its decoder meet in
 // rule.Registration[TripleSlashReferenceOptions], so options of another type are a compile error.
-func TestTripleSlashReferenceUsesDefaultsWhenTheConfigNamesNoOptions(test *testing.T) {
+func TestTripleSlashReferenceUsesDefaultsWhenTheConfigurationNamesNoOptions(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {

@@ -170,9 +170,9 @@ func enclosingIgnoreOf(location projectLocation, governing string, probePath str
 			break
 		}
 		between = append([]projectLocation{{
-			Root:               boundary.Directory,
-			LintConfigFileName: boundary.File,
-			EnclosingRoot:      location.Root,
+			Root:                      boundary.Directory,
+			LintConfigurationFileName: boundary.File,
+			EnclosingRoot:             location.Root,
 		}}, between...)
 		directory = filepath.Dir(boundary.Directory)
 	}
@@ -184,7 +184,7 @@ func enclosingIgnoreOf(location projectLocation, governing string, probePath str
 		}
 		if resolved := configuration.Resolve(probePath); resolved.Ignored {
 			return "ignore pattern " + strconv.Quote(resolved.IgnoredBy) + " in " +
-				relativeWhereBelow(location.Root, repository.LintConfigFileName), nil
+				relativeWhereBelow(location.Root, repository.LintConfigurationFileName), nil
 		}
 	}
 	return "", nil
@@ -196,16 +196,21 @@ func enclosingIgnoreOf(location projectLocation, governing string, probePath str
 func loadEnclosingSettings(location projectLocation, nested bool) (*settings.Configuration, error) {
 	switch {
 	case usesDetectedSets(location) && nested:
-		return settings.LoadNestedDetectedSets(location.LintConfigFileName, location.Root, location.EnclosingRoot,
-			registeredRuleNames(), settings.DetectedSets{})
+		return settings.LoadNestedDetectedSets(
+			location.LintConfigurationFileName,
+			location.Root,
+			location.EnclosingRoot,
+			registeredRuleNames(),
+			settings.DetectedSets{},
+		)
 	case usesDetectedSets(location):
-		return settings.LoadDetectedSets(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+		return settings.LoadDetectedSets(location.LintConfigurationFileName, location.Root, location.EnclosingRoot,
 			registeredRuleNames(), settings.DetectedSets{})
 	case nested:
-		return settings.LoadNestedFor(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+		return settings.LoadNestedFor(location.LintConfigurationFileName, location.Root, location.EnclosingRoot,
 			registeredRuleNames())
 	default:
-		return settings.LoadFor(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+		return settings.LoadFor(location.LintConfigurationFileName, location.Root, location.EnclosingRoot,
 			registeredRuleNames())
 	}
 }

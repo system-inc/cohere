@@ -8,7 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-func TestRefStabilityRecognizesNamespaceCalls(test *testing.T) {
+func TestReferenceStabilityRecognizesNamespaceCalls(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
 		name     string
@@ -61,7 +61,7 @@ return reference; }`,
 	}
 }
 
-func TestManualMemoizationPreservesNamespaceRefCallbacks(test *testing.T) {
+func TestManualMemoizationPreservesNamespaceReferenceCallbacks(test *testing.T) {
 	test.Parallel()
 
 	for _, testCase := range []struct {

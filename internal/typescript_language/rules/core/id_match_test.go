@@ -877,14 +877,14 @@ func TestIdMatchPrivateNamesAreMatchedWithoutTheHash(test *testing.T) {
 	}
 }
 
-// TestIdMatchDecoderAcceptsTheConfigLayersShape pins the wire contract, which every other fixture
+// TestIdMatchDecoderAcceptsTheConfigurationLayersShape pins the wire contract, which every other fixture
 // in this file bypasses.
 //
 // Fixtures reach the decoder with bytes the test built. The config layer hands a list rule every
 // element after the severity, which for upstream's `["error", "^[a-z]+$", {...}]` is
 // `["^[a-z]+$", {...}]`. It used to hand over the bare pattern alone, so the rule ran with every
 // flag silently off: the "registered, plausible, and wrong" shape the standard warns about.
-func TestIdMatchDecoderAcceptsTheConfigLayersShape(test *testing.T) {
+func TestIdMatchDecoderAcceptsTheConfigurationLayersShape(test *testing.T) {
 	test.Parallel()
 
 	// Upstream's spelling: the pattern, then the flags as the second element.

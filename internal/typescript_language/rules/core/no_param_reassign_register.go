@@ -7,8 +7,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // every option's zero value is its default -- but the two shapes should not be told apart by whether
 // the decoder happened to run.
 func init() {
-	rule.Register(rule.Registration[NoParamReassignOptions]{
-		Rule:   NoParamReassign,
-		Decode: DecodeNoParamReassignOptions,
+	rule.Register(rule.Registration[NoParameterReassignOptions]{
+		Rule:   NoParameterReassign,
+		Decode: DecodeNoParameterReassignOptions,
 	})
 }

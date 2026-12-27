@@ -11,12 +11,12 @@ import "go/types"
 
 // methodReceiverType returns the receiver type of method `object`.
 func methodReceiverType(object *types.Func) types.Type {
-	sig, isSignature := object.Type().(*types.Signature)
+	signature, isSignature := object.Type().(*types.Signature)
 	if !isSignature {
 		// Invariant: go/types gives every *types.Func a *types.Signature type.
 		panic("not a function: " + object.String())
 	}
-	return sig.Recv().Type()
+	return signature.Recv().Type()
 }
 
 // receiverTypeArguments returns the type arguments to a method's receiver.
@@ -47,11 +47,18 @@ func receiverTypeArguments(method *types.Func) []types.Type {
 
 // receiverAsFirstArgument takes a method signature and returns a function
 // signature with receiver as the first parameter.
-func receiverAsFirstArgument(sig *types.Signature) *types.Signature {
-	parameters := make([]*types.Var, 0, 1+sig.Params().Len())
-	parameters = append(parameters, sig.Recv())
-	for variable := range sig.Params().Variables() {
+func receiverAsFirstArgument(signature *types.Signature) *types.Signature {
+	parameters := make([]*types.Var, 0, 1+signature.Params().Len())
+	parameters = append(parameters, signature.Recv())
+	for variable := range signature.Params().Variables() {
 		parameters = append(parameters, variable)
 	}
-	return types.NewSignatureType(nil, nil, nil, types.NewTuple(parameters...), sig.Results(), sig.Variadic())
+	return types.NewSignatureType(
+		nil,
+		nil,
+		nil,
+		types.NewTuple(parameters...),
+		signature.Results(),
+		signature.Variadic(),
+	)
 }

@@ -25,10 +25,10 @@ const configurationFile = "/repository/source/Config.tsx"
 //
 // The seeded entries are upstream's own, from `snap/src/sprout/shared-runtime-type-provider.ts`,
 // which is the provider the four `error.invalid-type-provider-*` fixtures are written against.
-func withSeededProvider(test *testing.T, seeded map[string]map[string]typeConfigKind) {
+func withSeededProvider(test *testing.T, seeded map[string]map[string]typeConfigurationKind) {
 	test.Helper()
 	previous := moduleTypeProvider
-	moduleTypeProvider = func(moduleName string) (map[string]typeConfigKind, bool) {
+	moduleTypeProvider = func(moduleName string) (map[string]typeConfigurationKind, bool) {
 		properties, present := seeded[moduleName]
 		return properties, present
 	}
@@ -44,14 +44,14 @@ func withSeededProvider(test *testing.T, seeded map[string]map[string]typeConfig
 // `useDefaultExportNotTypedAsHook` is a separate module whose `default` export is a plain function
 // while the module name itself is `use`-prefixed, which is the arm React validates against the
 // module name rather than the property name.
-func upstreamTestProvider() map[string]map[string]typeConfigKind {
-	return map[string]map[string]typeConfigKind{
+func upstreamTestProvider() map[string]map[string]typeConfigurationKind {
+	return map[string]map[string]typeConfigurationKind{
 		"ReactCompilerTest": {
-			"useHookNotTypedAsHook": typeConfigFunction,
-			"notAhookTypedAsHook":   typeConfigHook,
+			"useHookNotTypedAsHook": typeConfigurationFunction,
+			"notAhookTypedAsHook":   typeConfigurationHook,
 		},
 		"useDefaultExportNotTypedAsHook": {
-			"default": typeConfigFunction,
+			"default": typeConfigurationFunction,
 		},
 		// A hook-named module that is configured but declares no `default` property. Not an
 		// upstream module; added from reading React's `getGlobalDeclaration`, where the default arm
@@ -61,12 +61,12 @@ func upstreamTestProvider() map[string]map[string]typeConfigKind {
 		// survived the whole suite, because every other configured module here is not hook-named
 		// and therefore agrees with the absent property's non-hook zero value.
 		"useConfiguredWithoutDefault": {
-			"useSomething": typeConfigHook,
+			"useSomething": typeConfigurationHook,
 		},
 	}
 }
 
-// TestConfigFiresOnUpstreamFixtures runs the four upstream error fixtures verbatim.
+// TestConfigurationFiresOnUpstreamFixtures runs the four upstream error fixtures verbatim.
 //
 // Each source below is byte-for-byte the `.js` file from
 // `facebook/react`'s `compiler/.../fixtures/compiler/`, fetched over the git tree API and written
@@ -76,12 +76,12 @@ func upstreamTestProvider() map[string]map[string]typeConfigKind {
 // Only the first two report under this port, and the reason is stated at the rule: fixtures three
 // and four point at a *use site* inside a component body, which needs a binding-resolution pass
 // this rule does not build. This test asserts what this port actually does. The two it declines are
-// recorded in TestConfigDeclinesTheUseSiteFixtures below with the reason, rather than deleted,
+// recorded in TestConfigurationDeclinesTheUseSiteFixtures below with the reason, rather than deleted,
 // because a deleted case is a divergence nobody can find later.
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigFiresOnUpstreamFixtures(test *testing.T) {
+func TestConfigurationFiresOnUpstreamFixtures(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 
 	cases := []struct {
@@ -112,7 +112,7 @@ func TestConfigFiresOnUpstreamFixtures(test *testing.T) {
 	}
 }
 
-// TestConfigFiresOnNonHookNameTypedAsHook covers the inverse direction of the same comparison.
+// TestConfigurationFiresOnNonHookNameTypedAsHook covers the inverse direction of the same comparison.
 //
 // Split from the case above rather than folded into it because the two exercise opposite sides of
 // `expectHook != isHook`, and a mutation collapsing the comparison to a constant would leave one of
@@ -122,14 +122,14 @@ func TestConfigFiresOnUpstreamFixtures(test *testing.T) {
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigFiresOnNonHookNameTypedAsHook(test *testing.T) {
+func TestConfigurationFiresOnNonHookNameTypedAsHook(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 	source := "import {notAhookTypedAsHook} from 'ReactCompilerTest';\n\nfunction Component() {\n  return <div>{notAhookTypedAsHook()}</div>;\n}\n"
 	result := rule_testing.Run(test, Configuration, configurationFile, source)
 	rule_testing.ExpectFindings(test, result, "invalidTypeConfiguration")
 }
 
-// TestConfigReadsThroughAnAlias pins that the imported name decides, never the local one.
+// TestConfigurationReadsThroughAnAlias pins that the imported name decides, never the local one.
 //
 // React computes `expectHook` from `binding.imported`, so `{useHookNotTypedAsHook as safe}` still
 // reports even though the local name is not hook-shaped, and `{notAhookTypedAsHook as useThing}`
@@ -139,7 +139,7 @@ func TestConfigFiresOnNonHookNameTypedAsHook(test *testing.T) {
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigReadsThroughAnAlias(test *testing.T) {
+func TestConfigurationReadsThroughAnAlias(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 	cases := []struct {
 		name   string
@@ -157,11 +157,11 @@ func TestConfigReadsThroughAnAlias(test *testing.T) {
 	}
 }
 
-// TestConfigStaysSilent covers everything the rule must decline.
+// TestConfigurationStaysSilent covers everything the rule must decline.
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigStaysSilent(test *testing.T) {
+func TestConfigurationStaysSilent(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 
 	cases := []struct {
@@ -217,7 +217,7 @@ func TestConfigStaysSilent(test *testing.T) {
 	}
 }
 
-// TestConfigDeclinesTheUseSiteFixtures records the two upstream fixtures this port does not
+// TestConfigurationDeclinesTheUseSiteFixtures records the two upstream fixtures this port does not
 // reproduce, and why.
 //
 // Both point at a use site inside a component body rather than at the import, because React only
@@ -234,7 +234,7 @@ func TestConfigStaysSilent(test *testing.T) {
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigDeclinesTheUseSiteFixtures(test *testing.T) {
+func TestConfigurationDeclinesTheUseSiteFixtures(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 
 	cases := []struct {
@@ -270,7 +270,7 @@ func TestConfigDeclinesTheUseSiteFixtures(test *testing.T) {
 	}
 }
 
-// TestConfigIsSilentOnTheRealDefaultTable is the proof that this rule's zero is a real zero.
+// TestConfigurationIsSilentOnTheRealDefaultTable is the proof that this rule's zero is a real zero.
 //
 // It runs without the seeded provider, so the rule consults the hardcoded `defaultModuleTypeProvider`
 // exactly as it does on one of our own repositories. Every entry in that table pairs a `use`-prefixed name with a
@@ -279,7 +279,7 @@ func TestConfigDeclinesTheUseSiteFixtures(test *testing.T) {
 // This is the pair the brief asks for: the seeded probe above shows the rule fires on a malformed
 // configuration, and this shows it declines a well-formed one. Together they separate "declines
 // correctly" from "wired and inert", which a zero on its own cannot do.
-func TestConfigIsSilentOnTheRealDefaultTable(test *testing.T) {
+func TestConfigurationIsSilentOnTheRealDefaultTable(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name   string
@@ -298,7 +298,7 @@ func TestConfigIsSilentOnTheRealDefaultTable(test *testing.T) {
 	}
 }
 
-// TestConfigReportsOnTheImportSpecifier pins where the finding points.
+// TestConfigurationReportsOnTheImportSpecifier pins where the finding points.
 //
 // `ExpectFindings` asserts ids and count and nothing else, so a rule pointing at the whole import
 // statement, or at the module specifier, passes every case above while being wrong. The span is
@@ -307,7 +307,7 @@ func TestConfigIsSilentOnTheRealDefaultTable(test *testing.T) {
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigReportsOnTheImportSpecifier(test *testing.T) {
+func TestConfigurationReportsOnTheImportSpecifier(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 	source := "import {useHookNotTypedAsHook} from 'ReactCompilerTest';\n"
 	result := rule_testing.Run(test, Configuration, configurationFile, source)
@@ -321,7 +321,7 @@ func TestConfigReportsOnTheImportSpecifier(test *testing.T) {
 	}
 }
 
-// TestConfigReportsOnTheDefaultBinding pins the span of the other arm.
+// TestConfigurationReportsOnTheDefaultBinding pins the span of the other arm.
 //
 // The default arm points at the local binding identifier, which is the only node carrying a name in
 // that shape. Separate from the specifier test above because the two arms compute their span from
@@ -329,7 +329,7 @@ func TestConfigReportsOnTheImportSpecifier(test *testing.T) {
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigReportsOnTheDefaultBinding(test *testing.T) {
+func TestConfigurationReportsOnTheDefaultBinding(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 	source := "import foo from 'useDefaultExportNotTypedAsHook';\n"
 	result := rule_testing.Run(test, Configuration, configurationFile, source)
@@ -343,7 +343,7 @@ func TestConfigReportsOnTheDefaultBinding(test *testing.T) {
 	}
 }
 
-// TestConfigMessageText asserts the rendered message exactly.
+// TestConfigurationMessageText asserts the rendered message exactly.
 //
 // `rule.Message` is `{Id, Description}` with no interpolation layer, so there is nothing to render
 // and nothing a format verb could corrupt. The assertion is still worth its lines: it compares
@@ -352,7 +352,7 @@ func TestConfigReportsOnTheDefaultBinding(test *testing.T) {
 // Not parallel: it swaps the package variable moduleTypeProvider through withSeededProvider, which the
 // config rule reads on every run, so a parallel test running that rule would race the swap and could read
 // the seeded table.
-func TestConfigMessageText(test *testing.T) {
+func TestConfigurationMessageText(test *testing.T) {
 	withSeededProvider(test, upstreamTestProvider())
 	source := "import {useHookNotTypedAsHook} from 'ReactCompilerTest';\n"
 	result := rule_testing.Run(test, Configuration, configurationFile, source)

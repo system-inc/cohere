@@ -268,9 +268,9 @@ const (
 	aliasingReceiver aliasingOperand = iota
 	// aliasingReturns is upstream's `@returns`: the call's own result.
 	aliasingReturns
-	// aliasingParam0 is the first positional argument. Later positions are `aliasingParam0 + n`,
+	// aliasingParameter0 is the first positional argument. Later positions are `aliasingParameter0 + n`,
 	// which keeps the set contiguous for the bounds check at the substitution site.
-	aliasingParam0
+	aliasingParameter0
 )
 
 // aliasingSignatureEffect is one entry of an aliasing signature's effect list.
@@ -440,7 +440,7 @@ var effectQualifiedMethods = map[string]effectSignature{
 				Into:  aliasingReturns,
 				Value: mutation_aliasing.EffectValueMutable,
 			},
-			{Kind: mutation_aliasing.AliasingEffectImmutableCapture, From: aliasingParam0, Into: aliasingReturns},
+			{Kind: mutation_aliasing.AliasingEffectImmutableCapture, From: aliasingParameter0, Into: aliasingReturns},
 		},
 	},
 	// `Effect.CAPTURE`, `Globals.ts:177-183`, and not Read. The first spelling of this entry inferred
@@ -464,7 +464,7 @@ var effectQualifiedMethods = map[string]effectSignature{
 				Into:  aliasingReturns,
 				Value: mutation_aliasing.EffectValueMutable,
 			},
-			{Kind: mutation_aliasing.AliasingEffectCapture, From: aliasingParam0, Into: aliasingReturns},
+			{Kind: mutation_aliasing.AliasingEffectCapture, From: aliasingParameter0, Into: aliasingReturns},
 		},
 	},
 	// Effect.Capture, `Globals.ts:115-123`: the returned array holds the receiver's own values, so
@@ -479,7 +479,7 @@ var effectQualifiedMethods = map[string]effectSignature{
 				Into:  aliasingReturns,
 				Value: mutation_aliasing.EffectValueMutable,
 			},
-			{Kind: mutation_aliasing.AliasingEffectCapture, From: aliasingParam0, Into: aliasingReturns},
+			{Kind: mutation_aliasing.AliasingEffectCapture, From: aliasingParameter0, Into: aliasingReturns},
 		},
 	},
 	// Effect.ConditionallyMutate, `Globals.ts:98-113`. Upstream is deliberately weaker here than for
@@ -1529,8 +1529,8 @@ func effectsFromAliasingSignature(signature effectSignature, receiver Place, arg
 	positional := 0
 	for _, effect := range signature.Aliasing {
 		for _, operand := range [2]aliasingOperand{effect.From, effect.Into} {
-			if operand >= aliasingParam0 {
-				if index := int(operand-aliasingParam0) + 1; index > positional {
+			if operand >= aliasingParameter0 {
+				if index := int(operand-aliasingParameter0) + 1; index > positional {
 					positional = index
 				}
 			}
@@ -1555,7 +1555,7 @@ func effectsFromAliasingSignature(signature effectSignature, receiver Place, arg
 		case operand == aliasingReturns:
 			return lvalue, true
 		default:
-			index := int(operand - aliasingParam0)
+			index := int(operand - aliasingParameter0)
 			if index >= len(arguments) {
 				return Place{}, false
 			}

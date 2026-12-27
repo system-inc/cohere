@@ -297,7 +297,7 @@ func immutabilityCheckWrite(
 	// `refs.go` owns the render-time half of this question and reports a ref access during render
 	// under its own rule, so the exemption here loses no coverage; it routes the finding to the rule
 	// whose name matches it.
-	if immutabilityIsRefValue(ruleContext, function, state, object) ||
+	if immutabilityIsReferenceValue(ruleContext, function, state, object) ||
 		immutabilityWriteTargetIsReference(ruleContext, node) {
 		return findings
 	}
@@ -926,7 +926,7 @@ func immutabilityCapturedWriteFinding(
 	// The same ref exemption as the outer write check. A ref captured by a callback and written
 	// there is the single most common React idiom there is, and it accounted for most of this
 	// rule's first dry run.
-	if names[object] != "" && refsIsRefLikeName(names[object]) {
+	if names[object] != "" && refsIsReferenceLikeName(names[object]) {
 		return findings
 	}
 	if immutabilityWriteTargetIsReference(ruleContext, instruction.Node) {

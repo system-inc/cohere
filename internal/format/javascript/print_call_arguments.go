@@ -32,7 +32,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 		))
 	}
 
-	lastArgIndex := len(arguments) - 1
+	lastArgumentIndex := len(arguments) - 1
 
 	// useEffect(() => { ... }, [foo, bar, baz])
 	// useImperativeHandle(ref, () => { ... }, [foo, bar, baz])
@@ -40,7 +40,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 		parts := []Doc{doc.Text("(")}
 		iterateCallArgumentsPath(path, func(path *Path, index int) {
 			parts = append(parts, print("", nil))
-			if index != lastArgIndex {
+			if index != lastArgumentIndex {
 				parts = append(parts, doc.Text(", "))
 			}
 		})
@@ -48,16 +48,16 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 		return concatIn(path, parts...)
 	}
 
-	anyArgEmptyLine := false
+	anyArgumentEmptyLine := false
 	var printedArguments []Doc
 	iterateCallArgumentsPath(path, func(path *Path, index int) {
 		argument := node(path)
 		argumentDoc := print("", nil)
 
-		if index == lastArgIndex {
+		if index == lastArgumentIndex {
 			// do nothing
 		} else if isNextLineEmptyAfter(argument, options) {
-			anyArgEmptyLine = true
+			anyArgumentEmptyLine = true
 			argumentDoc = concatIn(path, argumentDoc, doc.Text(","), hardline, hardline)
 		} else {
 			argumentDoc = concatIn(path, argumentDoc, doc.Text(","), line)
@@ -76,7 +76,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 		trailingComma = printTrailingComma(options, "all")
 	}
 
-	allArgsBrokenOut := func() Doc {
+	allArgumentsBrokenOut := func() Doc {
 		return groupWithIn(path, concatIn(
 			path,
 			doc.Text("("),
@@ -89,26 +89,26 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 		)
 	}
 
-	if anyArgEmptyLine ||
+	if anyArgumentEmptyLine ||
 		(!parentOf(path).Is("Decorator") && isFunctionCompositionArguments(arguments)) {
-		return allArgsBrokenOut()
+		return allArgumentsBrokenOut()
 	}
 
 	if shouldExpandFirstArgument(arguments) {
 		tailArguments := printedArguments[1:]
 		for _, tailArgument := range tailArguments {
 			if doc.WillBreak(tailArgument) {
-				return allArgsBrokenOut()
+				return allArgumentsBrokenOut()
 			}
 		}
-		firstArgument, bailedOut := printCatchingArgExpansionBailout(
+		firstArgument, bailedOut := printCatchingArgumentExpansionBailout(
 			path,
 			print,
 			getCallArgumentSelector(current, 0),
 			&printArguments{expandFirstArgument: true},
 		)
 		if bailedOut {
-			return allArgsBrokenOut()
+			return allArgumentsBrokenOut()
 		}
 
 		if doc.WillBreak(firstArgument) {
@@ -123,7 +123,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 						tailArguments,
 						[]Doc{doc.Text(")")},
 					)...),
-					allArgsBrokenOut(),
+					allArgumentsBrokenOut(),
 				}, doc.GroupOptions{}),
 			)
 		}
@@ -143,7 +143,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 				tailArguments,
 				[]Doc{doc.Text(")")},
 			)...),
-			allArgsBrokenOut(),
+			allArgumentsBrokenOut(),
 		}, doc.GroupOptions{})
 	}
 
@@ -151,17 +151,17 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 		headArguments := printedArguments[:len(printedArguments)-1]
 		for _, headArgument := range headArguments {
 			if doc.WillBreak(headArgument) {
-				return allArgsBrokenOut()
+				return allArgumentsBrokenOut()
 			}
 		}
-		lastArgument, bailedOut := printCatchingArgExpansionBailout(
+		lastArgument, bailedOut := printCatchingArgumentExpansionBailout(
 			path,
 			print,
 			getCallArgumentSelector(current, -1),
 			&printArguments{expandLastArgument: true},
 		)
 		if bailedOut {
-			return allArgsBrokenOut()
+			return allArgumentsBrokenOut()
 		}
 
 		if doc.WillBreak(lastArgument) {
@@ -172,7 +172,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 						headArguments,
 						[]Doc{groupWithIn(path, lastArgument, doc.GroupOptions{ShouldBreak: true}), doc.Text(")")},
 					)...),
-					allArgsBrokenOut(),
+					allArgumentsBrokenOut(),
 				}, doc.GroupOptions{}),
 			)
 		}
@@ -184,7 +184,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 				headArguments,
 				[]Doc{groupWithIn(path, lastArgument, doc.GroupOptions{ShouldBreak: true}), doc.Text(")")},
 			)...),
-			allArgsBrokenOut(),
+			allArgumentsBrokenOut(),
 		}, doc.GroupOptions{})
 	}
 
@@ -200,7 +200,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 		return contents
 	}
 
-	shouldBreak := anyArgEmptyLine
+	shouldBreak := anyArgumentEmptyLine
 	for _, printedArgument := range printedArguments {
 		if doc.WillBreak(printedArgument) {
 			shouldBreak = true
@@ -210,7 +210,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 	return groupWithIn(path, contents, doc.GroupOptions{ShouldBreak: shouldBreak})
 }
 
-// printCatchingArgExpansionBailout is upstream's
+// printCatchingArgumentExpansionBailout is upstream's
 //
 //	try { printed = print(selector, args) } catch (caught) { if (caught instanceof ArgExpansionBailout) ... }
 //
@@ -218,7 +218,7 @@ func printCallArguments(path *Path, options *Options, print PrintFunction) Doc {
 // second result is true where upstream caught ArgExpansionBailout; any other panic is re-raised, as
 // upstream rethrows. The selector ends in an index for a call's argument, so it is printed through
 // callSelector, the Call that mainPrint runs for an array selector.
-func printCatchingArgExpansionBailout(
+func printCatchingArgumentExpansionBailout(
 	path *Path,
 	print PrintFunction,
 	selector pathSelector,

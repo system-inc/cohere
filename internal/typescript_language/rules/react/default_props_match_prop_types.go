@@ -5,33 +5,33 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// DefaultPropsMatchPropTypesOptions configures the rule.
+// DefaultPropertiesMatchPropertyTypesOptions configures the rule.
 //
 // One key, defaulting to false, so the zero value is the correct default and the decoder stays
 // simple. Stated because two siblings in this package default an option to `true`, where the same
 // shape would silently invert the rule.
-type DefaultPropsMatchPropTypesOptions struct {
+type DefaultPropertiesMatchPropertyTypesOptions struct {
 	// AllowRequiredDefaults permits a default on a prop declared `isRequired`. Absent means false.
 	AllowRequiredDefaults bool `json:"allowRequiredDefaults"`
 }
 
-// DefaultDefaultPropsMatchPropTypesOptions is the unconfigured answer.
+// DefaultDefaultPropertiesMatchPropertyTypesOptions is the unconfigured answer.
 //
 // Upstream reads `configuration.allowRequiredDefaults || false`, so an absent options object, an
 // empty one, and an explicit false are the same rule. Unlike `boolean-prop-naming`, this rule reads
 // nothing else from its options, so it is not inert without them: measured, a bare `"error"` reports
 // exactly as `{}` does.
-func DefaultDefaultPropsMatchPropTypesOptions() DefaultPropsMatchPropTypesOptions {
-	return DefaultPropsMatchPropTypesOptions{}
+func DefaultDefaultPropertiesMatchPropertyTypesOptions() DefaultPropertiesMatchPropertyTypesOptions {
+	return DefaultPropertiesMatchPropertyTypesOptions{}
 }
 
-// DecodeDefaultPropsMatchPropTypesOptions reads this rule's configuration from the config layer.
+// DecodeDefaultPropertiesMatchPropertyTypesOptions reads this rule's configuration from the config layer.
 //
 // Our config layer unwraps the severity tuple before dispatch, so this receives upstream's option
 // object rather than upstream's one-element array. Empty input is a bare `"error"` and resolves to
 // the default, which is the correct behaviour here precisely because the rule works without options.
-func DecodeDefaultPropsMatchPropTypesOptions(raw []byte) (DefaultPropsMatchPropTypesOptions, error) {
-	options := DefaultDefaultPropsMatchPropTypesOptions()
+func DecodeDefaultPropertiesMatchPropertyTypesOptions(raw []byte) (DefaultPropertiesMatchPropertyTypesOptions, error) {
+	options := DefaultDefaultPropertiesMatchPropertyTypesOptions()
 	if len(raw) == 0 {
 		return options, nil
 	}
@@ -61,7 +61,7 @@ func messageDefaultHasNoType(name string) rule.Message {
 	}
 }
 
-// DefaultPropsMatchPropTypes reports a defaultProps entry that no propTypes declaration supports.
+// DefaultPropertiesMatchPropertyTypes reports a defaultProps entry that no propTypes declaration supports.
 //
 //	valid:   propTypes {a: string}, defaultProps {a: 1}
 //	valid:   defaultProps with no propTypes at all, which is deliberately not judged
@@ -100,21 +100,21 @@ func messageDefaultHasNoType(name string) rule.Message {
 // So the trade is a checker lock on 3,516 files against five corpus cases and no real input. The
 // five are recorded in the test file rather than expressed, and if `defaultProps` ever returns to
 // this tree the annotation arm is the piece to add.
-var DefaultPropsMatchPropTypes = rule.Rule[DefaultPropsMatchPropTypesOptions]{
+var DefaultPropertiesMatchPropertyTypes = rule.Rule[DefaultPropertiesMatchPropertyTypesOptions]{
 	Name: "react/default-props-match-prop-types",
-	Run: func(ruleContext rule.Context, options rule.Given[DefaultPropsMatchPropTypesOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[DefaultPropertiesMatchPropertyTypesOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
 
-		settings := DefaultDefaultPropsMatchPropTypesOptions()
+		settings := DefaultDefaultPropertiesMatchPropertyTypesOptions()
 		if configured, isConfigured := options.Read(); isConfigured {
 			settings = configured
 		}
 
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
-				checkDefaultPropsAgainstPropTypes(ruleContext, node, settings)
+				checkDefaultPropertiesAgainstPropertyTypes(ruleContext, node, settings)
 			},
 		}
 	},
@@ -127,28 +127,28 @@ type propertyTypeEntry struct {
 	isRequired bool
 }
 
-// defaultPropEntry is one default: the property node to report on.
-type defaultPropEntry struct {
+// defaultPropertyEntry is one default: the property node to report on.
+type defaultPropertyEntry struct {
 	node *ast.Node
 	name string
 }
 
-// componentPropDeclarations is everything one component declares about its props.
+// componentPropertyDeclarations is everything one component declares about its props.
 //
 // The two `unresolved` flags are upstream's early returns, kept as state rather than as an early
 // exit because both objects can be declared in separate statements and either one can be the
 // spread that disqualifies the component.
-type componentPropDeclarations struct {
+type componentPropertyDeclarations struct {
 	propertyTypes           map[string]propertyTypeEntry
 	propertyTypeOrder       []string
-	sawPropTypes            bool
+	sawPropertyTypes        bool
 	propertyTypesUnresolved bool
-	defaults                []defaultPropEntry
+	defaults                []defaultPropertyEntry
 	sawDefaults             bool
 	defaultsUnresolved      bool
 }
 
-// checkDefaultPropsAgainstPropTypes runs the whole analysis for one file.
+// checkDefaultPropertiesAgainstPropertyTypes runs the whole analysis for one file.
 //
 // Upstream gathers across several listeners and reports in `Program:exit`, because `propTypes` and
 // `defaultProps` are usually written as separate statements below the component and either can come
@@ -162,19 +162,19 @@ type componentPropDeclarations struct {
 // to its class, and `C.defaultProps = {...}` names `C`. Keying on that name is what keeps a second
 // component's propTypes from satisfying the first component's defaults, and it costs nothing that a
 // detected-component walk would have bought.
-func checkDefaultPropsAgainstPropTypes(
+func checkDefaultPropertiesAgainstPropertyTypes(
 	ruleContext rule.Context,
 	sourceFile *ast.Node,
-	settings DefaultPropsMatchPropTypesOptions,
+	settings DefaultPropertiesMatchPropertyTypesOptions,
 ) {
-	byOwner := map[string]*componentPropDeclarations{}
+	byOwner := map[string]*componentPropertyDeclarations{}
 	order := []string{}
-	declarationsFor := func(owner string) *componentPropDeclarations {
+	declarationsFor := func(owner string) *componentPropertyDeclarations {
 		existing, found := byOwner[owner]
 		if found {
 			return existing
 		}
-		created := &componentPropDeclarations{propertyTypes: map[string]propertyTypeEntry{}}
+		created := &componentPropertyDeclarations{propertyTypes: map[string]propertyTypeEntry{}}
 		byOwner[owner] = created
 		order = append(order, owner)
 		return created
@@ -187,20 +187,20 @@ func checkDefaultPropsAgainstPropTypes(
 			// `static propTypes = {...}` or `static defaultProps = {...}` in a class body.
 			declaration := node.AsPropertyDeclaration()
 			owner := enclosingClassOwnerName(node)
-			readPropDeclaration(declarationsFor(owner), declaration.Name(), declaration.Initializer)
+			readPropertyDeclaration(declarationsFor(owner), declaration.Name(), declaration.Initializer)
 
 		case ast.KindGetAccessor:
 			// `static get propTypes() { return {...}; }`. Upstream resolves the getter's returned
 			// object, so the declaration is the return value rather than an initializer.
 			owner := enclosingClassOwnerName(node)
-			readPropDeclaration(declarationsFor(owner), node.Name(),
+			readPropertyDeclaration(declarationsFor(owner), node.Name(),
 				singleReturnedExpression(node.AsGetAccessorDeclaration().Body))
 
 		case ast.KindMethodDeclaration:
 			// `getDefaultProps: function() { return {...}; }` inside the ES5 factory object, which
 			// our parser also spells as a method when written shorthand.
 			owner := enclosingObjectOwnerName(node)
-			readPropDeclaration(declarationsFor(owner), node.Name(),
+			readPropertyDeclaration(declarationsFor(owner), node.Name(),
 				singleReturnedExpression(node.AsMethodDeclaration().Body))
 
 		case ast.KindPropertyAssignment:
@@ -211,7 +211,7 @@ func checkDefaultPropsAgainstPropTypes(
 			if value != nil && (value.Kind == ast.KindFunctionExpression || value.Kind == ast.KindArrowFunction) {
 				value = singleReturnedExpression(functionBodyBlock(value))
 			}
-			readPropDeclaration(declarationsFor(owner), assignment.Name(), value)
+			readPropertyDeclaration(declarationsFor(owner), assignment.Name(), value)
 
 		case ast.KindBinaryExpression:
 			// `C.propTypes = {...}` written after the class or the function.
@@ -240,7 +240,7 @@ func checkDefaultPropsAgainstPropTypes(
 					if owner, named := ownerPathOf(inner.Expression); named {
 						switch innerName.Text() {
 						case "propTypes":
-							addSinglePropType(declarationsFor(owner), member.Text(), binary.Right)
+							addSinglePropertyType(declarationsFor(owner), member.Text(), binary.Right)
 						case "defaultProps", "getDefaultProps":
 							addSingleDefaultProperty(declarationsFor(owner), member.Text(), node)
 						}
@@ -252,7 +252,7 @@ func checkDefaultPropsAgainstPropTypes(
 			if !named {
 				break
 			}
-			readPropDeclaration(declarationsFor(owner), member, binary.Right)
+			readPropertyDeclaration(declarationsFor(owner), member, binary.Right)
 		}
 
 		node.ForEachChild(func(child *ast.Node) bool {
@@ -288,14 +288,14 @@ func enclosingClassOwnerName(member *ast.Node) string {
 	return ""
 }
 
-// readPropDeclaration folds one `propTypes` or `defaultProps` declaration into a component's record.
+// readPropertyDeclaration folds one `propTypes` or `defaultProps` declaration into a component's record.
 //
 // The name is read through `ast.TryGetTextOfPropertyName` rather than `Text()`, which panics on
 // several name shapes. The walk recovers per file rather than per rule, so one such call would cost
 // every rule in this package its verdict on that file.
 //
 // Mutates: declarations records which of the two the component declared, on the record the caller keeps for it
-func readPropDeclaration(declarations *componentPropDeclarations, name *ast.Node, value *ast.Node) {
+func readPropertyDeclaration(declarations *componentPropertyDeclarations, name *ast.Node, value *ast.Node) {
 	if name == nil {
 		return
 	}
@@ -306,24 +306,24 @@ func readPropDeclaration(declarations *componentPropDeclarations, name *ast.Node
 
 	switch text {
 	case "propTypes":
-		declarations.sawPropTypes = true
-		readPropTypesObject(declarations, value)
+		declarations.sawPropertyTypes = true
+		readPropertyTypesObject(declarations, value)
 	case "defaultProps", "getDefaultProps":
 		// `getDefaultProps` is the ES5 factory spelling, accepted by the sibling
 		// `sort-default-props` in both arms for the same reason.
 		declarations.sawDefaults = true
-		readDefaultPropsObject(declarations, value)
+		readDefaultPropertiesObject(declarations, value)
 	}
 }
 
-// readPropTypesObject records each declared prop and whether it is required.
+// readPropertyTypesObject records each declared prop and whether it is required.
 //
 // A spread marks the whole component unresolved, which silences it. Upstream's reason is that a
 // spread hides names the rule would otherwise call missing, so judging on a partial view would
 // manufacture false positives. Measured: a spread in propTypes silences the component entirely.
 //
 // Mutates: declarations gains each declared prop in source order, or is marked unresolved by a spread
-func readPropTypesObject(declarations *componentPropDeclarations, value *ast.Node) {
+func readPropertyTypesObject(declarations *componentPropertyDeclarations, value *ast.Node) {
 	object := resolveToObjectLiteral(value)
 	if object == nil {
 		// A propTypes assigned from anything we cannot resolve to an object is a partial view,
@@ -376,10 +376,10 @@ func propertyTypeIsRequired(property *ast.Node) bool {
 	return expressionIsRequired(property.AsPropertyAssignment().Initializer)
 }
 
-// readDefaultPropsObject records each default, in source order.
+// readDefaultPropertiesObject records each default, in source order.
 //
 // Mutates: declarations gains each default in source order, or is marked unresolved when one cannot be read
-func readDefaultPropsObject(declarations *componentPropDeclarations, value *ast.Node) {
+func readDefaultPropertiesObject(declarations *componentPropertyDeclarations, value *ast.Node) {
 	object := resolveToObjectLiteral(value)
 	if object == nil {
 		declarations.defaultsUnresolved = true
@@ -401,15 +401,15 @@ func readDefaultPropsObject(declarations *componentPropDeclarations, value *ast.
 			continue
 		}
 		declarations.defaults = append(declarations.defaults,
-			defaultPropEntry{node: property, name: text})
+			defaultPropertyEntry{node: property, name: text})
 	}
 }
 
 // reportMismatchedDefaults applies the two arms to one component.
 func reportMismatchedDefaults(
 	ruleContext rule.Context,
-	declarations *componentPropDeclarations,
-	settings DefaultPropsMatchPropTypesOptions,
+	declarations *componentPropertyDeclarations,
+	settings DefaultPropertiesMatchPropertyTypesOptions,
 ) {
 	// Upstream's three early returns, in its own order. A component with no defaults is not judged,
 	// one whose defaults cannot be read is not judged, and one with absent or empty propTypes is
@@ -421,7 +421,7 @@ func reportMismatchedDefaults(
 	if declarations.propertyTypesUnresolved {
 		return
 	}
-	if !declarations.sawPropTypes || len(declarations.propertyTypes) == 0 {
+	if !declarations.sawPropertyTypes || len(declarations.propertyTypes) == 0 {
 		return
 	}
 
@@ -510,11 +510,11 @@ func enclosingObjectOwnerName(member *ast.Node) string {
 	return ""
 }
 
-// addSinglePropType folds a `C.propTypes.foo = ...` assignment into a component's record.
+// addSinglePropertyType folds a `C.propTypes.foo = ...` assignment into a component's record.
 //
 // Mutates: declarations gains the prop, as a `propTypes` member would add it
-func addSinglePropType(declarations *componentPropDeclarations, name string, value *ast.Node) {
-	declarations.sawPropTypes = true
+func addSinglePropertyType(declarations *componentPropertyDeclarations, name string, value *ast.Node) {
+	declarations.sawPropertyTypes = true
 	if _, already := declarations.propertyTypes[name]; !already {
 		declarations.propertyTypeOrder = append(declarations.propertyTypeOrder, name)
 	}
@@ -527,10 +527,10 @@ func addSinglePropType(declarations *componentPropDeclarations, name string, val
 // point at: the default is written as a statement rather than as a member of an object literal.
 //
 // Mutates: declarations gains the default, as a `defaultProps` member would add it
-func addSingleDefaultProperty(declarations *componentPropDeclarations, name string, assignment *ast.Node) {
+func addSingleDefaultProperty(declarations *componentPropertyDeclarations, name string, assignment *ast.Node) {
 	declarations.sawDefaults = true
 	declarations.defaults = append(declarations.defaults,
-		defaultPropEntry{node: assignment, name: name})
+		defaultPropertyEntry{node: assignment, name: name})
 }
 
 // expressionIsRequired reports whether a prop-type expression ends in `.isRequired`.
@@ -579,7 +579,7 @@ func resolveToObjectLiteral(value *ast.Node) *ast.Node {
 		if declaration == nil {
 			return nil
 		}
-		next := sortDefaultPropsInitializerOf(declaration)
+		next := sortDefaultPropertiesInitializerOf(declaration)
 		if next == nil || next == current {
 			return nil
 		}

@@ -17,7 +17,7 @@ func (result CompareDependencyResult) String() string {
 		return "the inferred dependency reads a different path than the source declared"
 	case CompareDependencySubpath:
 		return "the source dependency is a prefix of the inferred one"
-	case CompareDependencyRefAccessDifference:
+	case CompareDependencyReferenceAccessDifference:
 		return "a partial match through a ref access, which proves nothing"
 	default:
 		return "<unknown compare-dependency result>"

@@ -19,7 +19,7 @@ import (
 // check can diff the two linters (#mnmx9s4). The cases are the ones a key listing gets wrong: an
 // override turning a rule off for one path, a rule nobody configured, and a core rule configured only
 // through its typescript-eslint twin's key.
-func TestPrintConfigResolvesEveryRegisteredRuleForAFile(test *testing.T) {
+func TestPrintConfigurationResolvesEveryRegisteredRuleForAFile(test *testing.T) {
 	test.Parallel()
 	lintConfiguration := &settings.Configuration{
 		Root: "/repository",
@@ -38,7 +38,7 @@ func TestPrintConfigResolvesEveryRegisteredRuleForAFile(test *testing.T) {
 	}
 
 	printed := func(path string) map[string][]json.RawMessage {
-		return resolvedConfigRules(lintConfiguration.Resolve(path))
+		return resolvedConfigurationRules(lintConfiguration.Resolve(path))
 	}
 
 	sourceFile := printed("/repository/source/Thing.ts")
@@ -76,7 +76,7 @@ func compacted(test *testing.T, raw json.RawMessage) string {
 
 // The fixture goes through the command, in process, including settings validation and the TypeScript program.
 // A module local and a nonmatching override are controls against over-reporting the file's context.
-func TestPrintConfigExplainsAFile(test *testing.T) {
+func TestPrintConfigurationExplainsAFile(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	settings := `{"extends":"./Base.json","settings":{"better-tailwindcss":{"entryPoint":"./theme.css","attributes":["className"],"callees":["cn"]}},"rules":{"no-var":"warn","better-tailwindcss/no-unknown-classes":"error","nexus/require-await":"error","nexus/no-use-before-define":"warn","nexus/logical-assignment-operators":"error","nexus/no-implicit-coercion":"error","nexus/max-classes-per-file":["error",2]},"departures":{"no-var":"migration"},"overrides":[{"files":["Thing.ts"],"rules":{"no-var":"off"},"reason":"generated fixture"},{"files":["Other.ts"],"rules":{"no-var":"error","better-tailwindcss/no-unknown-classes":"off"},"reason":"other files"}]}`
@@ -247,7 +247,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 
 // The inherited twin lies outside the old five-name list. A scoped twin and the child diagnostic
 // exercise per-file resolution; replacing the inherited twin with its core name removes the alias.
-func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
+func TestPrintConfigurationAliasesAndUnusedDisable(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	base := `{"extends":"cohere:adamic","rules":{"@typescript-eslint/no-invalid-this":"error"}}`
@@ -356,7 +356,7 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 	}
 }
 
-// printedUnusedDisable is what TestPrintConfigAliasesAndUnusedDisable reads back: the child setting's own
+// printedUnusedDisable is what TestPrintConfigurationAliasesAndUnusedDisable reads back: the child setting's own
 // key, and the rules it must stay out of.
 type printedUnusedDisable struct {
 	severity *int

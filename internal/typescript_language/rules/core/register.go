@@ -51,7 +51,7 @@ func init() {
 		rule.Registration[rule.NoOptions]{Rule: NoIterator},
 		rule.Registration[rule.NoOptions]{Rule: NoLossOfPrecision},
 		rule.Registration[rule.NoOptions]{Rule: NoNewNativeNonconstructor},
-		rule.Registration[rule.NoOptions]{Rule: NoObjCalls},
+		rule.Registration[rule.NoOptions]{Rule: NoObjectCalls},
 		rule.Registration[rule.NoOptions]{Rule: NoOctal},
 		rule.Registration[rule.NoOptions]{Rule: NoPrototypeBuiltins},
 		rule.Registration[NoUnusedExpressionsOptions]{

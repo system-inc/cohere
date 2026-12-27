@@ -50,8 +50,8 @@ const (
 	// computed specifier points into as rooted, rather than to pretend the reference was found.
 	ReasonDynamicImportTarget Reason = "reachable only through a computed import() specifier"
 
-	// ReasonTypeScriptConfigEntry is a file the tsconfig named directly in `files`.
-	ReasonTypeScriptConfigEntry Reason = "named directly by the tsconfig"
+	// ReasonTypeScriptConfigurationEntry is a file the tsconfig named directly in `files`.
+	ReasonTypeScriptConfigurationEntry Reason = "named directly by the tsconfig"
 )
 
 // nextAppRouterFiles are the App Router's reserved filenames. Next.js loads each by convention when
@@ -84,9 +84,10 @@ var nextAppRouterFiles = map[string]bool{
 	"apple-icon":      true,
 }
 
-// buildConfigFiles are files a build tool loads by name from a project root. Next.js's project entries, middleware,
-// proxy, instrumentation and instrumentation-client, are next_js's list (next_js.IsProjectEntryName), which IsRoot
-// reads beside this one, so the files Next loads by name are told one way here and in the file-name rules.
+// buildConfigurationFiles are files a build tool loads by name from a project root. Next.js's project entries,
+// middleware, proxy, instrumentation and instrumentation-client, are next_js's list (next_js.IsProjectEntryName),
+// which IsRoot reads beside this one, so the files Next loads by name are told one way here and in the file-name
+// rules.
 //
 // The Next.js and OpenNext configuration files are the framework's. The capitalized ones are Structure's own
 // convention: a Structure project keeps Project.tsx and Tailwind.ts at its root, where Structure's
@@ -94,7 +95,7 @@ var nextAppRouterFiles = map[string]bool{
 // because measuring real projects found them, not because a framework document lists them. LintConfiguration stays
 // because ESLint loads one by name through `--config`, so it can have no importer at all. Structure's own Tailwind
 // configuration needs no entry: the root Tailwind.ts imports it.
-var buildConfigFiles = map[string]bool{
+var buildConfigurationFiles = map[string]bool{
 	"next.config":             true,
 	"open-next.config":        true,
 	"Project":                 true,

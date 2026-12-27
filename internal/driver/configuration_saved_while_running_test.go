@@ -270,10 +270,10 @@ func TestASettingsFingerprintIsOfWhatWasLoaded(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			writeTree(test, root, files)
-			location := projectLocation{Root: root, LintConfigFileName: filepath.Join(root, "Cohere.ts")}
+			location := projectLocation{Root: root, LintConfigurationFileName: filepath.Join(root, "Cohere.ts")}
 			load := func() *settings.Configuration {
 				test.Helper()
-				configuration, loadError := settings.LoadFor(location.LintConfigFileName, root, "", nil)
+				configuration, loadError := settings.LoadFor(location.LintConfigurationFileName, root, "", nil)
 				if loadError != nil {
 					test.Fatal(loadError)
 				}

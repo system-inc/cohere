@@ -425,10 +425,10 @@ func (function *Function) Out(node int) iter.Seq[int] {
 // Also, type parameters may have the same index if they come from
 // different source type parameter lists.
 func (function *Function) TypeParameters() *types.TypeParamList {
-	return consTypeParamLists(function.recvtypeparams, function.typeparams)
+	return consTypeParameterLists(function.recvtypeparams, function.typeparams)
 }
 
-func consTypeParamLists(first, second *types.TypeParamList) *types.TypeParamList {
+func consTypeParameterLists(first, second *types.TypeParamList) *types.TypeParamList {
 	if first.Len() == 0 {
 		return second
 	}
@@ -607,21 +607,21 @@ func (function *Function) selection(selector *ast.SelectorExpr) *selection {
 				typesSelection.Obj().Name(),
 			)
 
-			// sig replaces typesSelection.Type(). See (types.Selection).Typ() for details.
-			sig, isSignature := object.Type().(*types.Signature)
+			// signature replaces typesSelection.Type(). See (types.Selection).Typ() for details.
+			signature, isSignature := object.Type().(*types.Signature)
 			if !isSignature {
 				// Invariant: the selection is a method, so looking its name up on the receiver finds a *types.Func,
 				// and go/types gives every *types.Func a *types.Signature type.
 				panic(fmt.Sprintf("selection: method %s has type %s, not a signature", object, object.Type()))
 			}
-			sig = changeReceiver(sig, newVariable(sig.Recv().Name(), receiverType))
+			signature = changeReceiver(signature, newVariable(signature.Recv().Name(), receiverType))
 			if typesSelection.Kind() == types.MethodExpr {
-				sig = receiverAsFirstArgument(sig)
+				signature = receiverAsFirstArgument(signature)
 			}
 			return &selection{
 				kind:          typesSelection.Kind(),
 				receiverType:  receiverType,
-				selectionType: sig,
+				selectionType: signature,
 				object:        object,
 				index:         index,
 				indirect:      indirect,
@@ -749,8 +749,8 @@ func (function *Function) addResultVariable(variable *types.Var, source ast.Node
 	function.returnVariables = append(function.returnVariables, variable)
 }
 
-// addParamVariable adds a parameter to f.Parameters.
-func (function *Function) addParamVariable(variable *types.Var, source ast.Node) *Parameter {
+// addParameterVariable adds a parameter to f.Parameters.
+func (function *Function) addParameterVariable(variable *types.Var, source ast.Node) *Parameter {
 	name := variable.Name()
 	if name == "" {
 		name = fmt.Sprintf("arg%d", len(function.Parameters))
@@ -766,7 +766,7 @@ func (function *Function) addParamVariable(variable *types.Var, source ast.Node)
 // stack; the function body will load/store the spilled location.
 // Subsequent lifting will eliminate spills where possible.
 func (function *Function) addSpilledParameter(object *types.Var, source ast.Node) {
-	parameter := function.addParamVariable(object, source)
+	parameter := function.addParameterVariable(object, source)
 	spill := emitLocalVariable(function, object, source)
 	emitStore(function, spill, parameter, source)
 }
@@ -796,7 +796,7 @@ func (function *Function) createSyntacticParameters(receiverField *ast.FieldList
 			}
 			// Anonymous receiver?  No need to spill.
 			if field.Names == nil {
-				function.addParamVariable(function.Signature.Recv(), field)
+				function.addParameterVariable(function.Signature.Recv(), field)
 			}
 		}
 	}
@@ -810,7 +810,10 @@ func (function *Function) createSyntacticParameters(receiverField *ast.FieldList
 			}
 			// Anonymous parameter?  No need to spill.
 			if field.Names == nil {
-				function.addParamVariable(function.Signature.Params().At(len(function.Parameters)-receiverCount), field)
+				function.addParameterVariable(
+					function.Signature.Params().At(len(function.Parameters)-receiverCount),
+					field,
+				)
 			}
 		}
 	}

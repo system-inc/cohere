@@ -9,8 +9,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // so a bare `"error"` is a working configuration. Measured: the same input reports identically with
 // no options and with an empty object.
 func init() {
-	rule.Register(rule.Registration[DefaultPropsMatchPropTypesOptions]{
-		Rule:   DefaultPropsMatchPropTypes,
-		Decode: DecodeDefaultPropsMatchPropTypesOptions,
+	rule.Register(rule.Registration[DefaultPropertiesMatchPropertyTypesOptions]{
+		Rule:   DefaultPropertiesMatchPropertyTypes,
+		Decode: DecodeDefaultPropertiesMatchPropertyTypesOptions,
 	})
 }

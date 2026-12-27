@@ -58,7 +58,7 @@ func TestSubmoduleSettingsReadAheadAreThoseReadWhereMet(test *testing.T) {
 	} {
 		directory := filepath.Join(root, filepath.FromSlash(name))
 		location := projectLocation{
-			Root: directory, LintConfigFileName: settings_file.PathIn(directory), EnclosingRoot: root,
+			Root: directory, LintConfigurationFileName: settings_file.PathIn(directory), EnclosingRoot: root,
 		}
 		ahead, aheadError, isRead := invocation.nestedSettingsAhead.take(location)
 		if isRead != isWanted {

@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// BooleanPropNamingOptions configures the rule.
+// BooleanPropertyNamingOptions configures the rule.
 //
 // Upstream's schema declares a `default` for `rule` and `validateNested`, and ESLint applies a
 // schema default only when the options object is present. With no options at all,
@@ -21,7 +21,7 @@ import (
 // would reproduce upstream's inertness exactly, which is faithful and useless: it would sit in the
 // config looking enforced while enforcing nothing, which is the shape this project has already been
 // bitten by twice.
-type BooleanPropNamingOptions struct {
+type BooleanPropertyNamingOptions struct {
 	// Rule is the pattern a boolean prop's name must match.
 	Rule string `json:"rule"`
 
@@ -35,24 +35,24 @@ type BooleanPropNamingOptions struct {
 	Message string `json:"message"`
 }
 
-// DefaultBooleanPropNamingRulePattern is upstream's schema default.
+// DefaultBooleanPropertyNamingRulePattern is upstream's schema default.
 //
 // Reproduced as a constant rather than left to the decoder's zero value, because the zero value is
 // the empty string and an empty pattern matches everything, which would silence the rule instead of
 // applying the documented default.
-const DefaultBooleanPropNamingRulePattern = "^(is|has)[A-Z]([A-Za-z0-9]?)+"
+const DefaultBooleanPropertyNamingRulePattern = "^(is|has)[A-Z]([A-Za-z0-9]?)+"
 
-// defaultBooleanPropTypeName is the single prop-type member upstream treats as boolean by default.
-const defaultBooleanPropTypeName = "bool"
+// defaultBooleanPropertyTypeName is the single prop-type member upstream treats as boolean by default.
+const defaultBooleanPropertyTypeName = "bool"
 
-// DefaultBooleanPropNamingOptions is the configuration an options object with no keys resolves to.
+// DefaultBooleanPropertyNamingOptions is the configuration an options object with no keys resolves to.
 //
 // This matches ESLint handing `{}` to the rule, which is the only unconfigured shape that does
 // anything at all. See the type's doc comment for why the no-options shape is refused instead.
-func DefaultBooleanPropNamingOptions() BooleanPropNamingOptions {
-	return BooleanPropNamingOptions{
-		Rule:              DefaultBooleanPropNamingRulePattern,
-		PropertyTypeNames: []string{defaultBooleanPropTypeName},
+func DefaultBooleanPropertyNamingOptions() BooleanPropertyNamingOptions {
+	return BooleanPropertyNamingOptions{
+		Rule:              DefaultBooleanPropertyNamingRulePattern,
+		PropertyTypeNames: []string{defaultBooleanPropertyTypeName},
 		ValidateNested:    false,
 	}
 }
@@ -63,17 +63,17 @@ func DefaultBooleanPropNamingOptions() BooleanPropNamingOptions {
 // error a reader cannot act on is barely better than silence.
 var errorBooleanPropertyNamingNeedsOptions = errors.New(
 	"needs an options object, because upstream reads its pattern from the options and is inert " +
-		"without one; write {\"rule\": \"" + DefaultBooleanPropNamingRulePattern + "\"} to get " +
+		"without one; write {\"rule\": \"" + DefaultBooleanPropertyNamingRulePattern + "\"} to get " +
 		"upstream's documented default")
 
-// DecodeBooleanPropNamingOptions reads this rule's configuration from the config layer.
+// DecodeBooleanPropertyNamingOptions reads this rule's configuration from the config layer.
 //
 // Hand-rolled rather than `rule.DecodeOptionsInto` because two keys carry non-zero defaults that
 // the generic helper would leave empty: an absent `rule` has to become the documented pattern
 // rather than the empty string, and an absent `propTypeNames` has to become `["bool"]` rather than
 // an empty list. Both zero values silence the rule rather than merely narrowing it.
-func DecodeBooleanPropNamingOptions(raw []byte) (BooleanPropNamingOptions, error) {
-	options := DefaultBooleanPropNamingOptions()
+func DecodeBooleanPropertyNamingOptions(raw []byte) (BooleanPropertyNamingOptions, error) {
+	options := DefaultBooleanPropertyNamingOptions()
 	if len(raw) == 0 {
 		// Refusing empty input is what makes `RequiresOptions` mean anything. That field only
 		// changes behaviour when the decoder errors: `OptionsRegistry.Decode` swallows a decode
@@ -87,7 +87,7 @@ func DecodeBooleanPropNamingOptions(raw []byte) (BooleanPropNamingOptions, error
 	// list is distinguishable from an absent key only where that distinction matters. Upstream
 	// reads `config.propTypeNames || ['bool']`, so an explicitly empty array also falls back, which
 	// this reproduces by testing length rather than nil.
-	var wire BooleanPropNamingOptions
+	var wire BooleanPropertyNamingOptions
 	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &wire); unmarshalOptionsError != nil {
 		return options, unmarshalOptionsError
 	}
@@ -108,7 +108,7 @@ func DecodeBooleanPropNamingOptions(raw []byte) (BooleanPropNamingOptions, error
 	return options, nil
 }
 
-// messageBooleanPropNaming builds the finding for one mismatched prop.
+// messageBooleanPropertyNaming builds the finding for one mismatched prop.
 //
 // The apostrophe in "doesn't" is upstream's own U+2019, written as the escape \u2019 rather than as
 // a literal so it is visible in review and cannot be mistaken for the editor damage this project has
@@ -118,7 +118,7 @@ func DecodeBooleanPropNamingOptions(raw []byte) (BooleanPropNamingOptions, error
 // An earlier draft carried this same comment above a literal curly apostrophe, which is the exact
 // shape of claiming something in a comment and citing the comment back as evidence. The byte scan
 // is what caught it.
-func messageBooleanPropNaming(propertyName string, pattern string, override string) rule.Message {
+func messageBooleanPropertyNaming(propertyName string, pattern string, override string) rule.Message {
 	if override != "" {
 		// Upstream reports the configured message with no id at all when `message` is set. Our
 		// report surface always carries an id, so the id stays and only the text is replaced, which
@@ -140,7 +140,7 @@ func messageBooleanPropNaming(propertyName string, pattern string, override stri
 	}
 }
 
-// BooleanPropNaming reports a boolean prop whose name does not match a configured pattern.
+// BooleanPropertyNaming reports a boolean prop whose name does not match a configured pattern.
 //
 //	valid:   C.propTypes = { isEnabled: PropTypes.bool }
 //	valid:   C.propTypes = { count: PropTypes.number }      not boolean, not judged
@@ -154,8 +154,8 @@ func messageBooleanPropNaming(propertyName string, pattern string, override stri
 // # Requires options, deliberately
 //
 // Registered with `RequiresOptions` because upstream is inert without an options object; see
-// BooleanPropNamingOptions. A bare `"error"` here would be a rule that lints nothing.
-var BooleanPropNaming = rule.Rule[BooleanPropNamingOptions]{
+// BooleanPropertyNamingOptions. A bare `"error"` here would be a rule that lints nothing.
+var BooleanPropertyNaming = rule.Rule[BooleanPropertyNamingOptions]{
 	Name: "react/boolean-prop-naming",
 
 	// The TypeScript half resolves a props type reference to its declaration, which is what lets
@@ -164,7 +164,7 @@ var BooleanPropNaming = rule.Rule[BooleanPropNamingOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	Run: func(ruleContext rule.Context, options rule.Given[BooleanPropNamingOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[BooleanPropertyNamingOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
@@ -200,22 +200,22 @@ var BooleanPropNaming = rule.Rule[BooleanPropNamingOptions]{
 
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
-				checkBooleanPropNaming(ruleContext, node, settings, pattern)
+				checkBooleanPropertyNaming(ruleContext, node, settings, pattern)
 			},
 		}
 	},
 }
 
-// checkBooleanPropNaming runs the whole analysis for one file.
+// checkBooleanPropertyNaming runs the whole analysis for one file.
 //
 // Upstream gathers across several listeners and reports in `Program:exit`, because a `propTypes`
 // assignment can sit far below the component and a props interface can be declared anywhere in the
 // file. Our walk is pre-order, so a source-file listener fires before its children and the
 // gathering has to happen here.
-func checkBooleanPropNaming(
+func checkBooleanPropertyNaming(
 	ruleContext rule.Context,
 	sourceFile *ast.Node,
-	settings BooleanPropNamingOptions,
+	settings BooleanPropertyNamingOptions,
 	pattern *esregexp.RegExp,
 ) {
 	// Findings are collected before reporting so a prop reachable through two routes, a propTypes
@@ -226,7 +226,7 @@ func checkBooleanPropNaming(
 			return
 		}
 		reported[property] = true
-		ruleContext.ReportNode(property, messageBooleanPropNaming(name, settings.Rule, settings.Message))
+		ruleContext.ReportNode(property, messageBooleanPropertyNaming(name, settings.Rule, settings.Message))
 	}
 
 	var visit func(*ast.Node)
@@ -235,10 +235,10 @@ func checkBooleanPropNaming(
 		case ast.KindPropertyDeclaration:
 			// `static propTypes = {...}` inside a class body.
 			declaration := node.AsPropertyDeclaration()
-			if !isPropTypesName(declaration.Name()) {
+			if !isPropertyTypesName(declaration.Name()) {
 				break
 			}
-			checkPropTypesValue(ruleContext, declaration.Initializer, settings, pattern, report)
+			checkPropertyTypesValue(ruleContext, declaration.Initializer, settings, pattern, report)
 
 		case ast.KindBinaryExpression:
 			// `C.propTypes = {...}` written after the class or function.
@@ -250,17 +250,17 @@ func checkBooleanPropNaming(
 			if target == nil || target.Kind != ast.KindPropertyAccessExpression {
 				break
 			}
-			if !isPropTypesName(target.AsPropertyAccessExpression().Name()) {
+			if !isPropertyTypesName(target.AsPropertyAccessExpression().Name()) {
 				break
 			}
-			checkPropTypesValue(ruleContext, binary.Right, settings, pattern, report)
+			checkPropertyTypesValue(ruleContext, binary.Right, settings, pattern, report)
 
 		case ast.KindPropertyAssignment:
 			// `{ propTypes: {...} }` inside an object passed to the ES5 factory.
-			if !isPropTypesName(node.AsPropertyAssignment().Name()) {
+			if !isPropertyTypesName(node.AsPropertyAssignment().Name()) {
 				break
 			}
-			checkPropTypesValue(ruleContext, node.AsPropertyAssignment().Initializer, settings, pattern, report)
+			checkPropertyTypesValue(ruleContext, node.AsPropertyAssignment().Initializer, settings, pattern, report)
 		}
 
 		node.ForEachChild(func(child *ast.Node) bool {
@@ -274,7 +274,7 @@ func checkBooleanPropNaming(
 	// members judged, which is what reaches `function C(p: Props)` through an interface declared
 	// elsewhere in the file.
 	for _, component := range collectDetectedComponents(ruleContext, sourceFile) {
-		propertiesType := componentPropsTypeNode(component.node)
+		propertiesType := componentPropertiesTypeNode(component.node)
 		if propertiesType == nil {
 			continue
 		}
@@ -284,12 +284,12 @@ func checkBooleanPropNaming(
 	}
 }
 
-// isPropTypesName reports whether a member name is `propTypes`.
+// isPropertyTypesName reports whether a member name is `propTypes`.
 //
 // Upstream's `isPropTypesDeclaration` also accepts a string-literal key, so `'propTypes'` counts.
 // The kind is checked before reading the text because `Text()` panics on several name shapes, and
 // a computed key is a binding pattern's cousin in that respect.
-func isPropTypesName(name *ast.Node) bool {
+func isPropertyTypesName(name *ast.Node) bool {
 	if name == nil {
 		return false
 	}
@@ -300,7 +300,7 @@ func isPropTypesName(name *ast.Node) bool {
 	return false
 }
 
-// checkPropTypesValue judges the object literal a `propTypes` declaration holds.
+// checkPropertyTypesValue judges the object literal a `propTypes` declaration holds.
 //
 // # A wrapper call is deliberately not unwrapped
 //
@@ -314,10 +314,10 @@ func isPropTypesName(name *ast.Node) bool {
 // configuration we can express. An earlier draft unwrapped calls unconditionally on the reasoning
 // that a missing gate should fail open; that reported on two of upstream's own passing cases, both
 // of which write a wrapper the corpus deliberately leaves unconfigured.
-func checkPropTypesValue(
+func checkPropertyTypesValue(
 	ruleContext rule.Context,
 	value *ast.Node,
-	settings BooleanPropNamingOptions,
+	settings BooleanPropertyNamingOptions,
 	pattern *esregexp.RegExp,
 	report func(*ast.Node, string),
 ) {
@@ -325,7 +325,7 @@ func checkPropTypesValue(
 	if unwrapped == nil || unwrapped.Kind != ast.KindObjectLiteralExpression {
 		return
 	}
-	runBooleanPropCheck(
+	runBooleanPropertyCheck(
 		unwrapped.AsObjectLiteralExpression().Properties,
 		settings,
 		pattern,
@@ -334,14 +334,14 @@ func checkPropTypesValue(
 	)
 }
 
-// runBooleanPropCheck walks one propTypes object's own properties.
+// runBooleanPropertyCheck walks one propTypes object's own properties.
 //
 // Upstream recurses only when `validateNested` is set and also the property's value is a call, which is
 // how `PropTypes.shape({...})` is reached. Both halves are load bearing and measured: the same
 // shape input reports zero under the default and one with the option on.
-func runBooleanPropCheck(
+func runBooleanPropertyCheck(
 	properties *ast.NodeList,
-	settings BooleanPropNamingOptions,
+	settings BooleanPropertyNamingOptions,
 	pattern *esregexp.RegExp,
 	overrun esregexp.Overrun,
 	report func(*ast.Node, string),
@@ -357,20 +357,20 @@ func runBooleanPropCheck(
 		}
 		assignment := property.AsPropertyAssignment()
 
-		if settings.ValidateNested && isNestedPropTypesCall(assignment.Initializer) {
+		if settings.ValidateNested && isNestedPropertyTypesCall(assignment.Initializer) {
 			nested := skipParenthesesOptional(assignment.Initializer)
 			arguments := nested.AsCallExpression().Arguments
 			if arguments != nil && len(arguments.Nodes) > 0 {
 				first := skipParenthesesOptional(arguments.Nodes[0])
 				if first != nil && first.Kind == ast.KindObjectLiteralExpression {
-					runBooleanPropCheck(first.AsObjectLiteralExpression().Properties,
+					runBooleanPropertyCheck(first.AsObjectLiteralExpression().Properties,
 						settings, pattern, overrun, report)
 				}
 			}
 			continue
 		}
 
-		if !isBooleanPropTypeValue(assignment.Initializer, settings.PropertyTypeNames) {
+		if !isBooleanPropertyTypeValue(assignment.Initializer, settings.PropertyTypeNames) {
 			continue
 		}
 		name, hasName := propertyTypesKeyName(assignment.Name())
@@ -383,18 +383,18 @@ func runBooleanPropCheck(
 	}
 }
 
-// isNestedPropTypesCall reports whether a prop's declared type is a call, which is upstream's
+// isNestedPropertyTypesCall reports whether a prop's declared type is a call, which is upstream's
 // `nestedPropTypes` test and is what `PropTypes.shape({...})` matches.
 //
 // Upstream tests only that the value is a call, not that the callee is `shape`, so
 // `PropTypes.oneOfType([...])` and any other call reach the recursion too. Reproduced rather than
 // narrowed: the corpus writes `shape` and `arrayOf` both.
-func isNestedPropTypesCall(value *ast.Node) bool {
+func isNestedPropertyTypesCall(value *ast.Node) bool {
 	unwrapped := skipParenthesesOptional(value)
 	return unwrapped != nil && unwrapped.Kind == ast.KindCallExpression
 }
 
-// isBooleanPropTypeValue reports whether a declared prop type names one of the boolean prop-type
+// isBooleanPropertyTypeValue reports whether a declared prop type names one of the boolean prop-type
 // members.
 //
 // Upstream's `getPropKey` accepts four spellings and all four are measured reporting:
@@ -406,7 +406,7 @@ func isNestedPropTypesCall(value *ast.Node) bool {
 //
 // The `isRequired` peel is one level only, matching upstream: it reads `node.value.object.property`
 // and stops, so `PropTypes.bool.isRequired.isRequired` yields nothing and is silent.
-func isBooleanPropTypeValue(value *ast.Node, propertyTypeNames []string) bool {
+func isBooleanPropertyTypeValue(value *ast.Node, propertyTypeNames []string) bool {
 	unwrapped := skipParenthesesOptional(value)
 	if unwrapped == nil {
 		return false
@@ -487,12 +487,12 @@ func propertyTypesKeyName(key *ast.Node) (string, bool) {
 	}
 }
 
-// componentPropsTypeNode returns the type node of a component's first parameter, or nil.
+// componentPropertiesTypeNode returns the type node of a component's first parameter, or nil.
 //
 // Upstream also handles a props type reached through a generic annotation on the binding, as in
 // `const C: React.FC<Props> = ...`, by reading the type argument list. That form is handled here
 // too, because it is the common modern spelling and the corpus writes it.
-func componentPropsTypeNode(component *ast.Node) *ast.Node {
+func componentPropertiesTypeNode(component *ast.Node) *ast.Node {
 	if parameters := componentParameters(component); parameters != nil && len(parameters.Nodes) > 0 {
 		if declared := parameters.Nodes[0].AsParameterDeclaration().Type; declared != nil {
 			return declared

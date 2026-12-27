@@ -14,7 +14,7 @@ import (
 //
 // A submodule no program file sits in is read for nothing, and so are its settings' errors: only what
 // attachNestedConfigurations asks for is ever taken. One whose sets are detected from the program's files is left for
-// it to read, as the run's own settings are (startLintConfigAhead).
+// it to read, as the run's own settings are (startLintConfigurationAhead).
 type nestedSettingsAhead struct {
 	// listed closes once settings holds every submodule that is being read.
 	listed   chan struct{}
@@ -44,7 +44,7 @@ func startNestedSettingsAhead(invocation *cohereInvocation, location projectLoca
 				SettingsFile: settings_file.PathIn(directory),
 			}, location.Root)
 			reading := &nestedSettingsReading{done: make(chan struct{})}
-			ahead.settings[nested.LintConfigFileName] = reading
+			ahead.settings[nested.LintConfigurationFileName] = reading
 			go func() {
 				defer close(reading.done)
 				if !usesDetectedSets(nested) {
@@ -62,7 +62,7 @@ func (ahead *nestedSettingsAhead) take(location projectLocation) (*settings.Conf
 		return nil, nil, false
 	}
 	<-ahead.listed
-	reading, isRead := ahead.settings[location.LintConfigFileName]
+	reading, isRead := ahead.settings[location.LintConfigurationFileName]
 	if !isRead {
 		return nil, nil, false
 	}

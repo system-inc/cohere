@@ -122,7 +122,7 @@ func settingsFingerprintOf(
 	anchor program.PathAnchor,
 ) ([sha256.Size]byte, error) {
 	digest := sha256.New()
-	fmt.Fprintf(digest, "settings-file %s\n", anchor.Stable(location.LintConfigFileName))
+	fmt.Fprintf(digest, "settings-file %s\n", anchor.Stable(location.LintConfigurationFileName))
 	for _, source := range configuration.SourceDigests {
 		switch {
 		case source.IsAbsent:

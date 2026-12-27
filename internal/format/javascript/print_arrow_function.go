@@ -168,7 +168,7 @@ func printArrowFunctionSignature(path *Path, options *Options, print PrintFuncti
 		parts = append(parts, doc.Text("async "))
 	}
 
-	if shouldPrintParamsWithoutParens(path, options) {
+	if shouldPrintParametersWithoutParens(path, options) {
 		parts = append(parts, callElement(path, func(*Path) Doc { return print("", nil) }, 0, "params"))
 	} else {
 		shouldExpandParameters := arguments.expandLastArgument || arguments.expandFirstArgument
@@ -176,7 +176,7 @@ func printArrowFunctionSignature(path *Path, options *Options, print PrintFuncti
 		if shouldExpandParameters {
 			if doc.WillBreak(returnTypeDoc) {
 				// Invariant: expandFirstArg and expandLastArg are set only by printCallArguments, inside
-				// printCatchingArgExpansionBailout, whose recover catches this, as upstream catches its throw.
+				// printCatchingArgumentExpansionBailout, whose recover catches this, as upstream catches its throw.
 				panic(argumentExpansionBailout{})
 			}
 			returnTypeDoc = groupIn(path, doc.RemoveLines(returnTypeDoc))
