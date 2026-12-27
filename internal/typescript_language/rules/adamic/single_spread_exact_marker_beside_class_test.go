@@ -11,7 +11,8 @@ import (
 const besideClassPrelude = exactPrelude + besideClasses
 
 // besideClasses declare a class that tsc holds nominal, its subclass, an unrelated nominal class and a class with no
-// private member, then output, which takes a class or fields, and shown, whose marked type names its keys.
+// private member, then one that holds anything, output, which takes a class or fields, and shown, whose marked type
+// names its keys.
 const besideClasses = `type FieldsType = Readonly<Record<string, number>>;
 class Holder<Fields extends FieldsType> {
 	readonly #made = true;
@@ -22,10 +23,17 @@ class Holder<Fields extends FieldsType> {
 class EntityHolder<Fields extends FieldsType> extends Holder<Fields> { readonly owner: string = 'one'; }
 class Stranger { readonly #own = true; readonly a: number = 1; get isOwn(): boolean { return this.#own; } }
 class Plain { readonly a: number = 1; readonly hidden: string = 'x'; }
+class BoxOf<Held> {
+	readonly #own = true;
+	readonly table: string = 'held';
+	constructor(readonly held: Held) {}
+	get isOwn(): boolean { return this.#own; }
+}
 declare const holder: Holder<{ a: number }>;
 declare const entity: EntityHolder<{ a: number }>;
 declare const stranger: Stranger;
 declare const plain: Plain;
+declare const box: BoxOf<{ a: number }>;
 declare const anything: any;
 function output<Fields extends FieldsType>(source: Holder<Fields> | ExactType<Fields>): Holder<Fields> {
 	return new Holder(source instanceof Holder ? source.fields : source);
@@ -39,14 +47,31 @@ func besideClassRows(test *testing.T, rows map[string]exactRow) {
 	runExactRowsAfter(test, besideClassPrelude, exactMarkerFiles, rows)
 }
 
+// tableFunction is a function whose marked half names a key the class has too.
+const tableFunction = `function table(source: Holder<{ a: number }> | ExactType<{ table: string }>): void {}
+`
+
+// receiverClass is a class whose own type parameter its method's class names, bound by the receiver.
+const receiverClass = `class Receiver<Fields extends FieldsType> {
+	take(source: Holder<Fields> | ExactType<{ table: string }>): Fields[] { return []; }
+	tell<Kind>(source: Holder<Fields> | BoxOf<Kind> | ExactType<{ table: string }>, kind: Kind): Kind { return kind; }
+}
+declare const receiver: Receiver<{ a: number }>;
+`
+
 // TestExactMarkerBesideAClassTakesAnInstance: an instance of a class the union names passes, a subclass's and one a
 // type parameter or an intersection says is one among them, and so does every value a marker's own parameter takes.
 func TestExactMarkerBesideAClassTakesAnInstance(test *testing.T) {
 	test.Parallel()
 	besideClassRows(test, map[string]exactRow{
-		"an instance":             {source: `output(holder);`},
-		"a subclass's instance":   {source: `output(entity);`},
-		"a fresh instance":        {source: `output(new EntityHolder({ a: 1 }));`},
+		"an instance":           {source: `output(holder);`},
+		"a subclass's instance": {source: `output(entity);`},
+		"a fresh instance":      {source: `output(new EntityHolder({ a: 1 }));`},
+		"an instance that fits the class": {source: tableFunction + `table(holder); table(entity);
+table({ table: 'x' });`},
+		"an instance of the receiver's class": {source: receiverClass + `receiver.take(holder);
+receiver.take(entity);
+receiver.tell(holder, 'x'); receiver.tell(box, { a: 1 });`},
 		"either of two instances": {source: `output(flag ? holder : entity);`},
 		"a fresh literal":         {source: `output({ a: 1 });`},
 		"an exact const":          {source: `const First = { a: 1 }; output(First);`},
@@ -91,6 +116,20 @@ output(either);`, inexact,
 		"a key only the class declares": {`function other(source: Plain | ExactType<{ a: number }>): void {}
 const Hiding = { a: 1, hidden: 'x' };
 other(Hiding);`, []string{"hiddenKeyArgument"}, []string{"Hiding"}},
+		"an instance that fits only the marked half": {tableFunction + `table(new Holder({ b: 1 }));`, inexact,
+			[]string{"new Holder({ b: 1 })"}},
+		"an instance under a written type argument": {`
+function first<Fields extends { readonly table: string }>(source: BoxOf<Fields> | ExactType<Fields>): Fields[] {
+	return [];
+}
+first<{ readonly table: string }>(box);`, inexact, []string{"box"}},
+		"an instance where the marked half is the class": {`
+function fieldsOf<Fields extends object>(source: BoxOf<Fields> | ExactType<Fields>): Fields[] { return []; }
+fieldsOf<BoxOf<{ a: number }>>(box);`, inexact, []string{"box"}},
+		"an instance of another receiver's class": {receiverClass + `receiver.take(new Holder({ b: 1 }));`, inexact,
+			[]string{"new Holder({ b: 1 })"}},
+		"an instance bound by neither the receiver nor the call": {
+			receiverClass + `receiver.tell(new Holder({ b: 1 }), 'x');`, inexact, []string{"new Holder({ b: 1 })"}},
 		"a spread argument list": {`declare const parts: [Holder<{ a: number }>]; shown(...parts);`,
 			[]string{"spreadArgument"}, []string{"...parts"}},
 	})
@@ -167,6 +206,56 @@ const seen: StricterInterface = new Loose();`},
 	take(source: Plain | ExactType<{ a: number }>): object { return [source]; }
 }
 const seen: LooserInterface = new Same();`},
+	})
+}
+
+// TestExactMarkerBesideAClassSeenBesideAnother: a view, an overload or a slot that names a class the body doesn't, or
+// the same class with other type arguments, lets an instance into the body's marked half with nothing checked, so it is
+// reported. One naming fewer classes, a subclass of one, or none asks more than the body does.
+func TestExactMarkerBesideAClassSeenBesideAnother(test *testing.T) {
+	test.Parallel()
+	const taker = `class Taker implements TakerInterface {
+	take(source: Holder<{ a: number }> | Plain | ExactType<{ a: number }>): object { return [source]; }
+}
+`
+	view := func(parameter string) string {
+		return "interface TakerInterface { take(source: " + parameter + "): object }\n" + taker
+	}
+	besideClassRows(test, map[string]exactRow{
+		"an interface naming another class": {view(`Stranger | ExactType<{ a: number }>`), []string{"unmarkedHeritage"},
+			[]string{"TakerInterface"}},
+		"an interface naming a class of the same members": {`
+class Twin { readonly a: number = 1; readonly hidden: string = 'x'; }
+` + view(`Twin | ExactType<{ a: number }>`), []string{"unmarkedHeritage"}, []string{"TakerInterface"}},
+		"an interface naming another class too": {
+			view(`Holder<{ a: number }> | Stranger | ExactType<{ a: number }>`), []string{"unmarkedHeritage"},
+			[]string{"TakerInterface"}},
+		"an interface naming other type arguments": {view(`Holder<{ b: number }> | ExactType<{ a: number }>`),
+			[]string{"unmarkedHeritage"}, []string{"TakerInterface"}},
+		"an overload": {`function over(source: Stranger | ExactType<{ a: number }>): object;
+function over(source: Plain | ExactType<{ a: number }>, label?: string): object { return [source, label]; }`,
+			[]string{"unmarkedHere"}, []string{"over"}},
+		"a base class": {`class Base { take(source: Stranger | ExactType<{ a: number }>): object { return [source]; } }
+class Taker extends Base {
+	override take(source: Plain | ExactType<{ a: number }>): object { return [source]; }
+}`, []string{"unmarkedBase"}, []string{"take"}},
+		"a function in a slot": {`interface SlotInterface {
+	readonly run: (source: Stranger | ExactType<{ a: number }>) => object;
+}
+function read(source: Plain | ExactType<{ a: number }>): object { return [source]; }
+const slot: SlotInterface = { run: read };`, []string{"takenAsValue"}, []string{"read"}},
+		"two generic signatures": {`interface GenericInterface {
+	take<Fields extends FieldsType>(source: Holder<Fields> | ExactType<Fields>): Fields[];
+}
+class Generic implements GenericInterface {
+	take<Fields extends FieldsType>(source: Holder<Fields> | ExactType<Fields>): Fields[] { return []; }
+}`, []string{"unmarkedHeritage"}, []string{"GenericInterface"}},
+		"an interface naming fewer classes": {source: view(`Holder<{ a: number }> | ExactType<{ a: number }>`)},
+		"an interface naming a subclass":    {source: view(`EntityHolder<{ a: number }> | ExactType<{ a: number }>`)},
+		"an interface naming none":          {source: view(`ExactType<{ a: number }>`)},
+		"an overload for each class": {source: `function over(source: Plain | ExactType<{ a: number }>): object;
+function over(source: Stranger | ExactType<{ a: number }>): object;
+function over(source: Plain | Stranger | ExactType<{ a: number }>): object { return [source]; }`},
 	})
 }
 
