@@ -34,10 +34,10 @@ var literalTextOptionsFiles = map[string]string{
 		"export function Page() {\n    return <Card caption=\"Welcome\" />;\n}\n",
 }
 
-// TestTheLiteralTextRuleReadsTheNamesItsConfigAdds: a name the config's `names` lists reaches the rule through the
-// real config layer, so an attribute of that name holding English is reported, and the rule's own list without it
+// TestTheLiteralTextRuleReadsTheNamesItsConfigurationAdds: a name the config's `names` lists reaches the rule through
+// the real config layer, so an attribute of that name holding English is reported, and the rule's own list without it
 // leaves the attribute alone, as the control.
-func TestTheLiteralTextRuleReadsTheNamesItsConfigAdds(test *testing.T) {
+func TestTheLiteralTextRuleReadsTheNamesItsConfigurationAdds(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name  string
@@ -50,7 +50,7 @@ func TestTheLiteralTextRuleReadsTheNamesItsConfigAdds(test *testing.T) {
 	for _, optionsCase := range cases {
 		test.Run(optionsCase.name, func(test *testing.T) {
 			test.Parallel()
-			bound, decodeError := optionsThroughTheConfigLayer(test, literalTextOptionsRule, optionsCase.value)
+			bound, decodeError := optionsThroughTheConfigurationLayer(test, literalTextOptionsRule, optionsCase.value)
 			if decodeError != nil {
 				test.Fatalf("%s refused %s: %v", literalTextOptionsRule, optionsCase.value, decodeError)
 			}
@@ -82,7 +82,7 @@ func TestTheLiteralTextRuleRefusesANameNoAttributeHas(test *testing.T) {
 		test.Run(refusedCase.name, func(test *testing.T) {
 			test.Parallel()
 			value := `["error", {"names": ["caption", ` + refusedCase.entry + `]}]`
-			_, decodeError := optionsThroughTheConfigLayer(test, literalTextOptionsRule, value)
+			_, decodeError := optionsThroughTheConfigurationLayer(test, literalTextOptionsRule, value)
 			if decodeError == nil {
 				test.Fatalf("%s loaded %s, which names no attribute", literalTextOptionsRule, value)
 			}

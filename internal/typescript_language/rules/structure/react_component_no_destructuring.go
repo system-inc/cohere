@@ -20,19 +20,19 @@ func messageNoDestructuring() rule.Message {
 	return rule.Message{Id: messageNoDestructuringText.Id, Description: messageNoDestructuringText.Render(nil)}
 }
 
-// messageNoDestructuringFromPropsSourceText is the rule's `noDestructuringFromPropsSource` message,
+// messageNoDestructuringFromPropertiesSourceText is the rule's `noDestructuringFromPropsSource` message,
 // whose wording lives in `policy/messages/typescript/react-component-no-destructuring.json`.
-var messageNoDestructuringFromPropsSourceText = policy.MessageOf(
+var messageNoDestructuringFromPropertiesSourceText = policy.MessageOf(
 	"structure/react-component-no-destructuring",
 	"noDestructuringFromPropsSource",
 )
 
-// messageNoDestructuringFromPropsSource is the finding, rendered when it is reported so the text
+// messageNoDestructuringFromPropertiesSource is the finding, rendered when it is reported so the text
 // comes from the current catalog.
-func messageNoDestructuringFromPropsSource() rule.Message {
+func messageNoDestructuringFromPropertiesSource() rule.Message {
 	return rule.Message{
-		Id:          messageNoDestructuringFromPropsSourceText.Id,
-		Description: messageNoDestructuringFromPropsSourceText.Render(nil),
+		Id:          messageNoDestructuringFromPropertiesSourceText.Id,
+		Description: messageNoDestructuringFromPropertiesSourceText.Render(nil),
 	}
 }
 
@@ -178,7 +178,7 @@ var ReactComponentNoDestructuring = rule.Rule[rule.NoOptions]{
 				// No rest at all is its own message here, because the repair is different: the
 				// whole statement goes, rather than a rest being added to it.
 				if restBindingName(pattern) == nil {
-					ruleContext.ReportNode(pattern, messageNoDestructuringFromPropsSource())
+					ruleContext.ReportNode(pattern, messageNoDestructuringFromPropertiesSource())
 					return
 				}
 				if message, ok := destructuringProblem(pattern, containing); ok {

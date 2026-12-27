@@ -242,22 +242,22 @@ var statedDivergences = map[string]StatedDivergence{
 	// this codebase deliberately does not have.
 	"error.invalid-type-provider-hook-name-not-typed-as-hook.js": {
 		Fixture:  "error.invalid-type-provider-hook-name-not-typed-as-hook.js",
-		Boundary: "TestConfigFixturesNeedAModuleTypeProvider",
+		Boundary: "TestConfigurationFixturesNeedAModuleTypeProvider",
 		Reason:   "the diagnostic needs a `moduleTypeProvider` function value from upstream's test harness, which cohere has no channel to receive; measured as reporting nothing",
 	},
 	"error.invalid-type-provider-hook-name-not-typed-as-hook-namespace.js": {
 		Fixture:  "error.invalid-type-provider-hook-name-not-typed-as-hook-namespace.js",
-		Boundary: "TestConfigFixturesNeedAModuleTypeProvider",
+		Boundary: "TestConfigurationFixturesNeedAModuleTypeProvider",
 		Reason:   "imports the harness-only module `ReactCompilerTest`, whose type configuration cohere has no channel to receive",
 	},
 	"error.invalid-type-provider-hooklike-module-default-not-hook.js": {
 		Fixture:  "error.invalid-type-provider-hooklike-module-default-not-hook.js",
-		Boundary: "TestConfigFixturesNeedAModuleTypeProvider",
+		Boundary: "TestConfigurationFixturesNeedAModuleTypeProvider",
 		Reason:   "imports the harness-only module `useDefaultExportNotTypedAsHook`, whose type configuration cohere has no channel to receive",
 	},
 	"error.invalid-type-provider-nonhook-name-typed-as-hook.js": {
 		Fixture:  "error.invalid-type-provider-nonhook-name-typed-as-hook.js",
-		Boundary: "TestConfigFixturesNeedAModuleTypeProvider",
+		Boundary: "TestConfigurationFixturesNeedAModuleTypeProvider",
 		Reason:   "imports the harness-only module `ReactCompilerTest`, whose type configuration cohere has no channel to receive",
 	},
 

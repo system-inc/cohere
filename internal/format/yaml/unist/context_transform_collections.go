@@ -269,11 +269,11 @@ func (context *context) transformPair(
 	if sourceItem == nil {
 		throwTypeError("undefined", "start")
 	}
-	keyPropTokens := []*cst.Token{}
+	keyPropertyTokens := []*cst.Token{}
 	var explicitKeyIndToken *cst.Token
 	for _, token := range tokens(sourceItem.Start) {
 		if maybeContentPropertyToken(token) {
-			keyPropTokens = append(keyPropTokens, token)
+			keyPropertyTokens = append(keyPropertyTokens, token)
 			continue
 		}
 		if token.Type == "explicit-key-ind" {
@@ -285,11 +285,11 @@ func (context *context) transformPair(
 		}
 		throwError("Unexpected token type in collection item start: %s", token.Type)
 	}
-	valuePropTokens := []*cst.Token{}
+	valuePropertyTokens := []*cst.Token{}
 	var mapValueIndToken *cst.Token
 	for _, token := range tokens(sourceItem.Sep) {
 		if maybeContentPropertyToken(token) {
-			valuePropTokens = append(valuePropTokens, token)
+			valuePropertyTokens = append(valuePropertyTokens, token)
 			continue
 		}
 		if token.Type == "map-value-ind" {
@@ -351,7 +351,7 @@ func (context *context) transformPair(
 			valueRange[1] = valueStartOffset
 		}
 	}
-	return context.transformAstPair(pair, createNode, keyRange, keyPropTokens, valueRange, valuePropTokens)
+	return context.transformAstPair(pair, createNode, keyRange, keyPropertyTokens, valueRange, valuePropertyTokens)
 }
 
 // transformAstPair is upstream's transformAstPair. Upstream's additionalKeyData and additionalValueData

@@ -293,7 +293,7 @@ func (packageBuilder *builder) switchStatementDynamic(function *Function, statem
 			nextCondition = function.newBasicBlock("switch.next")
 			// For boolean switches, emit short-circuit control flow,
 			// just like an if/else-chain.
-			if tag == vTrue && !isNonTypeParamInterface(function.typeInformation.Types[caseExpression].Type) {
+			if tag == vTrue && !isNonTypeParameterInterface(function.typeInformation.Types[caseExpression].Type) {
 				packageBuilder.condition(function, caseExpression, body, nextCondition)
 			} else {
 				comparison := emitCompare(
@@ -1194,10 +1194,10 @@ func (packageBuilder *builder) returnStatement(function *Function, statement *as
 
 	var results []Value
 
-	sig := function.source.Signature // signature of the enclosing source function
+	signature := function.source.Signature // signature of the enclosing source function
 
 	// Convert return operands to result type.
-	if len(statement.Results) == 1 && sig.Results().Len() > 1 {
+	if len(statement.Results) == 1 && signature.Results().Len() > 1 {
 		// Return of one expression in a multi-valued function.
 		tuple := packageBuilder.expressionN(function, statement.Results[0])
 		ttuple, isTuple := tuple.Type().(*types.Tuple)
@@ -1208,7 +1208,7 @@ func (packageBuilder *builder) returnStatement(function *Function, statement *as
 		for index, length := 0, ttuple.Len(); index < length; index++ {
 			results = append(results,
 				emitConv(function, emitExtract(function, tuple, index, statement),
-					sig.Results().At(index).Type(), statement))
+					signature.Results().At(index).Type(), statement))
 		}
 	} else {
 		// 1:1 return, or no-arg return in non-void function.
@@ -1216,7 +1216,7 @@ func (packageBuilder *builder) returnStatement(function *Function, statement *as
 			value := emitConv(
 				function,
 				packageBuilder.expression(function, result),
-				sig.Results().At(index).Type(),
+				signature.Results().At(index).Type(),
 				statement,
 			)
 			results = append(results, value)

@@ -49,7 +49,7 @@ func loadLintConfigurationOver(
 		return loadOwnLintConfiguration(location)
 	}
 	ownSettings, ownSettingsOfError := settings.OwnSettingsOf(
-		location.LintConfigFileName,
+		location.LintConfigurationFileName,
 		location.Root,
 		location.EnclosingRoot,
 	)
@@ -58,7 +58,7 @@ func loadLintConfigurationOver(
 	}
 	// Against the run's working directory, never the process's: the settings file is absolute once the project is
 	// located, and a relative one resolves where the run was asked to stand.
-	settingsDirectory := absoluteFrom(location.WorkingDirectory, filepath.Dir(location.LintConfigFileName))
+	settingsDirectory := absoluteFrom(location.WorkingDirectory, filepath.Dir(location.LintConfigurationFileName))
 	detection := detected_sets.Detect(
 		files,
 		location.Root,
@@ -71,12 +71,12 @@ func loadLintConfigurationOver(
 	if detection.TailwindEntryPoint == "" && tailwind_entry_point.WritesSettings(ownSettings) {
 		return nil, fmt.Errorf("%s writes settings[\"better-tailwindcss\"], and zero config does not apply %s: %s. "+
 			"Nothing would read those settings, so name its stylesheet in them as entryPoint, name %q in "+
-			"\"extends\", or remove them", location.LintConfigFileName, settings.TailwindSetName,
+			"\"extends\", or remove them", location.LintConfigurationFileName, settings.TailwindSetName,
 			strings.TrimSuffix(detection.TailwindSkipped, ", so its rules are skipped"), settings.TailwindSetName)
 	}
 	if nested {
 		return settings.LoadNestedDetectedSets(
-			location.LintConfigFileName,
+			location.LintConfigurationFileName,
 			location.Root,
 			location.EnclosingRoot,
 			registeredRuleNames(),
@@ -84,7 +84,7 @@ func loadLintConfigurationOver(
 		)
 	}
 	return settings.LoadDetectedSets(
-		location.LintConfigFileName,
+		location.LintConfigurationFileName,
 		location.Root,
 		location.EnclosingRoot,
 		registeredRuleNames(),
@@ -97,12 +97,17 @@ func loadLintConfigurationOver(
 // and the library its directory's tsconfig reaches would otherwise stand in for it unannounced.
 func loadOwnLintConfiguration(location projectLocation) (*settings.Configuration, error) {
 	if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
-		location.LintConfigFileName,
-		location.LintConfigFileNameGiven,
+		location.LintConfigurationFileName,
+		location.LintConfigurationFileNameGiven,
 	); refuseMissingNamedSettingsError != nil {
 		return nil, refuseMissingNamedSettingsError
 	}
-	return settings.LoadFor(location.LintConfigFileName, location.Root, location.EnclosingRoot, registeredRuleNames())
+	return settings.LoadFor(
+		location.LintConfigurationFileName,
+		location.Root,
+		location.EnclosingRoot,
+		registeredRuleNames(),
+	)
 }
 
 // registeredRuleNames is every rule this binary runs, by name, which the config loader needs to tell a
@@ -119,7 +124,7 @@ func registeredRuleNames() []string {
 // loadNamedNestedConfiguration is a nested repository's settings when they name their own sets.
 func loadNamedNestedConfiguration(location projectLocation) (*settings.Configuration, error) {
 	return settings.LoadNestedFor(
-		location.LintConfigFileName,
+		location.LintConfigurationFileName,
 		location.Root,
 		location.EnclosingRoot,
 		registeredRuleNames(),
@@ -141,11 +146,13 @@ func refuseMissingNamedSettings(path string, named bool) error {
 // usesDetectedSets reports whether the run takes the detected sets: its settings file is the default one and
 // is missing, or names no set cohere carries.
 func usesDetectedSets(location projectLocation) bool {
-	if _, statError := os.Stat(location.LintConfigFileName); statError != nil && location.LintConfigFileNameGiven {
+	if _, statError := os.Stat(
+		location.LintConfigurationFileName,
+	); statError != nil && location.LintConfigurationFileNameGiven {
 		return false
 	}
 	zero, isZeroConfigurationError := settings.IsZeroConfiguration(
-		location.LintConfigFileName,
+		location.LintConfigurationFileName,
 		location.Root,
 		location.EnclosingRoot,
 	)

@@ -37,17 +37,17 @@ var messageInvalidTypeConfiguration = rule.Message{
 // judgment rather than to grow the place that judgment reads from.
 var moduleTypeProvider = defaultModuleTypeProvider
 
-// typeConfigKind is the `kind` discriminant of a TypeConfig entry.
+// typeConfigurationKind is the `kind` discriminant of a TypeConfig entry.
 //
 // Only the two values this rule can distinguish are modelled. React's schema also carries `object`
 // and `type`, and both answer `isHook == false` exactly as `function` does, so collapsing them into
 // one non-hook value cannot change a verdict. Named rather than boolean so a reader sees which
 // upstream field is being compared.
-type typeConfigKind string
+type typeConfigurationKind string
 
 const (
-	typeConfigHook     typeConfigKind = "hook"
-	typeConfigFunction typeConfigKind = "function"
+	typeConfigurationHook     typeConfigurationKind = "hook"
+	typeConfigurationFunction typeConfigurationKind = "function"
 )
 
 // Configuration flags a React Compiler module type configuration whose declared type contradicts its name.
@@ -184,7 +184,7 @@ var Configuration = rule.Rule[CompilerRuleOptions]{
 					if !present {
 						continue
 					}
-					if isHookName(importedName) != (declaredKind == typeConfigHook) {
+					if isHookName(importedName) != (declaredKind == typeConfigurationHook) {
 						ruleContext.ReportNode(element, messageInvalidTypeConfiguration)
 					}
 				}
@@ -195,7 +195,7 @@ var Configuration = rule.Rule[CompilerRuleOptions]{
 				// `useDefaultExportNotTypedAsHook`.
 				if bindings.Default != nil {
 					declaredKind, present := properties["default"]
-					if present && isHookName(moduleName) != (declaredKind == typeConfigHook) {
+					if present && isHookName(moduleName) != (declaredKind == typeConfigurationHook) {
 						ruleContext.ReportNode(bindings.Default, messageInvalidTypeConfiguration)
 					}
 				}
@@ -230,17 +230,17 @@ var Configuration = rule.Rule[CompilerRuleOptions]{
 // proves this table is genuinely consulted and genuinely compared. A table nothing reads and a
 // table whose every row agrees with itself produce the same zero, and only that pair of mutations
 // separates them.
-func defaultModuleTypeProvider(moduleName string) (map[string]typeConfigKind, bool) {
+func defaultModuleTypeProvider(moduleName string) (map[string]typeConfigurationKind, bool) {
 	switch moduleName {
 	case "react-hook-form":
 		// `useForm` is a hook whose return object carries `watch`, a plain function. The nested
 		// property is not reachable from an import declaration, so it is recorded for the reader
 		// rather than checked: reaching it needs the call-graph pass this rule does not build.
-		return map[string]typeConfigKind{"useForm": typeConfigHook}, true
+		return map[string]typeConfigurationKind{"useForm": typeConfigurationHook}, true
 	case "@tanstack/react-table":
-		return map[string]typeConfigKind{"useReactTable": typeConfigHook}, true
+		return map[string]typeConfigurationKind{"useReactTable": typeConfigurationHook}, true
 	case "@tanstack/react-virtual":
-		return map[string]typeConfigKind{"useVirtualizer": typeConfigHook}, true
+		return map[string]typeConfigurationKind{"useVirtualizer": typeConfigurationHook}, true
 	}
 	return nil, false
 }

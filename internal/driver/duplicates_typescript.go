@@ -81,7 +81,7 @@ func writeTypeScriptDuplicates(
 	projectSettings := lintConfiguration
 	if projectSettings == nil {
 		loaded, loadForError := settings.LoadFor(
-			location.LintConfigFileName,
+			location.LintConfigurationFileName,
 			location.Root,
 			location.EnclosingRoot,
 			registeredRuleNames(),
@@ -91,7 +91,7 @@ func writeTypeScriptDuplicates(
 				invocation,
 				invocation.streams.output,
 				duplicate_functions.Report{Floor: duplicate_functions.Floor,
-					NotRun: fmt.Sprintf("reading %s: %v", location.LintConfigFileName, loadForError)},
+					NotRun: fmt.Sprintf("reading %s: %v", location.LintConfigurationFileName, loadForError)},
 			)
 			return
 		}

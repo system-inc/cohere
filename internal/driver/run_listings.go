@@ -63,7 +63,7 @@ func answerListing(
 			probePath = location.placedUnderRoot(absoluteFrom(absoluteFrom(workingDirectory, options.directory),
 				arguments[0]))
 		}
-		lintConfigPath := location.LintConfigFileName
+		lintConfigurationPath := location.LintConfigurationFileName
 		projectDirectory := location.Root
 		// Whether the probe is answered by a nested repository's own settings, whose `cohere` pin this run reports
 		// rather than refuses, as its lint does (LoadNestedFor).
@@ -74,7 +74,10 @@ func answerListing(
 			if !given["lint-configuration"] {
 				return runEnd{}, true, locateError
 			}
-			lintConfigPath = absoluteFrom(absoluteFrom(workingDirectory, options.directory), options.lintConfigFileName)
+			lintConfigurationPath = absoluteFrom(
+				absoluteFrom(workingDirectory, options.directory),
+				options.lintConfigurationFileName,
+			)
 			projectDirectory = ""
 		} else if !given["lint-configuration"] && filepath.IsAbs(probePath) {
 			// A typed probe is answered by the settings that govern it: the Cohere.ts at the root of its own
@@ -87,32 +90,32 @@ func answerListing(
 			if governingSettingsFileError != nil {
 				return runEnd{}, true, governingSettingsFileError
 			}
-			if probeSettings != lintConfigPath {
-				lintConfigPath, projectDirectory = probeSettings, ""
+			if probeSettings != lintConfigurationPath {
+				lintConfigurationPath, projectDirectory = probeSettings, ""
 				nestedProbe, enclosingDirectory = true, location.Root
 			}
 		}
 		// Zero config is asked of the file that answers, so a probe in a submodule that keeps no Cohere.ts is told its
 		// sets are decided per file, as one in a project with none is.
 		answering := location
-		answering.LintConfigFileName = lintConfigPath
+		answering.LintConfigurationFileName = lintConfigurationPath
 		answering.EnclosingRoot = enclosingDirectory
 		if projectDirectory == "" {
-			answering.Root = filepath.Dir(lintConfigPath)
+			answering.Root = filepath.Dir(lintConfigurationPath)
 		}
 		if locateError == nil && usesDetectedSets(answering) {
 			return runEnd{}, true, errorDetectedSetsPerFile
 		}
 		if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
-			lintConfigPath,
+			lintConfigurationPath,
 			given["lint-configuration"],
 		); refuseMissingNamedSettingsError != nil {
 			return runEnd{}, true, refuseMissingNamedSettingsError
 		}
-		lintConfiguration, excluded, loadForError := loadProbeSettings(invocation, location, lintConfigPath,
+		lintConfiguration, excluded, loadForError := loadProbeSettings(invocation, location, lintConfigurationPath,
 			projectDirectory, nestedProbe, probePath)
 		if loadForError != nil || excluded {
-			return runEnd{}, true, probeLoadError(lintConfigPath, loadForError)
+			return runEnd{}, true, probeLoadError(lintConfigurationPath, loadForError)
 		}
 		resolved := lintConfiguration.Resolve(probePath)
 		if resolved.Ignored {

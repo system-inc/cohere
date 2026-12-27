@@ -139,7 +139,7 @@ func (walker walker) alone() int { return walker.ctx.Program }
 // A ctx field of any other type is left: context.Context is named Context but declared outside the workspace,
 // so not ours to name the field for, and a type of ours named anything but Context has no package name to lend.
 // A ctx local and a rule.Context field already named are not this command's.
-func TestCtxFieldsOfOtherTypesAreLeft(test *testing.T) {
+func TestContextFieldsOfOtherTypesAreLeft(test *testing.T) {
 	test.Parallel()
 	sources := map[string]string{
 		"internal/rules/others.go": `package rules

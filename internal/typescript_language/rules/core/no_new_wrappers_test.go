@@ -54,7 +54,7 @@ func TestNoNewWrappersFires(test *testing.T) {
 // nested block each defeat a different naive implementation, which is why this rule reads the
 // checker at all. The two remaining upstream valid cases are `globals: {String: "off"}` and
 // `/* global Boolean:off */`; both are decided by a configuration layer we do not have, and they
-// are pinned as reporting in TestNoNewWrappersReportsWhereUpstreamsGlobalsConfigWouldNot below.
+// are pinned as reporting in TestNoNewWrappersReportsWhereUpstreamsGlobalsConfigurationWouldNot below.
 //
 // The import case needs a second file, since a bare unresolvable import leaves the checker with no
 // declaration to find and the case would pass for the wrong reason. Its module is written here.
@@ -120,7 +120,7 @@ func TestNoNewWrappersDeclinesAnImportedShadow(test *testing.T) {
 //
 // The global comment is carried verbatim so that if a global-comment reader ever lands, this test
 // fails and names the case rather than the case quietly disappearing.
-func TestNoNewWrappersReportsWhereUpstreamsGlobalsConfigWouldNot(test *testing.T) {
+func TestNoNewWrappersReportsWhereUpstreamsGlobalsConfigurationWouldNot(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {

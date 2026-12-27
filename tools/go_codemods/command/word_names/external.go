@@ -4,7 +4,7 @@ package main
 const (
 	javaScriptVariable = "JavaScript's var keyword"
 	cssVariable        = "CSS's var() function"
-	reactPropTypes     = "React's propTypes, a static property a component declares by that name"
+	reactPropertyTypes = "React's propTypes, a static property a component declares by that name"
 	javaScriptMethod   = "JavaScript's String method of that name, which the function ports"
 	javaScriptNameText = "text matched against a JavaScript name"
 	// javaScriptStringMethod and javaScriptGlobal are keys of tables of JavaScript names a rule looks up.
@@ -78,15 +78,15 @@ var externalNames = map[string]externalName{
 		spelling: "forwardRef",
 	},
 	"internal/typescript_language/rules/react/default_props_match_prop_types.go:propTypeEntry": {
-		reason: reactPropTypes, spelling: "propTypes",
+		reason: reactPropertyTypes, spelling: "propTypes",
 		note: "Upstream reads it from a component's propTypes.",
 	},
 	"internal/typescript_language/rules/react/default_props_match_prop_types.go:propTypeIsRequired": {
-		reason:   reactPropTypes,
+		reason:   reactPropertyTypes,
 		spelling: "propTypes",
 	},
 	"internal/typescript_language/rules/react/boolean_prop_naming.go:propTypesKeyName": {
-		reason:   reactPropTypes,
+		reason:   reactPropertyTypes,
 		spelling: "propTypes",
 	},
 	"internal/format/css/postcss/scss_tokenizer.go:charCodeAt": {

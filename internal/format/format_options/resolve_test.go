@@ -185,10 +185,10 @@ func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
 	}
 }
 
-// TestZeroConfigIsTheStandardFormat: no settings anywhere, settings that extend nothing, and a chain of the
+// TestZeroConfigurationIsTheStandardFormat: no settings anywhere, settings that extend nothing, and a chain of the
 // project's own files that never says how to format all format in the standard format, with the format ignore
 // list declared, as cohere:typescript carries them (#bfxz13m).
-func TestZeroConfigIsTheStandardFormat(test *testing.T) {
+func TestZeroConfigurationIsTheStandardFormat(test *testing.T) {
 	test.Parallel()
 	standard, standardResolutionError := standardResolution()
 	if standardResolutionError != nil {
@@ -370,7 +370,7 @@ func TestALeftoverIsRefusedEvenWhenItAgrees(test *testing.T) {
 			project(test, root, `{"tabWidth": 4, "singleQuote": true, "printWidth": 120}`)
 			writeFile(test, filepath.Join(root, leftover.file), leftover.contents)
 			resolution, resolveError := Resolve(root)
-			if !errors.Is(resolveError, ErrorPrettierConfigRemains) {
+			if !errors.Is(resolveError, ErrorPrettierConfigurationRemains) {
 				test.Fatalf(
 					"a leftover %s resolved to %+v, %v; want it refused",
 					leftover.file,
@@ -399,7 +399,7 @@ func TestALeftoverBelowTheSettingsIsRefused(test *testing.T) {
 	)
 	if _, resolveError := Resolve(
 		filepath.Join(root, "packages", "inner", "source"),
-	); !errors.Is(resolveError, ErrorPrettierConfigRemains) {
+	); !errors.Is(resolveError, ErrorPrettierConfigurationRemains) {
 		test.Fatalf("a leftover below the settings was not refused: %v", resolveError)
 	}
 }
@@ -477,11 +477,11 @@ func TestResolveRefusesEveryOptionNobodyChose(test *testing.T) {
 			if resolveError == nil {
 				test.Fatalf("resolved %+v from %s, want a refusal", resolution.Options, resolution.Source)
 			}
-			if errors.Is(resolveError, ErrorPrettierConfigRemains) != testCase.leftover {
+			if errors.Is(resolveError, ErrorPrettierConfigurationRemains) != testCase.leftover {
 				test.Fatalf(
 					"refusal %v: leftover-config sentinel %v, want %v",
 					resolveError,
-					errors.Is(resolveError, ErrorPrettierConfigRemains),
+					errors.Is(resolveError, ErrorPrettierConfigurationRemains),
 					testCase.leftover,
 				)
 			}
@@ -621,7 +621,7 @@ func TestADroppedKeyCanNeverReachPrettiersDefaults(test *testing.T) {
 // and reads the chain afresh. The reference the remembered path is held to.
 func resolveUnremembered(directory string) (Resolution, error) {
 	for current := directory; ; current = filepath.Dir(current) {
-		leftover, found, _, prettierConfigurationInError := prettierConfigIn(current)
+		leftover, found, _, prettierConfigurationInError := prettierConfigurationIn(current)
 		if prettierConfigurationInError != nil {
 			return Resolution{}, prettierConfigurationInError
 		}
@@ -629,7 +629,7 @@ func resolveUnremembered(directory string) (Resolution, error) {
 			return Resolution{}, fmt.Errorf(
 				"%s: %w; delete it, since cohere reads format options only from a \"format\" block in %s",
 				leftover,
-				ErrorPrettierConfigRemains,
+				ErrorPrettierConfigurationRemains,
 				settings_file.FileName,
 			)
 		}
@@ -802,7 +802,8 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 				continue
 			}
 			if want.refusal != nil {
-				if rememberedError == nil || errors.Is(rememberedError, ErrorPrettierConfigRemains) != want.leftover {
+				if rememberedError == nil ||
+					errors.Is(rememberedError, ErrorPrettierConfigurationRemains) != want.leftover {
 					test.Errorf("%s: resolved %+v, %v; want a refusal, leftover %v", relative, remembered,
 						rememberedError, want.leftover)
 					continue
@@ -891,7 +892,7 @@ func TestARememberedParentDoesNotAnswerForAChildWithLeftoverConfiguration(test *
 	}
 	if _, resolveError := resolver.Resolve(
 		filepath.Join(root, "packages", "inner", "source"),
-	); !errors.Is(resolveError, ErrorPrettierConfigRemains) {
+	); !errors.Is(resolveError, ErrorPrettierConfigurationRemains) {
 		test.Fatalf("a child with a leftover resolved through its remembered parent: %v", resolveError)
 	}
 }
@@ -955,7 +956,7 @@ func TestARepositorysRootDecidesItsFormat(test *testing.T) {
 	}
 	if _, appsError := Resolve(
 		filepath.Join(root, "apps", "source"),
-	); !errors.Is(appsError, ErrorPrettierConfigRemains) {
+	); !errors.Is(appsError, ErrorPrettierConfigurationRemains) {
 		test.Errorf("Prettier config between a folder and its repository's root resolved with %v, want its refusal",
 			appsError)
 	}

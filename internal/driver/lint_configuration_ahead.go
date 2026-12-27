@@ -5,7 +5,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
-// lintConfigAhead is the lint config read on its own goroutine while the graph builds (#g3046x5).
+// lintConfigurationAhead is the lint config read on its own goroutine while the graph builds (#g3046x5).
 //
 // Loading the config and checking its settings need nothing from the program for a project whose settings name
 // their own sets. On a cold run of a large project the two sat on the path between the graph and the walk for 45 to
@@ -15,8 +15,8 @@ import (
 // override reaches, wait for the program, and they took about 2.5ms.
 //
 // A zero-config project's sets are detected from the program's files (detected_sets.Detect), so its config is read
-// after the build, as it always was: startLintConfigAhead returns nil for it.
-type lintConfigAhead struct {
+// after the build, as it always was: startLintConfigurationAhead returns nil for it.
+type lintConfigurationAhead struct {
 	done chan struct{}
 
 	// Set before done closes. The errors are kept apart so configureLint reports them in the order it always did:
@@ -27,13 +27,13 @@ type lintConfigAhead struct {
 	options       settings.OptionsRegistry
 }
 
-// startLintConfigAhead begins reading the config and returns at once, or returns nil when the config can only be
+// startLintConfigurationAhead begins reading the config and returns at once, or returns nil when the config can only be
 // read with the program built.
-func startLintConfigAhead(invocation *cohereInvocation, location projectLocation) *lintConfigAhead {
+func startLintConfigurationAhead(invocation *cohereInvocation, location projectLocation) *lintConfigurationAhead {
 	if usesDetectedSets(location) {
 		return nil
 	}
-	ahead := &lintConfigAhead{done: make(chan struct{})}
+	ahead := &lintConfigurationAhead{done: make(chan struct{})}
 	// Taken here, since a build that fails lets the run's recording go while this still reads (abandonRunCache).
 	noteDirectory := directoryNoter(invocation)
 	go func() {

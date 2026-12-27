@@ -268,12 +268,12 @@ func unconfigured[Options any](subject rule.Rule[Options]) rule.Bound {
 	return rule.Bind(subject, rule.Given[Options]{})
 }
 
-// tsConfigText is the compiler configuration each fixture is built under.
+// tsConfigurationText is the compiler configuration each fixture is built under.
 //
 // `allowJs` because 300 of the 325 inputs are `.js`, and `strict: false` because the corpus is
 // minimal repros that would not survive strict mode and whose expectations were never recorded
 // under it.
-const tsConfigText = `{
+const tsConfigurationText = `{
   "compilerOptions": {
     "target": "esnext",
     "module": "esnext",
@@ -325,7 +325,7 @@ func Analyze(
 		return react_conformance.Result{}, writeError
 	}
 	configurationPath := filepath.Join(directory, "tsconfig.json")
-	if writeError := os.WriteFile(configurationPath, []byte(tsConfigText), 0o644); writeError != nil {
+	if writeError := os.WriteFile(configurationPath, []byte(tsConfigurationText), 0o644); writeError != nil {
 		return react_conformance.Result{}, writeError
 	}
 
@@ -440,7 +440,7 @@ func collectMessageIds(subject RuleUnderTest, fixture react_conformance.Fixture,
 		return nil, writeError
 	}
 	configurationPath := filepath.Join(directory, "tsconfig.json")
-	if writeError := os.WriteFile(configurationPath, []byte(tsConfigText), 0o644); writeError != nil {
+	if writeError := os.WriteFile(configurationPath, []byte(tsConfigurationText), 0o644); writeError != nil {
 		return nil, writeError
 	}
 

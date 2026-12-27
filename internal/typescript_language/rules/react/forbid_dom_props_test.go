@@ -6,10 +6,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// forbidDomPropsFile is where the fixtures pretend to live.
+// forbidDomPropertiesFile is where the fixtures pretend to live.
 //
 // A .tsx extension because every case holds JSX. The rule has no suffix gate.
-const forbidDomPropsFile = "/repository/source/ForbidDomProps.tsx"
+const forbidDomPropertiesFile = "/repository/source/ForbidDomProps.tsx"
 
 // The corpus is upstream's, extracted mechanically rather than retyped.
 //
@@ -27,14 +27,14 @@ const forbidDomPropsFile = "/repository/source/ForbidDomProps.tsx"
 // reproduces the installed build, because that is the artifact our gate compares against, so those
 // three are carried at the installed build's verdict with the clone's verdict named beside each.
 
-// forbidDomPropsOptions decodes a raw option body the way the config layer does.
+// forbidDomPropertiesOptions decodes a raw option body the way the config layer does.
 //
 // Fixtures route through the exported decoder rather than building the struct, which is what puts
 // the string-or-object union and the absent-versus-empty distinction under test. An empty body is
 // the bare-severity case: a rule configured without options declines everything.
-func forbidDomPropsOptions(test *testing.T, raw string) ForbidDomPropsOptions {
+func forbidDomPropertiesOptions(test *testing.T, raw string) ForbidDomPropertiesOptions {
 	test.Helper()
-	decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropsOptions([]byte(raw))
+	decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropertiesOptions([]byte(raw))
 	if decodeForbidDomPropertiesOptionsError != nil {
 		test.Fatalf("decoding %q: %v", raw, decodeForbidDomPropertiesOptionsError)
 	}
@@ -183,11 +183,11 @@ func TestForbidDomPropsFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			options := forbidDomPropsOptions(test, testCase.rawOptions)
+			options := forbidDomPropertiesOptions(test, testCase.rawOptions)
 			result := rule_testing.RunWithOptions(
 				test,
 				ForbidDomProperties,
-				forbidDomPropsFile,
+				forbidDomPropertiesFile,
 				testCase.sourceText,
 				options,
 			)
@@ -300,11 +300,11 @@ func TestForbidDomPropsStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			options := forbidDomPropsOptions(test, testCase.rawOptions)
+			options := forbidDomPropertiesOptions(test, testCase.rawOptions)
 			result := rule_testing.RunWithOptions(
 				test,
 				ForbidDomProperties,
-				forbidDomPropsFile,
+				forbidDomPropertiesFile,
 				testCase.sourceText,
 				options,
 			)
@@ -326,9 +326,9 @@ func TestForbidDomPropsReportsOnTheWholeAttribute(test *testing.T) {
 	result := rule_testing.RunWithOptions(
 		test,
 		ForbidDomProperties,
-		forbidDomPropsFile,
+		forbidDomPropertiesFile,
 		source,
-		forbidDomPropsOptions(test, `{"forbid":["className"]}`),
+		forbidDomPropertiesOptions(test, `{"forbid":["className"]}`),
 	)
 	rule_testing.ExpectFindings(test, result, "propIsForbidden")
 
@@ -376,9 +376,9 @@ func TestForbidDomPropsMessageText(test *testing.T) {
 			result := rule_testing.RunWithOptions(
 				test,
 				ForbidDomProperties,
-				forbidDomPropsFile,
+				forbidDomPropertiesFile,
 				`<div className="foo" />`,
-				forbidDomPropsOptions(test, testCase.rawOptions),
+				forbidDomPropertiesOptions(test, testCase.rawOptions),
 			)
 			rule_testing.ExpectFindings(test, result, "propIsForbidden")
 			if got := result.Diagnostics[0].Message.Description; got != testCase.want {
@@ -413,7 +413,7 @@ func TestForbidDomPropsHasNoFileSuffixGate(test *testing.T) {
 				ForbidDomProperties,
 				fileName,
 				source,
-				forbidDomPropsOptions(test, `{"forbid":["className"]}`),
+				forbidDomPropertiesOptions(test, `{"forbid":["className"]}`),
 			)
 			rule_testing.ExpectFindings(test, result, "propIsForbidden")
 		})
@@ -430,7 +430,7 @@ func TestDecodeForbidDomPropsOptions(test *testing.T) {
 
 	test.Run("an empty body forbids nothing", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropsOptions(nil)
+		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropertiesOptions(nil)
 		if decodeForbidDomPropertiesOptionsError != nil {
 			test.Fatalf("decoding an empty body: %v", decodeForbidDomPropertiesOptionsError)
 		}
@@ -441,7 +441,7 @@ func TestDecodeForbidDomPropsOptions(test *testing.T) {
 
 	test.Run("the string arm", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropsOptions(
+		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropertiesOptions(
 			[]byte(`{"forbid":["id","style"]}`),
 		)
 		if decodeForbidDomPropertiesOptionsError != nil {
@@ -459,7 +459,7 @@ func TestDecodeForbidDomPropsOptions(test *testing.T) {
 
 	test.Run("an absent disallowedFor means every tag", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropsOptions(
+		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropertiesOptions(
 			[]byte(`{"forbid":[{"propName":"className"}]}`),
 		)
 		if decodeForbidDomPropertiesOptionsError != nil {
@@ -468,14 +468,14 @@ func TestDecodeForbidDomPropsOptions(test *testing.T) {
 		if decoded.Forbid[0].DisallowedForWasGiven {
 			test.Fatal("an absent disallowedFor was recorded as given")
 		}
-		if !forbidDomPropsIsForbidden(decoded.Forbid[0], "div") {
+		if !forbidDomPropertiesIsForbidden(decoded.Forbid[0], "div") {
 			test.Fatal("an absent disallowedFor declined a tag, want every tag forbidden")
 		}
 	})
 
 	test.Run("an empty disallowedFor means no tag", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropsOptions(
+		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropertiesOptions(
 			[]byte(`{"forbid":[{"propName":"className","disallowedFor":[]}]}`),
 		)
 		if decodeForbidDomPropertiesOptionsError != nil {
@@ -484,24 +484,24 @@ func TestDecodeForbidDomPropsOptions(test *testing.T) {
 		if !decoded.Forbid[0].DisallowedForWasGiven {
 			test.Fatal("an empty disallowedFor was not recorded as given, so it reads as absent")
 		}
-		if forbidDomPropsIsForbidden(decoded.Forbid[0], "div") {
+		if forbidDomPropertiesIsForbidden(decoded.Forbid[0], "div") {
 			test.Fatal("an empty disallowedFor matched a tag, want none")
 		}
 	})
 
 	test.Run("a named disallowedFor matches only those tags", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropsOptions(
+		decoded, decodeForbidDomPropertiesOptionsError := DecodeForbidDomPropertiesOptions(
 			[]byte(`{"forbid":[{"propName":"className","disallowedFor":["div","span"]}]}`),
 		)
 		if decodeForbidDomPropertiesOptionsError != nil {
 			test.Fatalf("decoding a named disallowedFor: %v", decodeForbidDomPropertiesOptionsError)
 		}
 		entry := decoded.Forbid[0]
-		if !forbidDomPropsIsForbidden(entry, "div") || !forbidDomPropsIsForbidden(entry, "span") {
+		if !forbidDomPropertiesIsForbidden(entry, "div") || !forbidDomPropertiesIsForbidden(entry, "span") {
 			test.Fatal("a named tag was declined")
 		}
-		if forbidDomPropsIsForbidden(entry, "input") {
+		if forbidDomPropertiesIsForbidden(entry, "input") {
 			test.Fatal("an unnamed tag matched")
 		}
 	})
@@ -532,7 +532,7 @@ func TestForbidDomPropsIsDomNodeName(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		if got := forbidDomPropsIsDomNodeName(testCase.name); got != testCase.want {
+		if got := forbidDomPropertiesIsDomNodeName(testCase.name); got != testCase.want {
 			test.Errorf("DOM-node test of %q is %v, want %v", testCase.name, got, testCase.want)
 		}
 	}

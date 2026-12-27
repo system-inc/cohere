@@ -29,8 +29,8 @@ func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	arguments, argumentsError := swiftSettingsArguments(cacheDirectory, projectLocation{
-		Root:               root,
-		LintConfigFileName: settingsPath,
+		Root:                      root,
+		LintConfigurationFileName: settingsPath,
 	})
 	if argumentsError != nil {
 		test.Fatal(argumentsError)
@@ -59,8 +59,8 @@ func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 		test.Fatal(timesError)
 	}
 	if _, againError := swiftSettingsArguments(cacheDirectory, projectLocation{
-		Root:               root,
-		LintConfigFileName: settingsPath,
+		Root:                      root,
+		LintConfigurationFileName: settingsPath,
 	}); againError != nil {
 		test.Fatal(againError)
 	}
@@ -87,8 +87,8 @@ func TestTwoRunsEachHandOverTheirOwnSettings(test *testing.T) {
 			test.Fatal(writeError)
 		}
 		arguments, argumentsError := swiftSettingsArguments(cacheDirectory, projectLocation{
-			Root:               root,
-			LintConfigFileName: settingsPath,
+			Root:                      root,
+			LintConfigurationFileName: settingsPath,
 		})
 		if argumentsError != nil {
 			test.Fatal(argumentsError)
@@ -122,8 +122,8 @@ func TestSwiftIsHandedNoSettingsWhereThereAreNone(test *testing.T) {
 	root := test.TempDir()
 	cacheDirectory := test.TempDir()
 	arguments, argumentsError := swiftSettingsArguments(cacheDirectory, projectLocation{
-		Root:               root,
-		LintConfigFileName: filepath.Join(root, "Cohere.ts"),
+		Root:                      root,
+		LintConfigurationFileName: filepath.Join(root, "Cohere.ts"),
 	})
 	if argumentsError != nil {
 		test.Fatal(argumentsError)
@@ -139,9 +139,9 @@ func TestSwiftIsHandedNoSettingsWhereThereAreNone(test *testing.T) {
 
 	named := filepath.Join(root, "elsewhere", "Local.jsonc")
 	_, refusal := swiftSettingsArguments(cacheDirectory, projectLocation{
-		Root:                    root,
-		LintConfigFileName:      named,
-		LintConfigFileNameGiven: true,
+		Root:                           root,
+		LintConfigurationFileName:      named,
+		LintConfigurationFileNameGiven: true,
 	})
 	if refusal == nil ||
 		!strings.Contains(refusal.Error(), "a config named by flag is never replaced by the defaults") {
@@ -158,7 +158,10 @@ func TestSwiftIsNeverHandedSettingsThatDoNotRead(test *testing.T) {
 	if writeError := os.WriteFile(settingsPath, []byte(cohereTsHolding("{ swift: rules }")), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	_, refusal := swiftSettingsArguments(test.TempDir(), projectLocation{Root: root, LintConfigFileName: settingsPath})
+	_, refusal := swiftSettingsArguments(
+		test.TempDir(),
+		projectLocation{Root: root, LintConfigurationFileName: settingsPath},
+	)
 	want := "reading lint config " + settingsPath + ": line 3, column 25: an identifier: cohere reads its settings " +
 		"without running them, so write the value itself"
 	if refusal == nil || refusal.Error() != want {
@@ -176,9 +179,9 @@ func TestASwiftPackageBelowItsRepositorysRootIsHandedTheRootsSettings(test *test
 		"swift_language/Package.swift": discoveryPackage,
 	})
 	location, locateProjectError := locateProject(locationRequest{
-		WorkingDirectory:      filepath.Join(repository, "swift_language"),
-		ConfigurationFileName: projectMarker,
-		LintConfigFileName:    "Cohere.ts",
+		WorkingDirectory:          filepath.Join(repository, "swift_language"),
+		ConfigurationFileName:     projectMarker,
+		LintConfigurationFileName: "Cohere.ts",
 	})
 	if locateProjectError != nil {
 		test.Fatal(locateProjectError)

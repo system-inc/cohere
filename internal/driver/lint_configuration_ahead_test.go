@@ -7,8 +7,8 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// A project that names its own sets has its config read beside the graph build (lintConfigAhead), and a config it
-// cannot run with still stops the run, with the error a config read after the build gives. Settings no rule reads
+// A project that names its own sets has its config read beside the graph build (lintConfigurationAhead), and a config
+// it cannot run with still stops the run, with the error a config read after the build gives. Settings no rule reads
 // fail the settings check. An override that reaches no file fails the selectors, which wait for the program, and
 // it is the error reported even when the settings are bad too, since the selectors were always checked first.
 func TestAConfigReadAheadOfTheGraphRefusesWhatItAlwaysRefused(test *testing.T) {

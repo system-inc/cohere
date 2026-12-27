@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/react/conformance"
 )
 
-// TestConfigFixturesNeedAModuleTypeProvider holds the `config` divergence in place.
+// TestConfigurationFixturesNeedAModuleTypeProvider holds the `config` divergence in place.
 //
 // `statedDivergences` claims all four Config goldens depend on a `moduleTypeProvider` cohere has no
 // channel to receive. A claim in a map is a label; this is what makes it a measurement. It asserts
@@ -17,7 +17,7 @@ import (
 //
 // If cohere ever grows a type-provider channel and these start reporting, this fails and the
 // divergence entries have to be revisited deliberately.
-func TestConfigFixturesNeedAModuleTypeProvider(test *testing.T) {
+func TestConfigurationFixturesNeedAModuleTypeProvider(test *testing.T) {
 	test.Parallel()
 	fixtures, loadError := react_conformance.Load(fixtureRoot)
 	if loadError != nil {

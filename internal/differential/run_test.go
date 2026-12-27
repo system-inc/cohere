@@ -128,7 +128,7 @@ func TestAnUnreadableCoverageCountReadsAsZero(test *testing.T) {
 
 // The extended config keeps every key and setting the tree's config had, adds the extra rule as given,
 // and is removed by its cleanup.
-func TestTheExtendedConfigCarriesTheTreesConfigThrough(test *testing.T) {
+func TestTheExtendedConfigurationCarriesTheTreesConfigurationThrough(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	original := `{"plugins": ["nexus"], "rules": {"nexus/consistency-no-enum": ["error", {"limit": 3}]}}`

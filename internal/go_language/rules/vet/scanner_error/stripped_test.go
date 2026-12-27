@@ -13,7 +13,7 @@ import (
 // (#9fbrnra), the rule sees no Err and reports input's scanner. That dependence is why standing_presence's
 // scannererr row names input, so check leaves what stands wherever read is present (standing_facts'
 // TestAStandingBodyCheckingAPresentScannersErrorLeavesForPresence, over the same shape).
-func TestAStrippedErrCheckChangesTheScannersFinding(test *testing.T) {
+func TestAStrippedErrorCheckChangesTheScannersFinding(test *testing.T) {
 	test.Parallel()
 	plainFindings, strippedFindings := parity.StrippedFindings(test, Analyzer, analysistest.TestData(),
 		parity.Strip{Functions: []string{"check"}}, "stripped")

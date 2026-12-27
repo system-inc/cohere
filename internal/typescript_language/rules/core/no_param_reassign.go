@@ -21,8 +21,8 @@ func messageAssignmentToParameterProperty(name string) rule.Message {
 	}
 }
 
-// NoParamReassignOptions configures whether property writes count and which names are excused.
-type NoParamReassignOptions struct {
+// NoParameterReassignOptions configures whether property writes count and which names are excused.
+type NoParameterReassignOptions struct {
 	// Properties extends the rule from the parameter binding to properties reached through it. Off by
 	// default, and the default is what makes the two halves separable: reassigning the binding is
 	// always local and always a defect, while writing through it mutates the caller's object, which
@@ -37,7 +37,7 @@ type NoParamReassignOptions struct {
 	IgnorePropertyModificationsForRegex []string `json:"ignorePropertyModificationsForRegex"`
 }
 
-// NoParamReassign flags a write to a function parameter, and optionally through one.
+// NoParameterReassign flags a write to a function parameter, and optionally through one.
 //
 //	valid:   function foo(a) { var b = a; }
 //	valid:   function foo(a) { a.prop = 'value'; }
@@ -97,7 +97,7 @@ type NoParamReassignOptions struct {
 // No fix. The repair for a reassigned parameter is a new local binding, which means choosing a name
 // and deciding which later reads meant the parameter; the repair for a property write is not an edit
 // at all, since the point of the finding is that the mutation reaches the caller.
-var NoParamReassign = rule.Rule[NoParamReassignOptions]{
+var NoParameterReassign = rule.Rule[NoParameterReassignOptions]{
 	Name: "no-param-reassign",
 
 	// See the doc above: four clean cases are textually identical to failing ones and differ only in
@@ -106,12 +106,12 @@ var NoParamReassign = rule.Rule[NoParamReassignOptions]{
 	// Reads only this file's declarations (rule.DeclarationsIn), so its findings key on imports' shapes.
 	TypeReach: rule.TypeReachShapes,
 
-	Run: func(ruleContext rule.Context, options rule.Given[NoParamReassignOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[NoParameterReassignOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
 
-		var settings NoParamReassignOptions
+		var settings NoParameterReassignOptions
 		if parsed, ok := options.Read(); ok {
 			settings = parsed
 		}
@@ -531,7 +531,7 @@ func forStatementInitializer(node *ast.Node) *ast.Node {
 //
 // Each pattern is upstream's `new RegExp(pattern, "u")`, read as JavaScript reads it: RE2 refused a
 // lookaround or a backreference its user wrote, and read `\s` and `\b` differently (#7mztrdd).
-func compileIgnoredNames(options NoParamReassignOptions) ignoredParameterNames {
+func compileIgnoredNames(options NoParameterReassignOptions) ignoredParameterNames {
 	compiled := ignoredParameterNames{literal: map[string]bool{}}
 	for _, name := range options.IgnorePropertyModificationsFor {
 		compiled.literal[name] = true
@@ -544,14 +544,14 @@ func compileIgnoredNames(options NoParamReassignOptions) ignoredParameterNames {
 	return compiled
 }
 
-// DecodeNoParamReassignOptions reads this rule's configuration from the config layer.
+// DecodeNoParameterReassignOptions reads this rule's configuration from the config layer.
 //
 // Hand-rolled rather than `rule.DecodeOptionsInto`, so that empty input decodes to the default
 // rather than erroring into a nil the caller reads as a zero value. Every option here defaults to
 // its zero value, so nothing inverts, but the two shapes should still not be told apart by whether
 // the decoder happened to run.
-func DecodeNoParamReassignOptions(raw []byte) (NoParamReassignOptions, error) {
-	var options NoParamReassignOptions
+func DecodeNoParameterReassignOptions(raw []byte) (NoParameterReassignOptions, error) {
+	var options NoParameterReassignOptions
 	if len(raw) == 0 {
 		return options, nil
 	}

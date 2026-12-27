@@ -71,7 +71,7 @@ type variantOrderRegistryFixture struct {
 		Order int               `json:"order"`
 		Kind  ParsedVariantKind `json:"kind"`
 	} `json:"entries"`
-	CompareFnOrders []int `json:"compareFnOrders"`
+	CompareFunctionOrders []int `json:"compareFnOrders"`
 }
 
 type variantOrderIndicesFixture struct {
@@ -263,7 +263,7 @@ func variantOrderRegistryFrom(
 		}
 	}
 
-	for _, order := range fixture.CompareFnOrders {
+	for _, order := range fixture.CompareFunctionOrders {
 		ascending := !descending[order]
 		registry.comparisons[order] = func(left ParsedVariant, right ParsedVariant) int {
 			leftValue, leftResolves := resolveBreakpoint(left)
@@ -676,11 +676,11 @@ func TestRegistrationOrderIsSharedWithinAGroup(test *testing.T) {
 		}
 	}
 
-	if len(framework.CompareFnOrders) == 0 {
+	if len(framework.CompareFunctionOrders) == 0 {
 		test.Fatal("no order carries a comparison function, so every shared-order group would tie")
 	}
 	carriesComparison := false
-	for _, order := range framework.CompareFnOrders {
+	for _, order := range framework.CompareFunctionOrders {
 		if order == shared {
 			carriesComparison = true
 		}
@@ -689,7 +689,7 @@ func TestRegistrationOrderIsSharedWithinAGroup(test *testing.T) {
 		test.Errorf(
 			"the breakpoint group holds order %d and the comparison functions are registered against %v, "+
 				"so the breakpoints would tie and their classes interleave",
-			shared, framework.CompareFnOrders,
+			shared, framework.CompareFunctionOrders,
 		)
 	}
 }

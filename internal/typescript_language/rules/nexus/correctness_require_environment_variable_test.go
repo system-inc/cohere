@@ -749,10 +749,10 @@ func expectEnvironmentVariableSwapUnfixed(test *testing.T, source string) {
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableRecordsNothingInAFileNextConfigLoads: a file next.config loads is declined
-// before any reach in it is judged, so a reach with no fix records no note there either. The baseline first: the same
-// file in a project with no next.config reports each reach, the compound assignment under its note.
-func TestCorrectnessRequireEnvironmentVariableRecordsNothingInAFileNextConfigLoads(test *testing.T) {
+// TestCorrectnessRequireEnvironmentVariableRecordsNothingInAFileNextConfigurationLoads: a file next.config loads is
+// declined before any reach in it is judged, so a reach with no fix records no note there either. The baseline first:
+// the same file in a project with no next.config reports each reach, the compound assignment under its note.
+func TestCorrectnessRequireEnvironmentVariableRecordsNothingInAFileNextConfigurationLoads(test *testing.T) {
 	test.Parallel()
 	source := "process.env.STRUCTURE_BUILD_ENVIRONMENT ??= 'Node';\n" +
 		"export const NextConfiguration = { distribution: process.env.NEXT_DIST_DIR, all: { ...process.env } };\n"

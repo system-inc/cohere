@@ -33,7 +33,7 @@ func checkElsewhere(
 	// here would resolve against each project's directory there.
 	namedLintConfiguration := ""
 	if given["lint-configuration"] {
-		namedLintConfiguration = absoluteFrom(workingDirectory, options.lintConfigFileName)
+		namedLintConfiguration = absoluteFrom(workingDirectory, options.lintConfigurationFileName)
 	}
 	// A run formats unless it names only the type check or the lint rules, or leaves formatting out.
 	formats := !given["no-format"] && (given["format"] || given["format-all"] || given["format-only"] ||

@@ -6,8 +6,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// preferRestParamsFile is where the fixtures pretend to live.
-const preferRestParamsFile = "/repository/source/PreferRestParams.ts"
+// preferRestParametersFile is where the fixtures pretend to live.
+const preferRestParametersFile = "/repository/source/PreferRestParams.ts"
 
 // Every case below is verbatim from `oxc/crates/oxc_linter/src/rules/eslint/prefer_rest_params.rs`:
 // 7 pass, 6 fail, and the snapshot records 6 diagnostics from those 6 inputs, so one finding per
@@ -36,7 +36,7 @@ func TestPreferRestParamsFires(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, testCase.sourceText),
+				rule_testing.RunTyped(test, PreferRestParameters, preferRestParametersFile, testCase.sourceText),
 				"preferRestParams")
 		})
 	}
@@ -70,7 +70,7 @@ func TestPreferRestParamsStaysSilent(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test,
-				rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, testCase.sourceText))
+				rule_testing.RunTyped(test, PreferRestParameters, preferRestParametersFile, testCase.sourceText))
 		})
 	}
 }
@@ -103,7 +103,7 @@ func TestPreferRestParamsPointsAtTheIdentifier(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, testCase.sourceText)
+			result := rule_testing.RunTyped(test, PreferRestParameters, preferRestParametersFile, testCase.sourceText)
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("wanted exactly one finding to check the span of, got %d", len(result.Diagnostics))
 			}
@@ -123,7 +123,7 @@ func TestPreferRestParamsReportsTheArrowsOwnReference(test *testing.T) {
 
 	const sourceText = "function outer() { arguments; var bar = () => arguments; }"
 
-	result := rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, sourceText)
+	result := rule_testing.RunTyped(test, PreferRestParameters, preferRestParametersFile, sourceText)
 	rule_testing.ExpectFindings(test, result, "preferRestParams", "preferRestParams")
 
 	// Both references are to the same inherited binding, and each is reported where it is written.
@@ -142,7 +142,12 @@ func TestPreferRestParamsReportsTheArrowsOwnReference(test *testing.T) {
 func TestPreferRestParamsProposesNoRepair(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, "function foo() { arguments; }")
+	result := rule_testing.RunTyped(
+		test,
+		PreferRestParameters,
+		preferRestParametersFile,
+		"function foo() { arguments; }",
+	)
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("wanted one finding, got %d", len(result.Diagnostics))
 	}
@@ -164,8 +169,8 @@ func TestPreferRestParamsRequiresTheTypedHarness(test *testing.T) {
 		test.Fatal("the rule no longer declares NeedsTypeChecker, so this guard is measuring nothing")
 	}
 	rule_testing.ExpectFindings(test,
-		rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, sourceText), "preferRestParams")
-	rule_testing.ExpectClean(test, rule_testing.Run(test, PreferRestParameters, preferRestParamsFile, sourceText))
+		rule_testing.RunTyped(test, PreferRestParameters, preferRestParametersFile, sourceText), "preferRestParams")
+	rule_testing.ExpectClean(test, rule_testing.Run(test, PreferRestParameters, preferRestParametersFile, sourceText))
 }
 
 // Cases upstream does not cover, from reading our own code and from probing the checker.
@@ -195,7 +200,7 @@ func TestPreferRestParamsResolvesShadowsWherverTheyAreDeclared(test *testing.T) 
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test,
-				rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, testCase.sourceText))
+				rule_testing.RunTyped(test, PreferRestParameters, preferRestParametersFile, testCase.sourceText))
 		})
 	}
 
@@ -216,7 +221,7 @@ func TestPreferRestParamsResolvesShadowsWherverTheyAreDeclared(test *testing.T) 
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.RunTyped(test, PreferRestParameters, preferRestParamsFile, testCase.sourceText),
+				rule_testing.RunTyped(test, PreferRestParameters, preferRestParametersFile, testCase.sourceText),
 				"preferRestParams")
 		})
 	}

@@ -267,7 +267,7 @@ func TestOneDeclarationFiresOnTypeScriptShapesUpstreamCannotWrite(test *testing.
 	}
 }
 
-// TestOneDeclarationSkipsDeclarationKindsTheConfigDidNotName pins the unconfigured-kind contract.
+// TestOneDeclarationSkipsDeclarationKindsTheConfigurationDidNotName pins the unconfigured-kind contract.
 //
 // Upstream's `if (!options[key]) return;` is what makes `{ "var": "never" }` govern `var` alone
 // and leave `let` and `const` untouched. That guard is redundant in this port today, because every
@@ -277,7 +277,7 @@ func TestOneDeclarationFiresOnTypeScriptShapesUpstreamCannotWrite(test *testing.
 // The behaviour is still a contract, and this test asserts it where the guard cannot be seen: a
 // change to `modeIs` that made nil compare equal would break these rows immediately, which is
 // exactly the failure the guard exists to prevent.
-func TestOneDeclarationSkipsDeclarationKindsTheConfigDidNotName(test *testing.T) {
+func TestOneDeclarationSkipsDeclarationKindsTheConfigurationDidNotName(test *testing.T) {
 	test.Parallel()
 	cases := []oneDeclarationCase{
 		// `never` on var alone: the let list has two declarators and must stay clean.

@@ -24,7 +24,7 @@ func withDetectedSetsForTest(test *testing.T) {
 
 // Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
-func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
+func TestZeroConfigurationAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
 	withDetectedSetsForTest(test)
 	root := test.TempDir()
 	component := filepath.Join(root, "source", "Button.tsx")
@@ -104,7 +104,7 @@ func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
 // true of the project, and the first line says so.
 // Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
-func TestZeroConfigWithNoReactFileAppliesNoReactRule(test *testing.T) {
+func TestZeroConfigurationWithNoReactFileAppliesNoReactRule(test *testing.T) {
 	withDetectedSetsForTest(test)
 	root := test.TempDir()
 	loaded, loadDetectedSetsError := LoadDetectedSets(
@@ -126,7 +126,7 @@ func TestZeroConfigWithNoReactFileAppliesNoReactRule(test *testing.T) {
 // Tailwind is project-wide: with the stylesheet found, every file gets it.
 // Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
-func TestZeroConfigAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *testing.T) {
+func TestZeroConfigurationAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *testing.T) {
 	withDetectedSetsForTest(test)
 	root := test.TempDir()
 	loaded, loadDetectedSetsError := LoadDetectedSets(
@@ -152,7 +152,7 @@ func TestZeroConfigAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *t
 // the set's, and a rule it writes that a set also writes is its choice rather than a collision.
 // Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
-func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
+func TestZeroConfigurationPutsTheProjectsOwnFileOnTop(test *testing.T) {
 	withDetectedSetsForTest(test)
 	directory := writeConfigs(test, map[string]string{
 		"Cohere.ts": settings_fixture.CohereTypeScript(

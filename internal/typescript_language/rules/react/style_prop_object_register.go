@@ -12,8 +12,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // examines every element, which is the opposite of the two sibling forbid rules where an empty list
 // means the rule declines everything.
 func init() {
-	rule.Register(rule.Registration[StylePropObjectOptions]{
-		Rule:   StylePropObject,
-		Decode: DecodeStylePropObjectOptions,
+	rule.Register(rule.Registration[StylePropertyObjectOptions]{
+		Rule:   StylePropertyObject,
+		Decode: DecodeStylePropertyObjectOptions,
 	})
 }

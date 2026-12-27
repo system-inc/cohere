@@ -34,7 +34,7 @@ type consistentReturnWire struct {
 // `meta.schema` declares one element, so the two shapes coincide here and the object arrives whole.
 // Written out rather than assumed, because a decoder that is wrong for the config shape passes every
 // fixture: a fixture hands the decoder bytes the test built, never bytes the config layer sliced.
-// Pinned by `TestConsistentReturnDecoderAcceptsTheShapesTheConfigLayerDelivers`, which crosses that
+// Pinned by `TestConsistentReturnDecoderAcceptsTheShapesTheConfigurationLayerDelivers`, which crosses that
 // boundary explicitly.
 //
 // A malformed configuration is refused rather than decoded to an empty one. A decoder answering "no

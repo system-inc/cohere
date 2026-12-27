@@ -570,7 +570,7 @@ func preferStatelessFunctionUsesThis(component *ast.Node) bool {
 		case ast.KindPropertyAccessExpression:
 			access := node.AsPropertyAccessExpression()
 			if access.Expression != nil && access.Expression.Kind == ast.KindThisKeyword {
-				if !preferStatelessFunctionIsPropsOrContext(preferStatelessFunctionMemberName(access.Name())) {
+				if !preferStatelessFunctionIsPropertiesOrContext(preferStatelessFunctionMemberName(access.Name())) {
 					found = true
 					return
 				}
@@ -585,7 +585,7 @@ func preferStatelessFunctionUsesThis(component *ast.Node) bool {
 				if argument != nil && argument.Kind == ast.KindStringLiteral {
 					name = argument.Text()
 				}
-				if !preferStatelessFunctionIsPropsOrContext(name) {
+				if !preferStatelessFunctionIsPropertiesOrContext(name) {
 					found = true
 					return
 				}
@@ -611,7 +611,7 @@ func preferStatelessFunctionUsesThis(component *ast.Node) bool {
 				if readable == nil {
 					readable = binding.Name()
 				}
-				if !preferStatelessFunctionIsPropsOrContext(preferStatelessFunctionMemberName(readable)) {
+				if !preferStatelessFunctionIsPropertiesOrContext(preferStatelessFunctionMemberName(readable)) {
 					found = true
 					return
 				}
@@ -626,8 +626,8 @@ func preferStatelessFunctionUsesThis(component *ast.Node) bool {
 	return found
 }
 
-// preferStatelessFunctionIsPropsOrContext names the two members a function component can express.
-func preferStatelessFunctionIsPropsOrContext(name string) bool {
+// preferStatelessFunctionIsPropertiesOrContext names the two members a function component can express.
+func preferStatelessFunctionIsPropertiesOrContext(name string) bool {
 	return name == "props" || name == "context"
 }
 

@@ -85,7 +85,7 @@ func TestARunIsNotReplayedOnceADirectoryItsOptionsNameIsGone(test *testing.T) {
 				}
 			}
 			if row.readAhead {
-				fixture.requireConfigReadAhead()
+				fixture.requireConfigurationReadAhead()
 			}
 			directory := filepath.Join(fixture.root, row.directory)
 			if createDirectoryError := os.MkdirAll(directory, 0o755); createDirectoryError != nil {

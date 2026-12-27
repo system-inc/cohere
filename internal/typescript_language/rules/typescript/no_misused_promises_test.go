@@ -289,7 +289,7 @@ func TestNoMisusedPromisesDecodesOptionsThroughTheRegisteredDecoder(test *testin
 			// Upstream's spelling: the object form under checksVoidReturn itself. Until #4a4yse4 this
 			// row wrote tsgolint's `checksVoidReturnOpts`, a key upstream does not have, and upstream's
 			// own spelling failed to decode into a boolean.
-			name:          "the sub-flag object under checksVoidReturn turns the check on and binds onto ChecksVoidReturnOpts",
+			name:          "the sub-flag object under checksVoidReturn turns the check on and binds onto ChecksVoidReturnOptions",
 			configuration: `{"checksVoidReturn": {"arguments": false, "attributes": true}}`,
 			assert: func(test *testing.T, decoded NoMisusedPromisesOptions) {
 				if decoded.ChecksVoidReturn == nil || !*decoded.ChecksVoidReturn {
@@ -297,16 +297,16 @@ func TestNoMisusedPromisesDecodesOptionsThroughTheRegisteredDecoder(test *testin
 						"the object form should turn checksVoidReturn on, as upstream's parseChecksVoidReturn does",
 					)
 				}
-				if decoded.ChecksVoidReturnOpts == nil {
+				if decoded.ChecksVoidReturnOptions == nil {
 					test.Fatal("the nested object did not bind at all")
 				}
-				if decoded.ChecksVoidReturnOpts.Arguments == nil || *decoded.ChecksVoidReturnOpts.Arguments {
+				if decoded.ChecksVoidReturnOptions.Arguments == nil || *decoded.ChecksVoidReturnOptions.Arguments {
 					test.Fatal("arguments should have decoded to an explicit false")
 				}
-				if decoded.ChecksVoidReturnOpts.Attributes == nil || !*decoded.ChecksVoidReturnOpts.Attributes {
+				if decoded.ChecksVoidReturnOptions.Attributes == nil || !*decoded.ChecksVoidReturnOptions.Attributes {
 					test.Fatal("attributes should have decoded to an explicit true")
 				}
-				if decoded.ChecksVoidReturnOpts.Properties != nil {
+				if decoded.ChecksVoidReturnOptions.Properties != nil {
 					test.Fatal("an omitted sub-flag should stay nil for Run to default")
 				}
 			},
@@ -318,8 +318,8 @@ func TestNoMisusedPromisesDecodesOptionsThroughTheRegisteredDecoder(test *testin
 				if decoded.ChecksVoidReturn == nil || *decoded.ChecksVoidReturn {
 					test.Fatal("checksVoidReturn should have decoded to an explicit false")
 				}
-				if decoded.ChecksVoidReturnOpts != nil {
-					test.Fatal("the boolean form carries no sub-flags, so ChecksVoidReturnOpts should stay nil")
+				if decoded.ChecksVoidReturnOptions != nil {
+					test.Fatal("the boolean form carries no sub-flags, so ChecksVoidReturnOptions should stay nil")
 				}
 			},
 		},

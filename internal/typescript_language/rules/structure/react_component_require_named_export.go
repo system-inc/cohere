@@ -173,7 +173,7 @@ func componentsDeclaredInFile(sourceFile *ast.Node) []declaredComponent {
 				// the search finds JSX inside it, matching the original, which special-cases the
 				// call before applying its component test. A forwardRef wrapping a render function
 				// that only spreads props has no JSX of its own and is still a component.
-				if isForwardRefCall(declaration.Initializer) || IsLikelyReactComponent(declaration.Initializer) {
+				if isForwardReferenceCall(declaration.Initializer) || IsLikelyReactComponent(declaration.Initializer) {
 					record(name, exportedByName)
 				}
 			}
@@ -235,8 +235,8 @@ func componentsDeclaredInFile(sourceFile *ast.Node) []declaredComponent {
 	return components
 }
 
-// isForwardRefCall reports a `React.forwardRef(...)` or bare `forwardRef(...)` initializer.
-func isForwardRefCall(node *ast.Node) bool {
+// isForwardReferenceCall reports a `React.forwardRef(...)` or bare `forwardRef(...)` initializer.
+func isForwardReferenceCall(node *ast.Node) bool {
 	if node == nil || node.Kind != ast.KindCallExpression {
 		return false
 	}

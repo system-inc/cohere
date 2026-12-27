@@ -106,12 +106,12 @@ func CompilationRootOf(node *ast.Node) *ast.Node {
 	return nil
 }
 
-// MemoOrForwardRefCallbackOf is the function holding node that is handed straight to `memo` or `forwardRef`
+// MemoOrForwardReferenceCallbackOf is the function holding node that is handed straight to `memo` or `forwardRef`
 // (`React.memo`, `React.forwardRef`) at a position the root traversal reaches, and writes JSX or calls a hook, or
 // nil. Upstream's `getComponentOrHookLike` compiles such a callback as a component (`isMemoCallback`,
 // `isForwardRefCallback`, matched by name as here), measured on 1.0.0 for a named function expression, an arrow,
 // and a forwardRef arrow. The shared gate doesn't reach it, so a verdict there is the caller's gap to name.
-func MemoOrForwardRefCallbackOf(node *ast.Node) *ast.Node {
+func MemoOrForwardReferenceCallbackOf(node *ast.Node) *ast.Node {
 	for current := node; current != nil; current = current.Parent {
 		if current.Kind != ast.KindFunctionExpression && current.Kind != ast.KindArrowFunction {
 			continue
@@ -124,7 +124,7 @@ func MemoOrForwardRefCallbackOf(node *ast.Node) *ast.Node {
 		if arguments == nil || len(arguments.Nodes) == 0 || ast.SkipParentheses(arguments.Nodes[0]) != current {
 			continue
 		}
-		if isMemoOrForwardRefCallee(call.AsCallExpression().Expression) && IsReachableRootPosition(call) &&
+		if isMemoOrForwardReferenceCallee(call.AsCallExpression().Expression) && IsReachableRootPosition(call) &&
 			callsHooksOrCreatesJsx(current) {
 			return current
 		}
@@ -132,9 +132,9 @@ func MemoOrForwardRefCallbackOf(node *ast.Node) *ast.Node {
 	return nil
 }
 
-// isMemoOrForwardRefCallee is upstream's `isReactAPI(callee, 'memo')` and its `forwardRef` twin: the bare
+// isMemoOrForwardReferenceCallee is upstream's `isReactAPI(callee, 'memo')` and its `forwardRef` twin: the bare
 // name, or the name read off `React`.
-func isMemoOrForwardRefCallee(callee *ast.Node) bool {
+func isMemoOrForwardReferenceCallee(callee *ast.Node) bool {
 	written := ast.SkipParentheses(callee)
 	name := ""
 	switch written.Kind {

@@ -115,12 +115,12 @@ func TestPreferNullishCoalescingIgnorePrimitivesBothSpellings(test *testing.T) {
 	}
 }
 
-// TestPreferNullishCoalescingDecoderAcceptsTheShapesTheConfigLayerDelivers crosses the boundary.
+// TestPreferNullishCoalescingDecoderAcceptsTheShapesTheConfigurationLayerDelivers crosses the boundary.
 //
 // `meta.schema` declares one element here, so the cohere spelling and upstream's coincide. Stated
 // rather than assumed, because a fixture hands the decoder bytes the test built and only bytes the
 // config layer sliced reveal a mismatch.
-func TestPreferNullishCoalescingDecoderAcceptsTheShapesTheConfigLayerDelivers(test *testing.T) {
+func TestPreferNullishCoalescingDecoderAcceptsTheShapesTheConfigurationLayerDelivers(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name      string

@@ -219,7 +219,7 @@ func TestNoExplicitAnyStaysSilent(test *testing.T) {
 	}
 }
 
-// TestNoExplicitAnyIgnoreRestArgsStaysSilent is upstream's second option surface.
+// TestNoExplicitAnyIgnoreRestArgumentsStaysSilent is upstream's second option surface.
 //
 // Forty-five inputs, every one of them an `any` inside a rest parameter, across every construct
 // that can hold one: function declarations, function expressions, arrow functions, call and
@@ -228,7 +228,7 @@ func TestNoExplicitAnyStaysSilent(test *testing.T) {
 // pins by running the same inputs with the option off. The other four, `quux1` through `quux4`, are a
 // callback's rest arguments, which cohere leaves alone with the option off too
 // (TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone).
-func TestNoExplicitAnyIgnoreRestArgsStaysSilent(test *testing.T) {
+func TestNoExplicitAnyIgnoreRestArgumentsStaysSilent(test *testing.T) {
 	test.Parallel()
 
 	testCases := []struct {
@@ -330,7 +330,7 @@ func TestNoExplicitAnyIgnoreRestArgsStaysSilent(test *testing.T) {
 	}
 }
 
-// TestNoExplicitAnyIgnoreRestArgsIsWhatSilencesThem runs the same inputs with the option off and
+// TestNoExplicitAnyIgnoreRestArgumentsIsWhatSilencesThem runs the same inputs with the option off and
 // requires every one of them to report, all but the four callback rows, `quux1` through `quux4`, which
 // are silent either way and are pinned by TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone.
 //
@@ -338,7 +338,7 @@ func TestNoExplicitAnyIgnoreRestArgsStaysSilent(test *testing.T) {
 // subtly it passes under a rule whose rest detection is broken in the always-exempt direction. A
 // clean case is only evidence about the thing you think it is when the edit you believe makes it
 // clean is shown to move the verdict.
-func TestNoExplicitAnyIgnoreRestArgsIsWhatSilencesThem(test *testing.T) {
+func TestNoExplicitAnyIgnoreRestArgumentsIsWhatSilencesThem(test *testing.T) {
 	test.Parallel()
 
 	testCases := []string{
@@ -612,14 +612,14 @@ func TestNoExplicitAnyCoversEveryTypeScriptExtension(test *testing.T) {
 	}
 }
 
-// TestNoExplicitAnyIgnoreRestArgsExemptsByContainmentNotByShape is the measurement upstream's corpus
+// TestNoExplicitAnyIgnoreRestArgumentsExemptsByContainmentNotByShape is the measurement upstream's corpus
 // cannot make.
 //
 // All forty-five of upstream's option-carrying pass cases write the rest type as `any[]`,
 // `readonly any[]`, `Array<any>` or `ReadonlyArray<any>`, so a port that exempted only those four
 // shapes would pass every one of them. These five inputs separate that reading from the real one,
 // and every verdict below was taken from the release binary rather than from reading the Rust.
-func TestNoExplicitAnyIgnoreRestArgsExemptsByContainmentNotByShape(test *testing.T) {
+func TestNoExplicitAnyIgnoreRestArgumentsExemptsByContainmentNotByShape(test *testing.T) {
 	test.Parallel()
 
 	testCases := []struct {

@@ -9,23 +9,23 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// forbidPropTypesDefaultForbid is upstream's `DEFAULTS`.
-var forbidPropTypesDefaultForbid = []string{"any", "array", "object"}
+// forbidPropertyTypesDefaultForbid is upstream's `DEFAULTS`.
+var forbidPropertyTypesDefaultForbid = []string{"any", "array", "object"}
 
-// DefaultForbidPropTypesOptions is the unconfigured answer.
-func DefaultForbidPropTypesOptions() ForbidPropTypesOptions {
-	return ForbidPropTypesOptions{}
+// DefaultForbidPropertyTypesOptions is the unconfigured answer.
+func DefaultForbidPropertyTypesOptions() ForbidPropertyTypesOptions {
+	return ForbidPropertyTypesOptions{}
 }
 
-// DecodeForbidPropTypesOptions reads this rule's configuration from the config layer.
+// DecodeForbidPropertyTypesOptions reads this rule's configuration from the config layer.
 //
 // Hand-rolled rather than `rule.DecodeOptionsInto` for one key. `forbid` has to be distinguishable
 // as absent, because absent means upstream's three defaults while an explicitly empty list forbids
 // nothing. The generic helper would decode both to a nil slice and silently turn `forbid: []` into
 // the default list, which is the opposite of what it asks for. Measured on the installed build:
 // `{forbid: []}` over `PropTypes.any` is clean.
-func DecodeForbidPropTypesOptions(raw []byte) (ForbidPropTypesOptions, error) {
-	options := DefaultForbidPropTypesOptions()
+func DecodeForbidPropertyTypesOptions(raw []byte) (ForbidPropertyTypesOptions, error) {
+	options := DefaultForbidPropertyTypesOptions()
 	if len(raw) == 0 {
 		return options, nil
 	}
@@ -37,8 +37,8 @@ func DecodeForbidPropTypesOptions(raw []byte) (ForbidPropTypesOptions, error) {
 	return options, nil
 }
 
-// forbidPropTypesMessage builds the finding, which names the offending type.
-func forbidPropTypesMessage(target string) rule.Message {
+// forbidPropertyTypesMessage builds the finding, which names the offending type.
+func forbidPropertyTypesMessage(target string) rule.Message {
 	return rule.Message{
 		Id: "forbiddenPropType",
 		Description: fmt.Sprintf(
@@ -51,7 +51,7 @@ func forbidPropTypesMessage(target string) rule.Message {
 	}
 }
 
-// ForbidPropTypes flags prop type declarations naming a type the configuration refuses.
+// ForbidPropertyTypes flags prop type declarations naming a type the configuration refuses.
 //
 //	valid:   Component.propTypes = { a: PropTypes.string }
 //	valid:   Component.propTypes = { a: PropTypes.shape({ b: PropTypes.string }) }
@@ -161,7 +161,7 @@ func forbidPropTypesMessage(target string) rule.Message {
 // Recorded here rather than in a rule file of its own, because this is the file that already
 // explains the missing surface and the next reader chasing that audit line will arrive at the
 // setting before they arrive at the rule.
-var ForbidPropTypes = rule.Rule[ForbidPropTypesOptions]{
+var ForbidPropertyTypes = rule.Rule[ForbidPropertyTypesOptions]{
 	Name: "react/forbid-prop-types",
 	// Declared for one arm only: `C.propTypes = someIdentifier` resolves that identifier to the
 	// object literal it was declared with, which upstream answers from its own variable index.
@@ -170,18 +170,18 @@ var ForbidPropTypes = rule.Rule[ForbidPropTypesOptions]{
 	// required, so a later revert fails loudly instead of silently losing one shape.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
-	Run: func(ruleContext rule.Context, options rule.Given[ForbidPropTypesOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[ForbidPropertyTypesOptions]) rule.Listeners {
 		settings, ok := options.Read()
 		if !ok {
 			// A rule configured as bare `"error"` arrives with nil options, which type-asserts to
 			// the zero value. That happens to be the right default here, since a nil Forbid means
 			// upstream's three defaults, but it is written out so the reasoning is at the line.
-			settings = DefaultForbidPropTypesOptions()
+			settings = DefaultForbidPropertyTypesOptions()
 		}
 
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
-				walker := &forbidPropTypesWalker{ruleContext: ruleContext, settings: settings}
+				walker := &forbidPropertyTypesWalker{ruleContext: ruleContext, settings: settings}
 				walker.collectImports(node)
 				walker.walk(node)
 			},
@@ -189,7 +189,7 @@ var ForbidPropTypes = rule.Rule[ForbidPropTypesOptions]{
 	},
 }
 
-// forbidPropTypesFirstLocalName returns the first local binding an import declaration introduces.
+// forbidPropertyTypesFirstLocalName returns the first local binding an import declaration introduces.
 //
 // Upstream reads `node.specifiers[0].local.name`, which is the default import when there is one and
 // otherwise the first named specifier, so the search order below is upstream's rather than a
@@ -199,7 +199,7 @@ var ForbidPropTypes = rule.Rule[ForbidPropTypesOptions]{
 // `imports.BindingsOf` answers which of the three shapes the statement carries, with the default,
 // the namespace and the named specifiers already separated, so the kind switch this used to hold is
 // the utility's rather than each rule's.
-func forbidPropTypesFirstLocalName(node *ast.Node) string {
+func forbidPropertyTypesFirstLocalName(node *ast.Node) string {
 	bindings := imports.BindingsOf(node)
 
 	if bindings.Default != nil && bindings.Default.Kind == ast.KindIdentifier {
@@ -218,13 +218,13 @@ func forbidPropTypesFirstLocalName(node *ast.Node) string {
 	return ""
 }
 
-// forbidPropTypesLocalNameForImported finds the local name a named import binds for one imported
+// forbidPropertyTypesLocalNameForImported finds the local name a named import binds for one imported
 // name, or "".
 //
 // `import { PropTypes as PT }` binds `PT` locally for the imported `PropTypes`, and upstream reads
 // exactly that pair. Only the named list can carry a rename, which is why this reads that field
 // alone rather than the whole Bindings.
-func forbidPropTypesLocalNameForImported(node *ast.Node, imported string) string {
+func forbidPropertyTypesLocalNameForImported(node *ast.Node, imported string) string {
 	for _, element := range imports.BindingsOf(node).Named {
 		specifier := element.AsImportSpecifier()
 		local := specifier.Name()
@@ -247,12 +247,12 @@ func forbidPropTypesLocalNameForImported(node *ast.Node, imported string) string
 	return ""
 }
 
-// forbidPropTypesBindsLocalName reports whether an import declaration binds a given local name.
+// forbidPropertyTypesBindsLocalName reports whether an import declaration binds a given local name.
 //
 // Upstream tests `node.specifiers.some((x) => x.local.name === 'PropTypes')`, which is the local
 // side rather than the imported one, so `import { Foo as PropTypes } from 'other'` trips the guard.
 // All three binding shapes are searched because `specifiers` holds all three together upstream.
-func forbidPropTypesBindsLocalName(node *ast.Node, local string) bool {
+func forbidPropertyTypesBindsLocalName(node *ast.Node, local string) bool {
 	bindings := imports.BindingsOf(node)
 
 	if bindings.Default != nil && bindings.Default.Kind == ast.KindIdentifier &&
@@ -272,12 +272,12 @@ func forbidPropTypesBindsLocalName(node *ast.Node, local string) bool {
 	return false
 }
 
-// forbidPropTypesTypeName reads the type name off a value, which upstream does two ways.
+// forbidPropertyTypesTypeName reads the type name off a value, which upstream does two ways.
 //
 // A member expression contributes its property name, so `PropTypes.any` gives `any`; a bare
 // identifier contributes its own name, so `a: any` gives `any`. Anything else, notably an array
 // literal, contributes nothing, which is why `oneOfType([...])` is silent.
-func forbidPropTypesTypeName(node *ast.Node) string {
+func forbidPropertyTypesTypeName(node *ast.Node) string {
 	if node == nil {
 		return ""
 	}

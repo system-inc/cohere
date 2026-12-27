@@ -69,7 +69,7 @@ type ownership struct {
 	// Reads are the running TypeScript projects' tsconfigs as this read them, by label, kept for a run that names
 	// paths to give each one to its owner by the rule above (named_owners.go) without reading them again. Nil when
 	// nothing was read: no TypeScript project, or one with no references.
-	Reads map[string]projectConfigRead
+	Reads map[string]projectConfigurationRead
 }
 
 // resolveOwnership reads every TypeScript project's tsconfig, follows references, drops solution roots and
@@ -243,7 +243,7 @@ func resolveOwnership(found *discovery) (ownership, error) {
 			decided.Yields[projectLabel(project)] = yield
 		}
 	}
-	decided.Reads = map[string]projectConfigRead{}
+	decided.Reads = map[string]projectConfigurationRead{}
 	for _, project := range found.Projects {
 		if read, isRead := reads[found.configurationPath(
 			project,
@@ -254,16 +254,16 @@ func resolveOwnership(found *discovery) (ownership, error) {
 	return decided, nil
 }
 
-// projectConfigRead is one tsconfig read, or why it could not be: a project whose tsconfig cannot be read
+// projectConfigurationRead is one tsconfig read, or why it could not be: a project whose tsconfig cannot be read
 // still runs, and its own run reports what is wrong with it.
-type projectConfigRead struct {
+type projectConfigurationRead struct {
 	configuration program.ProjectConfiguration
 	readError     error
 }
 
 // readProjectConfigs reads the TypeScript projects' tsconfigs, several at once, by absolute path.
-func readProjectConfigs(found discovery, projects []discoveredProject) map[string]projectConfigRead {
-	reads := map[string]projectConfigRead{}
+func readProjectConfigs(found discovery, projects []discoveredProject) map[string]projectConfigurationRead {
+	reads := map[string]projectConfigurationRead{}
 	var lock sync.Mutex
 	var group sync.WaitGroup
 	reading := make(chan struct{}, discoveryParallelism)
@@ -279,7 +279,7 @@ func readProjectConfigs(found discovery, projects []discoveredProject) map[strin
 			configuration, readProjectConfigurationError := program.ReadProjectConfiguration(configurationFile)
 			<-reading
 			lock.Lock()
-			reads[configurationFile] = projectConfigRead{
+			reads[configurationFile] = projectConfigurationRead{
 				configuration: configuration,
 				readError:     readProjectConfigurationError,
 			}

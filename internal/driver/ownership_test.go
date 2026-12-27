@@ -228,7 +228,7 @@ func TestOneProjectIsNotRead(test *testing.T) {
 
 // A named lint config is passed to every project's run made absolute, whichever way it was spelled, and
 // nothing else in the arguments moves.
-func TestChildArgumentsCarryTheLintConfigAbsolute(test *testing.T) {
+func TestChildArgumentsCarryTheLintConfigurationAbsolute(test *testing.T) {
 	test.Parallel()
 	for _, arguments := range [][]string{
 		{"--no-fix", "--lint-configuration", "settings/Cohere.json", "--json"},

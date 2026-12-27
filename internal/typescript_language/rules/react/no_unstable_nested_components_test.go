@@ -409,12 +409,12 @@ func TestNoUnstableNestedComponentsHookNamePattern(test *testing.T) {
 	}
 }
 
-// TestNoUnstableNestedComponentsPropNamePattern pins the option against the same source under two
+// TestNoUnstableNestedComponentsPropertyNamePattern pins the option against the same source under two
 // patterns, so neither row can pass by the rule being silent for an unrelated reason.
 //
 // The corpus configures propNamePattern exactly once, on a passing case, so nothing imported can
 // see the pattern being consulted rather than ignored.
-func TestNoUnstableNestedComponentsPropNamePattern(test *testing.T) {
+func TestNoUnstableNestedComponentsPropertyNamePattern(test *testing.T) {
 	test.Parallel()
 
 	source := `function ParentComponent() {
@@ -568,7 +568,7 @@ func TestNoUnstableNestedComponentsInsideClassComponents(test *testing.T) {
 	}
 }
 
-// TestNoUnstableNestedComponentsCreateElementPropsPosition pins the props argument of a
+// TestNoUnstableNestedComponentsCreateElementPropertiesPosition pins the props argument of a
 // createElement call, which is the second one.
 //
 // Measured against the installed build on 2026-08-27: a component in the props object reports with
@@ -582,7 +582,7 @@ func TestNoUnstableNestedComponentsInsideClassComponents(test *testing.T) {
 // first. A distinguishing input needs a detected component inside a props object that is not itself
 // a direct property value, and I could not construct one upstream also detects. Recorded as
 // unresolved rather than as an equivalence verdict.
-func TestNoUnstableNestedComponentsCreateElementPropsPosition(test *testing.T) {
+func TestNoUnstableNestedComponentsCreateElementPropertiesPosition(test *testing.T) {
 	test.Parallel()
 
 	source := `function ParentComponent() {
@@ -597,27 +597,27 @@ func TestNoUnstableNestedComponentsCreateElementPropsPosition(test *testing.T) {
 	}
 }
 
-// TestPropNamePatternIsCompiledOncePerPattern holds why compilePropNamePattern keeps its matchers:
+// TestPropertyNamePatternIsCompiledOncePerPattern holds why compilePropNamePattern keeps its matchers:
 // `Run` asks for one per file. A pattern seen before must come back without compiling again, which
 // is an allocation-free lookup, and the matcher it returns must still be the pattern's.
 //
 // Not parallel: testing.AllocsPerRun reads the process-wide allocation count, so a test running
 // beside it would add its allocations to this one's.
-func TestPropNamePatternIsCompiledOncePerPattern(test *testing.T) {
+func TestPropertyNamePatternIsCompiledOncePerPattern(test *testing.T) {
 	compiled := testing.AllocsPerRun(10, func() {
-		buildPropNamePattern("render*")
+		buildPropertyNamePattern("render*")
 	})
 	if compiled < 1 {
 		test.Fatalf("compiling a pattern allocated %.0f times; the comparison below cannot fail", compiled)
 	}
-	compilePropNamePattern("cached*")
+	compilePropertyNamePattern("cached*")
 	repeated := testing.AllocsPerRun(10, func() {
-		compilePropNamePattern("cached*")
+		compilePropertyNamePattern("cached*")
 	})
 	if repeated != 0 {
 		test.Errorf("asking again for a pattern already seen allocated %.0f times, want 0", repeated)
 	}
-	matches := compilePropNamePattern("cached*")
+	matches := compilePropertyNamePattern("cached*")
 	if !matches("cachedValue") || matches("renderValue") {
 		test.Error("the kept matcher does not match its own pattern")
 	}

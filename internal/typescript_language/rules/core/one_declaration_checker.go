@@ -114,7 +114,7 @@ func (checker *oneDeclarationChecker) checkDeclarationList(list *ast.Node) {
 	//
 	// Kept because that redundancy is a property of `modeIs` rather than of this rule, and a
 	// future change there would make this guard load bearing without anything saying so.
-	// `TestOneDeclarationSkipsDeclarationKindsTheConfigDidNotName` pins the behaviour directly, so the
+	// `TestOneDeclarationSkipsDeclarationKindsTheConfigurationDidNotName` pins the behaviour directly, so the
 	// contract survives even though no corpus row can discriminate the guard itself.
 	if !group.configured() {
 		return

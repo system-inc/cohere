@@ -63,7 +63,7 @@ func TestTheFetchRuleReadsTheNetworkServiceItsSettingsName(test *testing.T) {
 	for _, optionsCase := range cases {
 		test.Run(optionsCase.name, func(test *testing.T) {
 			test.Parallel()
-			bound, decodeError := optionsThroughTheConfigLayer(test, fetchOptionsRule, optionsCase.value)
+			bound, decodeError := optionsThroughTheConfigurationLayer(test, fetchOptionsRule, optionsCase.value)
 			if decodeError != nil {
 				test.Fatalf("%s refused %s: %v", fetchOptionsRule, optionsCase.value, decodeError)
 			}
@@ -105,7 +105,7 @@ func TestTheStructureSetNamesTheFetchRulesNetworkService(test *testing.T) {
 func TestTheFetchRuleRefusesAModuleNoFileImports(test *testing.T) {
 	test.Parallel()
 	value := `["error", {"networkServiceModule": "@structure/source/services/network/Network Service"}]`
-	_, decodeError := optionsThroughTheConfigLayer(test, fetchOptionsRule, value)
+	_, decodeError := optionsThroughTheConfigurationLayer(test, fetchOptionsRule, value)
 	if decodeError == nil {
 		test.Fatalf("%s loaded %s, which no file imports", fetchOptionsRule, value)
 	}

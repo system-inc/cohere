@@ -34,14 +34,14 @@ import (
  * alone. A refusal says which file and why.
  */
 
-// ErrorPrettierConfigRemains is a refusal over Prettier config left where cohere no longer reads it. A
+// ErrorPrettierConfigurationRemains is a refusal over Prettier config left where cohere no longer reads it. A
 // caller walking repositories it was not asked about (a nested one, pinned to its own adoption) can
 // tell this apart from a config that is wrong.
-var ErrorPrettierConfigRemains = errors.New("Prettier config remains where cohere no longer reads it")
+var ErrorPrettierConfigurationRemains = errors.New("Prettier config remains where cohere no longer reads it")
 
-// prettierConfigFiles are Prettier's config files, from its config searcher. Any of them, or a
+// prettierConfigurationFiles are Prettier's config files, from its config searcher. Any of them, or a
 // package.json carrying a "prettier" key, in a directory on the walk is options left behind.
-var prettierConfigFiles = []string{
+var prettierConfigurationFiles = []string{
 	"package.yaml",
 	".prettierrc",
 	".prettierrc.json",
@@ -363,10 +363,10 @@ func blockResolution(source string, block json.RawMessage) (Resolution, error) {
 	return resolution, nil
 }
 
-// prettierConfigIn names the Prettier config in a directory, if any: a package.json carrying a
+// prettierConfigurationIn names the Prettier config in a directory, if any: a package.json carrying a
 // "prettier" key, or one of Prettier's config files. It says whether there is one, then whether a package.json is
 // there.
-func prettierConfigIn(directory string) (string, bool, bool, error) {
+func prettierConfigurationIn(directory string) (string, bool, bool, error) {
 	manifestPath := filepath.Join(directory, "package.json")
 	contents, readError := os.ReadFile(manifestPath)
 	holdsManifest := !errors.Is(readError, os.ErrNotExist)
@@ -379,7 +379,7 @@ func prettierConfigIn(directory string) (string, bool, bool, error) {
 			return manifestPath + " (its \"prettier\" key)", true, holdsManifest, nil
 		}
 	}
-	for _, candidate := range prettierConfigFiles {
+	for _, candidate := range prettierConfigurationFiles {
 		path := filepath.Join(directory, candidate)
 		if _, statError := os.Stat(path); statError == nil {
 			return path, true, holdsManifest, nil

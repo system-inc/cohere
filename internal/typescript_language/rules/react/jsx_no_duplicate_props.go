@@ -16,8 +16,8 @@ var messageJsxNoDuplicateProperties = rule.Message{
 		"being passed and are not. Remove one of them, or rename them so each prop is distinct.",
 }
 
-// JsxNoDuplicatePropsOptions configures the rule, as upstream's single options object.
-type JsxNoDuplicatePropsOptions struct {
+// JsxNoDuplicatePropertiesOptions configures the rule, as upstream's single options object.
+type JsxNoDuplicatePropertiesOptions struct {
 	// IgnoreCase compares names lowercased, so `<App A a />` reports. Off by default.
 	IgnoreCase bool `json:"ignoreCase"`
 }
@@ -94,12 +94,12 @@ type JsxNoDuplicatePropsOptions struct {
 //
 // A dashed name is not the same case and does participate: `data-x` parses as a single identifier,
 // so `<App data-x data-x />` reports in both tools.
-var JsxNoDuplicateProperties = rule.Rule[JsxNoDuplicatePropsOptions]{
+var JsxNoDuplicateProperties = rule.Rule[JsxNoDuplicatePropertiesOptions]{
 	// No namespace prefix. The config writes `react/jsx-no-duplicate-props` and the parity guard
 	// strips the namespace on a `/` boundary, so a rule named `react-jsx-no-duplicate-props` would
 	// match no inventory entry, lint no files, and still pass every fixture in this package.
 	Name: "react/jsx-no-duplicate-props",
-	Run: func(ruleContext rule.Context, options rule.Given[JsxNoDuplicatePropsOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[JsxNoDuplicatePropertiesOptions]) rule.Listeners {
 		// An unconfigured rule gets the zero value, which is upstream's case-sensitive default.
 		settings, _ := options.Read()
 

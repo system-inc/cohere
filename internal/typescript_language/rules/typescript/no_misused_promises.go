@@ -144,7 +144,7 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // sub-flags. That is nine fields whose default is not the zero value, so a plain `bool` could not
 // tell "the user wrote false" from "the user wrote nothing", and the defaults at the top of `Run` and
 // in checkedVoidPlaces read exactly that distinction. Flattening any of them would silently turn the whole
-// rule off for a config that merely omitted a key. `ChecksVoidReturnOpts` is a pointer to a struct
+// rule off for a config that merely omitted a key. `ChecksVoidReturnOptions` is a pointer to a struct
 // for the same reason one level up.
 //
 // # Where the two references disagree, counted rather than assumed

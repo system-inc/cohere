@@ -383,12 +383,12 @@ func refsIdentifierName(
 	return identifier.Name
 }
 
-// refsIsRefLikeName is upstream's `is_ref_like_name`, minus the property half.
+// refsIsReferenceLikeName is upstream's `is_ref_like_name`, minus the property half.
 //
 // The TypeScript regex is `/^(?:[a-zA-Z$_][\w$]*)Ref$|^ref$/`. Note that `Ref` alone does not
 // match: the alternation requires at least one character before `Ref`. Upstream states this at
 // `infer_types.rs:235` and the executable agrees, measured on `props.Ref.current`, which is clean.
-func refsIsRefLikeName(name string) bool {
+func refsIsReferenceLikeName(name string) bool {
 	if name == "ref" {
 		return true
 	}
@@ -400,7 +400,7 @@ func refsIsRefLikeName(name string) bool {
 	return isAlphabetic || initial == '$' || initial == '_'
 }
 
-// refsIsUseRefType asks the checker whether a value is a `RefObject`.
+// refsIsUseReferenceType asks the checker whether a value is a `RefObject`.
 //
 // Keyed on the type's symbol, not its alias. `RefObject` is an interface, so the checker records it
 // on the type's symbol and the alias is correctly nil. `set_state_in_render.go`'s setter predicate
@@ -412,7 +412,7 @@ func refsIsRefLikeName(name string) bool {
 // The symbol is compared positively rather than checked for non-nil. The shim is a hand-mirrored
 // struct read through `unsafe.Pointer` and has returned a silently wrong type before, so asserting
 // that what came back is what was asked for is the only check that can see that class of failure.
-func refsIsUseRefType(
+func refsIsUseReferenceType(
 	ruleContext rule.Context,
 	function *high_level_intermediate_representation.Function,
 	id static_single_assignment.IdentifierId,
@@ -421,13 +421,13 @@ func refsIsUseRefType(
 		return false
 	}
 	node := refsIdentifierNode(function, id)
-	if node == nil || refsCannotHaveRefType(node) {
+	if node == nil || refsCannotHaveReferenceType(node) {
 		return false
 	}
-	return refsNodeHasRefType(ruleContext, node)
+	return refsNodeHasReferenceType(ruleContext, node)
 }
 
-// refsCannotHaveRefType reports whether the language fixes a node's type as something no ref type
+// refsCannotHaveReferenceType reports whether the language fixes a node's type as something no ref type
 // can be, so the checker need not be asked.
 //
 // The first ask about a node is where the checker computes its type, and for a JSX element that
@@ -436,14 +436,14 @@ func refsIsUseRefType(
 // accesses and variable declarations ever answered yes. The kinds below answer no by construction,
 // not by measurement: a literal, a template, a JSX node, an arithmetic, comparison, bitwise or unary
 // result, an object or array literal, and an anonymous function, whose type symbol is the
-// anonymous `__function`. `TestRefsCannotHaveRefTypeAgreesWithTheChecker` asks the checker about
+// anonymous `__function`. `TestRefsCannotHaveReferenceTypeAgreesWithTheChecker` asks the checker about
 // every node this declines in a source written to tempt it.
 //
 // Deliberately absent: `&&`, `||`, `??`, the comma and the assignments `=`, `&&=`, `||=` and `??=`,
 // whose result is an operand and can be a ref; a conditional, an `await`, a `new`, an `as`; and a
 // named function, because its type's symbol carries the function's name, so `function RefCallback`
 // would answer yes to a test that reads the symbol's name.
-func refsCannotHaveRefType(node *ast.Node) bool {
+func refsCannotHaveReferenceType(node *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindStringLiteral, ast.KindNumericLiteral, ast.KindBigIntLiteral,
 		ast.KindNoSubstitutionTemplateLiteral, ast.KindTemplateExpression,
@@ -480,8 +480,8 @@ func refsOperatorYieldsAPrimitive(operator ast.Kind) bool {
 	return false
 }
 
-// refsNodeHasRefType is refsIsUseRefType's checker half, over a node.
-func refsNodeHasRefType(ruleContext rule.Context, node *ast.Node) bool {
+// refsNodeHasReferenceType is refsIsUseRefType's checker half, over a node.
+func refsNodeHasReferenceType(ruleContext rule.Context, node *ast.Node) bool {
 	valueType := ruleContext.TypeChecker.GetTypeAtLocation(node)
 	if valueType == nil {
 		return false
@@ -531,9 +531,9 @@ const (
 	refsGuard
 	// refsReference is the ref object itself, the thing `useRef` returns.
 	refsReference
-	// refsRefValue is what came out of a ref, the `current` property. Reading one during render is
+	// refsReferenceValue is what came out of a ref, the `current` property. Reading one during render is
 	// the finding this rule is named for.
-	refsRefValue
+	refsReferenceValue
 	// refsStructure is an object, array or function that carries a ref somewhere inside it.
 	refsStructure
 )
@@ -547,20 +547,20 @@ const (
 type refsAccessType struct {
 	Kind refsAccessKind
 
-	// ReferenceId identifies which ref this came from. Meaningful for refsGuard, refsRef and refsRefValue.
+	// ReferenceId identifies which ref this came from. Meaningful for refsGuard, refsRef and refsReferenceValue.
 	//
 	// A join mints a fresh one, which is the whole reason `refsTypeEqual` must ignore it for
-	// refsRef and refsRefValue. See the rule comment.
+	// refsRef and refsReferenceValue. See the rule comment.
 	ReferenceId int
-	// HasRefId separates "no ref id" from ref id zero, which a bare int cannot express.
-	HasRefId bool
+	// HasReferenceId separates "no ref id" from ref id zero, which a bare int cannot express.
+	HasReferenceId bool
 
 	// Span is where the ref value was accessed, carried so a finding can point at the access rather
 	// than at the operand that happened to reach the check.
-	Span          static_single_assignment.IdentifierId
-	HasSpan       bool
-	ReferenceSpan static_single_assignment.IdentifierId
-	HasRefSpan    bool
+	Span             static_single_assignment.IdentifierId
+	HasSpan          bool
+	ReferenceSpan    static_single_assignment.IdentifierId
+	HasReferenceSpan bool
 
 	// Value is what a structure carries inside it, nil when it carries nothing.
 	Value *refsAccessType
@@ -571,12 +571,12 @@ type refsAccessType struct {
 
 // refsFunctionType records what calling a function value would do to a ref.
 type refsFunctionType struct {
-	// ReadRefEffect is true when analysing the function's body produced a ref finding, so calling it
+	// ReadReferenceEffect is true when analysing the function's body produced a ref finding, so calling it
 	// during render commits that finding at the call site rather than inside the function.
-	ReadRefEffect bool
+	ReadReferenceEffect bool
 	// ReferenceAccessSpan is where inside the function the ref was touched.
-	ReferenceAccessSpan static_single_assignment.IdentifierId
-	HasRefAccessSpan    bool
+	ReferenceAccessSpan    static_single_assignment.IdentifierId
+	HasReferenceAccessSpan bool
 	// ReturnType is what the function yields.
 	ReturnType *refsAccessType
 }
@@ -590,7 +590,7 @@ type refsFunctionType struct {
 // every function carrying a joined ref would burn all ten rounds and then emit a spurious
 // non-convergence finding.
 //
-// So: refsRef ignores its ref id entirely, and refsRefValue compares only its access span. Two
+// So: refsRef ignores its ref id entirely, and refsReferenceValue compares only its access span. Two
 // genuinely distinct refs therefore compare equal here. That is correct, because the question the
 // sweep asks is "did this lattice element move", not "is this the same ref object".
 //
@@ -608,11 +608,11 @@ func refsTypeEqual(left, right *refsAccessType) bool {
 	case refsNone, refsNullable:
 		return true
 	case refsGuard:
-		return left.ReferenceId == right.ReferenceId && left.HasRefId == right.HasRefId
+		return left.ReferenceId == right.ReferenceId && left.HasReferenceId == right.HasReferenceId
 	case refsReference:
 		// Ref identity deliberately ignored. See the doc comment.
 		return true
-	case refsRefValue:
+	case refsReferenceValue:
 		// Only the access span, deliberately. Ref origin and ref id ignored.
 		return left.Span == right.Span && left.HasSpan == right.HasSpan
 	case refsStructure:
@@ -626,7 +626,7 @@ func refsFunctionEqual(left, right *refsFunctionType) bool {
 	if left == nil || right == nil {
 		return left == nil && right == nil
 	}
-	return left.ReadRefEffect == right.ReadRefEffect && refsTypeEqual(left.ReturnType, right.ReturnType)
+	return left.ReadReferenceEffect == right.ReadReferenceEffect && refsTypeEqual(left.ReturnType, right.ReturnType)
 }
 
 // refsJoin merges two lattice elements, reproducing upstream's `join_ref_access_types`.
@@ -636,7 +636,7 @@ func refsFunctionEqual(left, right *refsFunctionType) bool {
 // reaches the same value), and two different guards also collapse. Everything that survives to the
 // bottom is a ref-carrying element, where a mismatch mints a fresh ref id. That mint is exactly the
 // thing `refsTypeEqual` must not look at.
-func refsJoin(leftElement, rightElement *refsAccessType, nextRefId func() int) *refsAccessType {
+func refsJoin(leftElement, rightElement *refsAccessType, nextReferenceId func() int) *refsAccessType {
 	left := leftElement
 	if left == nil {
 		left = &refsAccessType{Kind: refsNone}
@@ -652,7 +652,7 @@ func refsJoin(leftElement, rightElement *refsAccessType, nextRefId func() int) *
 		return left
 	}
 	if left.Kind == refsGuard && right.Kind == refsGuard {
-		if left.ReferenceId == right.ReferenceId && left.HasRefId == right.HasRefId {
+		if left.ReferenceId == right.ReferenceId && left.HasReferenceId == right.HasReferenceId {
 			return left
 		}
 		return &refsAccessType{Kind: refsNone}
@@ -675,33 +675,33 @@ func refsJoin(leftElement, rightElement *refsAccessType, nextRefId func() int) *
 	if right.Kind == refsNullable {
 		return left
 	}
-	return refsJoinRefCarrying(left, right, nextRefId)
+	return refsJoinReferenceCarrying(left, right, nextReferenceId)
 }
 
-// refsJoinRefCarrying merges two elements that both carry a ref, upstream's
+// refsJoinReferenceCarrying merges two elements that both carry a ref, upstream's
 // `join_ref_access_ref_types`.
 //
 // A ref value joined with anything is a ref value with its provenance erased, because the result
 // may or may not have come out of a ref and the conservative answer is that it did. Two refs that
 // are not the same ref produce a fresh id, which is the mint the convergence equality ignores.
-func refsJoinRefCarrying(left, right *refsAccessType, nextRefId func() int) *refsAccessType {
-	if left.Kind == refsRefValue && right.Kind == refsRefValue {
-		if left.HasRefId && right.HasRefId && left.ReferenceId == right.ReferenceId {
+func refsJoinReferenceCarrying(left, right *refsAccessType, nextReferenceId func() int) *refsAccessType {
+	if left.Kind == refsReferenceValue && right.Kind == refsReferenceValue {
+		if left.HasReferenceId && right.HasReferenceId && left.ReferenceId == right.ReferenceId {
 			return left
 		}
-		return &refsAccessType{Kind: refsRefValue}
+		return &refsAccessType{Kind: refsReferenceValue}
 	}
-	if left.Kind == refsRefValue || right.Kind == refsRefValue {
-		return &refsAccessType{Kind: refsRefValue}
+	if left.Kind == refsReferenceValue || right.Kind == refsReferenceValue {
+		return &refsAccessType{Kind: refsReferenceValue}
 	}
 	if left.Kind == refsReference && right.Kind == refsReference {
-		if left.HasRefId && right.HasRefId && left.ReferenceId == right.ReferenceId {
+		if left.HasReferenceId && right.HasReferenceId && left.ReferenceId == right.ReferenceId {
 			return left
 		}
-		return &refsAccessType{Kind: refsReference, ReferenceId: nextRefId(), HasRefId: true}
+		return &refsAccessType{Kind: refsReference, ReferenceId: nextReferenceId(), HasReferenceId: true}
 	}
 	if left.Kind == refsReference || right.Kind == refsReference {
-		return &refsAccessType{Kind: refsReference, ReferenceId: nextRefId(), HasRefId: true}
+		return &refsAccessType{Kind: refsReference, ReferenceId: nextReferenceId(), HasReferenceId: true}
 	}
 	// Both structures.
 	joined := &refsAccessType{Kind: refsStructure}
@@ -711,15 +711,15 @@ func refsJoinRefCarrying(left, right *refsAccessType, nextRefId func() int) *ref
 	case right.Function == nil:
 		joined.Function = left.Function
 	default:
-		returnType := refsJoin(left.Function.ReturnType, right.Function.ReturnType, nextRefId)
+		returnType := refsJoin(left.Function.ReturnType, right.Function.ReturnType, nextReferenceId)
 		merged := &refsFunctionType{
-			ReadRefEffect: left.Function.ReadRefEffect || right.Function.ReadRefEffect,
-			ReturnType:    returnType,
+			ReadReferenceEffect: left.Function.ReadReferenceEffect || right.Function.ReadReferenceEffect,
+			ReturnType:          returnType,
 		}
-		if left.Function.HasRefAccessSpan {
-			merged.ReferenceAccessSpan, merged.HasRefAccessSpan = left.Function.ReferenceAccessSpan, true
-		} else if right.Function.HasRefAccessSpan {
-			merged.ReferenceAccessSpan, merged.HasRefAccessSpan = right.Function.ReferenceAccessSpan, true
+		if left.Function.HasReferenceAccessSpan {
+			merged.ReferenceAccessSpan, merged.HasReferenceAccessSpan = left.Function.ReferenceAccessSpan, true
+		} else if right.Function.HasReferenceAccessSpan {
+			merged.ReferenceAccessSpan, merged.HasReferenceAccessSpan = right.Function.ReferenceAccessSpan, true
 		}
 		joined.Function = merged
 	}
@@ -729,16 +729,16 @@ func refsJoinRefCarrying(left, right *refsAccessType, nextRefId func() int) *ref
 	case right.Value == nil:
 		joined.Value = left.Value
 	default:
-		joined.Value = refsJoinRefCarrying(left.Value, right.Value, nextRefId)
+		joined.Value = refsJoinReferenceCarrying(left.Value, right.Value, nextReferenceId)
 	}
 	return joined
 }
 
 // refsJoinMany folds a slice, starting from the identity.
-func refsJoinMany(types []*refsAccessType, nextRefId func() int) *refsAccessType {
+func refsJoinMany(types []*refsAccessType, nextReferenceId func() int) *refsAccessType {
 	result := &refsAccessType{Kind: refsNone}
 	for _, one := range types {
-		result = refsJoin(result, one, nextRefId)
+		result = refsJoin(result, one, nextReferenceId)
 	}
 	return result
 }
@@ -766,11 +766,11 @@ func refsDestructure(accessType *refsAccessType) *refsAccessType {
 // one headline ("Cannot access refs during render") upstream and differ in the label under the span,
 // which is the text reproduced in each Description's first sentence.
 const (
-	messageRefsValueAccessId         = "refValueAccess"
-	messageRefsPassedToFunctionId    = "refPassedToFunction"
-	messageRefsUpdateId              = "refUpdate"
-	messageRefsFunctionAccessesRefId = "functionAccessesRef"
-	messageRefsDidNotConvergeId      = "refTypeEnvironmentDidNotConverge"
+	messageRefsValueAccessId               = "refValueAccess"
+	messageRefsPassedToFunctionId          = "refPassedToFunction"
+	messageRefsUpdateId                    = "refUpdate"
+	messageRefsFunctionAccessesReferenceId = "functionAccessesRef"
+	messageRefsDidNotConvergeId            = "refTypeEnvironmentDidNotConverge"
 )
 
 // refsWhyRefsAreOutsideRender is the shared explanation, held once so a single edit moves every
@@ -798,7 +798,7 @@ func refsMessageFor(kind refsFindingKind) rule.Message {
 		}
 	case refsFindingFunctionAccessesReference:
 		return rule.Message{
-			Id: messageRefsFunctionAccessesRefId,
+			Id: messageRefsFunctionAccessesReferenceId,
 			Description: "This function accesses a ref value, and calling it during render reads " +
 				"the ref. " + refsWhyRefsAreOutsideRender,
 		}

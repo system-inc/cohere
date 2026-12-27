@@ -182,7 +182,7 @@ func runGoProject(
 		}
 	}
 	if runError == nil {
-		declareGoRunCacheInputs(invocation, run, exitCode, location.LintConfigFileName)
+		declareGoRunCacheInputs(invocation, run, exitCode, location.LintConfigurationFileName)
 	}
 	return runEnd{exitCode: exitCode}, runError
 }

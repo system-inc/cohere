@@ -19,12 +19,12 @@ import (
 //
 // Acquires program.objectMethodsMutex.
 func (program *Program) objectMethod(object *types.Func, targs []types.Type, builder *builder) *Function {
-	sig, isSignature := object.Type().(*types.Signature)
+	signature, isSignature := object.Type().(*types.Signature)
 	if !isSignature {
 		// Invariant: go/types gives every *types.Func a *types.Signature type.
 		panic("not a function: " + object.String())
 	}
-	if sig.Recv() == nil {
+	if signature.Recv() == nil {
 		// Invariant: callers pass the object of a method selection or of a method wrapper, each with a receiver.
 		panic("not a method: " + object.String())
 	}

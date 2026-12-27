@@ -92,7 +92,7 @@ func TestReadOnlyClosureEffectsRejectUnprovenBodies(test *testing.T) {
 	}
 }
 
-func TestClosureRefExclusionFollowsDerivedValues(test *testing.T) {
+func TestClosureReferenceExclusionFollowsDerivedValues(test *testing.T) {
 	test.Parallel()
 	function, _ := rangesFor(test, `import React from 'react'; function Component(props) {
 const reference = React.useRef(null);

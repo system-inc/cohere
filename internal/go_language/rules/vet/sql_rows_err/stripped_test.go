@@ -13,7 +13,7 @@ import (
 // (#9fbrnra), the rule sees no Err and reports the query. That dependence is why standing_presence's sqlrowserr row
 // names rows, so check leaves what stands wherever next is present (standing_facts'
 // TestAStandingBodyCheckingPresentRowsErrorLeavesForPresence, over the same shape).
-func TestAStrippedErrCheckChangesTheRowsFinding(test *testing.T) {
+func TestAStrippedErrorCheckChangesTheRowsFinding(test *testing.T) {
 	test.Parallel()
 	plainFindings, strippedFindings := parity.StrippedFindings(test, Analyzer, analysistest.TestData(),
 		parity.Strip{Functions: []string{"check"}}, "stripped")

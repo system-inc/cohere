@@ -105,7 +105,7 @@ func TestAFileNextDoesNotRenderAsAPageDoesNotKeepTheClientFileWithTheRuntime(tes
 }
 
 // A page with an extension next.config's pageExtensions adds is a page, which the defaults alone would not name.
-func TestAPageWithAnExtensionNextConfigAddsKeepsTheClientFileWithTheRuntime(test *testing.T) {
+func TestAPageWithAnExtensionNextConfigurationAddsKeepsTheClientFileWithTheRuntime(test *testing.T) {
 	test.Parallel()
 	root := boundaryProject(test, `["app/**/route.ts"]`, map[string]string{
 		"next.config.ts": "const configuration = { pageExtensions: ['ts', 'tsx', 'mdx'] };\n\nexport default configuration;\n",
@@ -118,7 +118,7 @@ func TestAPageWithAnExtensionNextConfigAddsKeepsTheClientFileWithTheRuntime(test
 
 // A next.config whose page extensions can't be read, its object wrapped in a call as `withMdx({...})` does, may name
 // extensions the defaults don't, so no page is proven absent and the client file stays the runtime's.
-func TestAnUnreadableNextConfigKeepsTheClientFileWithTheRuntime(test *testing.T) {
+func TestAnUnreadableNextConfigurationKeepsTheClientFileWithTheRuntime(test *testing.T) {
 	test.Parallel()
 	root := boundaryProject(test, `["app/**/route.ts"]`, map[string]string{
 		"next.config.ts": "const withMdx = (configuration: object): object => configuration;\n\n" +

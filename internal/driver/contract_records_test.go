@@ -1006,10 +1006,10 @@ func TestSwiftRunListingModes(test *testing.T) {
 func TestSwiftContractArguments(test *testing.T) {
 	test.Parallel()
 	location := projectLocation{
-		Root:               "/work/macos",
-		Kind:               projectKindSwiftPackage,
-		LintConfigFileName: "/work/macos/sub/Local.json",
-		ArgumentBase:       "/work/macos/sub",
+		Root:                      "/work/macos",
+		Kind:                      projectKindSwiftPackage,
+		LintConfigurationFileName: "/work/macos/sub/Local.json",
+		ArgumentBase:              "/work/macos/sub",
 	}
 	values := map[string]string{"no-fix": "true", "single-threaded": "false", "fix-passes": "4", "rules": "true"}
 	value := func(name string) string { return values[name] }

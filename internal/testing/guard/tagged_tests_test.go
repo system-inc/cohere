@@ -106,8 +106,8 @@ func TestTheDriversTaggedJobRunsOnlyItsTaggedTests(test *testing.T) {
 	if runError != nil {
 		test.Fatal(runError)
 	}
-	if !strings.Contains(run, "|TestPrintConfigExplainsAFile|") &&
-		!strings.HasPrefix(run, "^(TestPrintConfigExplainsAFile|") {
+	if !strings.Contains(run, "|TestPrintConfigurationExplainsAFile|") &&
+		!strings.HasPrefix(run, "^(TestPrintConfigurationExplainsAFile|") {
 		test.Errorf("the driver's tagged run does not hold a test that names a rule: %.200s", run)
 	}
 	if plain := "TestARunOverNoLinkedRulesIsRefusedByName"; strings.Contains(run, plain) {

@@ -5,7 +5,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-var messageDefaultParamLastShouldBeLast = rule.Message{
+var messageDefaultParameterLastShouldBeLast = rule.Message{
 	Id: "shouldBeLast",
 	Description: "A parameter carrying a default or an optional marker sits before a parameter " +
 		"without one, so the default can never be taken: reaching the later parameter obliges " +
@@ -13,7 +13,7 @@ var messageDefaultParamLastShouldBeLast = rule.Message{
 		"omitting it is what selects the default.",
 }
 
-// DefaultParamLast flags a defaulted, optional, or rest parameter written before a required one.
+// DefaultParameterLast flags a defaulted, optional, or rest parameter written before a required one.
 //
 //	valid:   function f(a, b = 5) {}
 //	valid:   function f(a, b = 5, ...c) {}
@@ -107,7 +107,7 @@ var messageDefaultParamLastShouldBeLast = rule.Message{
 // by attaching both parameters and a body. The installed core build reports all four such shapes.
 // This was found on the namespaced sibling by a mutation that emptied both arms and survived its
 // entire corpus; the same measurement holds here and four fixtures pin it.
-var DefaultParamLast = rule.Rule[rule.NoOptions]{
+var DefaultParameterLast = rule.Rule[rule.NoOptions]{
 	Name: "default-param-last",
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		check := func(node *ast.Node) {
@@ -126,7 +126,7 @@ var DefaultParamLast = rule.Rule[rule.NoOptions]{
 			// boundary between the two regions.
 			lastRequiredIndex := -1
 			for index, parameter := range parameters {
-				if defaultParamLastIsRequired(parameter) {
+				if defaultParameterLastIsRequired(parameter) {
 					lastRequiredIndex = index
 				}
 			}
@@ -147,13 +147,13 @@ var DefaultParamLast = rule.Rule[rule.NoOptions]{
 				// `continue`s on one after setting its flag, so the flag is only ever consulted for
 				// a parameter that is not required. Without this skip every parameter in an
 				// all-required list reports, which 9 of the corpus's clean cases catch directly.
-				if defaultParamLastIsRequired(parameter) {
+				if defaultParameterLastIsRequired(parameter) {
 					continue
 				}
 				// What remains is defaulted, optional or rest, and core reports all three. This is
 				// the whole difference from the namespaced sibling, which gates the report a second
 				// time on optional-or-defaulted and so never reports a rest parameter.
-				ruleContext.ReportNode(parameter, messageDefaultParamLastShouldBeLast)
+				ruleContext.ReportNode(parameter, messageDefaultParameterLastShouldBeLast)
 			}
 		}
 
@@ -173,12 +173,12 @@ var DefaultParamLast = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// defaultParamLastIsRequired answers upstream's `isRequiredParameter`: a parameter is required when
+// defaultParameterLastIsRequired answers upstream's `isRequiredParameter`: a parameter is required when
 // it carries neither a default, nor a rest marker, nor an optional marker.
 //
 // Named for the rule because a Go package is one namespace and a bare `isRequiredParameter` would
 // be reachable from every other rule in this directory.
-func defaultParamLastIsRequired(parameter *ast.Node) bool {
+func defaultParameterLastIsRequired(parameter *ast.Node) bool {
 	declaration := parameter.AsParameterDeclaration()
 	return declaration.Initializer == nil &&
 		declaration.DotDotDotToken == nil &&

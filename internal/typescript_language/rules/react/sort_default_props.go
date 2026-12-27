@@ -7,27 +7,27 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// SortDefaultPropsOptions configures whether the comparison folds case.
-type SortDefaultPropsOptions struct {
+// SortDefaultPropertiesOptions configures whether the comparison folds case.
+type SortDefaultPropertiesOptions struct {
 	// IgnoreCase lowercases both keys before comparing. Absent means false.
 	IgnoreCase bool
 }
 
-// DefaultSortDefaultPropsOptions is the unconfigured answer: a case sensitive comparison.
+// DefaultSortDefaultPropertiesOptions is the unconfigured answer: a case sensitive comparison.
 //
 // Upstream reads `configuration.ignoreCase || false`, so absent and explicit false are the same
 // rule, which is why the plain bool is safe here where `self-closing-comp` needed a pointer.
-func DefaultSortDefaultPropsOptions() SortDefaultPropsOptions {
-	return SortDefaultPropsOptions{IgnoreCase: false}
+func DefaultSortDefaultPropertiesOptions() SortDefaultPropertiesOptions {
+	return SortDefaultPropertiesOptions{IgnoreCase: false}
 }
 
-// DecodeSortDefaultPropsOptions reads this rule's configuration from the config layer.
+// DecodeSortDefaultPropertiesOptions reads this rule's configuration from the config layer.
 //
 // Our config layer unwraps the severity tuple before dispatch, so this receives upstream's option
 // object rather than upstream's one-element array. Empty input is a rule configured as a bare
 // `"error"` and resolves to the default.
-func DecodeSortDefaultPropsOptions(raw []byte) (SortDefaultPropsOptions, error) {
-	options := DefaultSortDefaultPropsOptions()
+func DecodeSortDefaultPropertiesOptions(raw []byte) (SortDefaultPropertiesOptions, error) {
+	options := DefaultSortDefaultPropertiesOptions()
 	if len(raw) == 0 {
 		return options, nil
 	}
@@ -41,7 +41,7 @@ func DecodeSortDefaultPropsOptions(raw []byte) (SortDefaultPropsOptions, error) 
 	return options, nil
 }
 
-var messageDefaultPropsNotSorted = rule.Message{
+var messageDefaultPropertiesNotSorted = rule.Message{
 	Id: "propsNotSorted",
 	Description: "Default prop declarations should be sorted alphabetically. A sorted list is " +
 		"one a reader can scan for a name instead of reading end to end, and it keeps two people " +
@@ -98,16 +98,16 @@ var messageDefaultPropsNotSorted = rule.Message{
 // `const o = {defaultProps: {b: 1, a: 2}}` is silent only because the member arm requires an
 // assignment, while any class field named `defaultProps` is judged regardless of what the class
 // extends. Reproduced.
-var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
+var SortDefaultProperties = rule.Rule[SortDefaultPropertiesOptions]{
 	Name:             "react/sort-default-props",
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
-	Run: func(ruleContext rule.Context, options rule.Given[SortDefaultPropsOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[SortDefaultPropertiesOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
 
-		settings := DefaultSortDefaultPropsOptions()
+		settings := DefaultSortDefaultPropertiesOptions()
 		if configured, isConfigured := options.Read(); isConfigured {
 			settings = configured
 		}
@@ -118,7 +118,7 @@ var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
 			}
 			switch value.Kind {
 			case ast.KindObjectLiteralExpression:
-				sortDefaultPropsReportUnsorted(ruleContext, settings, value)
+				sortDefaultPropertiesReportUnsorted(ruleContext, settings, value)
 
 			case ast.KindIdentifier:
 				// `C.defaultProps = someObject`. Upstream resolves the name and reads the
@@ -127,9 +127,9 @@ var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
 				// text, which another file's offsets would cut anywhere.
 				symbol := ruleContext.TypeChecker.GetSymbolAtLocation(value)
 				for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-					if initializer := sortDefaultPropsInitializerOf(declaration); initializer != nil &&
+					if initializer := sortDefaultPropertiesInitializerOf(declaration); initializer != nil &&
 						initializer.Kind == ast.KindObjectLiteralExpression {
-						sortDefaultPropsReportUnsorted(ruleContext, settings, initializer)
+						sortDefaultPropertiesReportUnsorted(ruleContext, settings, initializer)
 						return
 					}
 				}
@@ -138,7 +138,7 @@ var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
 
 		return rule.Listeners{
 			ast.KindPropertyDeclaration: func(node *ast.Node) {
-				if !sortDefaultPropsIsDeclaration(node.Name()) {
+				if !sortDefaultPropertiesIsDeclaration(node.Name()) {
 					return
 				}
 				check(node.AsPropertyDeclaration().Initializer)
@@ -154,7 +154,7 @@ var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
 				if target == nil || target.Kind != ast.KindPropertyAccessExpression {
 					return
 				}
-				if !sortDefaultPropsIsDeclaration(target.AsPropertyAccessExpression().Name()) {
+				if !sortDefaultPropertiesIsDeclaration(target.AsPropertyAccessExpression().Name()) {
 					return
 				}
 				check(expression.Right)
@@ -163,10 +163,10 @@ var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
 	},
 }
 
-// sortDefaultPropsIsDeclaration reports whether a name node names the defaults object.
+// sortDefaultPropertiesIsDeclaration reports whether a name node names the defaults object.
 //
 // Upstream accepts two spellings, `defaultProps` and `getDefaultProps`, in both arms.
-func sortDefaultPropsIsDeclaration(name *ast.Node) bool {
+func sortDefaultPropertiesIsDeclaration(name *ast.Node) bool {
 	if name == nil {
 		return false
 	}
@@ -177,8 +177,8 @@ func sortDefaultPropsIsDeclaration(name *ast.Node) bool {
 	return text == "defaultProps" || text == "getDefaultProps"
 }
 
-// sortDefaultPropsInitializerOf reads the value a declaration binds, for the identifier route.
-func sortDefaultPropsInitializerOf(declaration *ast.Node) *ast.Node {
+// sortDefaultPropertiesInitializerOf reads the value a declaration binds, for the identifier route.
+func sortDefaultPropertiesInitializerOf(declaration *ast.Node) *ast.Node {
 	if declaration == nil {
 		return nil
 	}
@@ -193,7 +193,7 @@ func sortDefaultPropsInitializerOf(declaration *ast.Node) *ast.Node {
 	return nil
 }
 
-// sortDefaultPropsReportUnsorted walks one object literal and reports each key out of order.
+// sortDefaultPropertiesReportUnsorted walks one object literal and reports each key out of order.
 //
 // This is upstream's `reduce`, written as a loop. Three behaviours in it are load-bearing and none
 // is obvious from the shape:
@@ -208,9 +208,9 @@ func sortDefaultPropsInitializerOf(declaration *ast.Node) *ast.Node {
 //
 // When a property is out of order the accumulator does not advance past it. So `{c, b, a}` reports
 // twice, both against `c`, rather than reporting once and resyncing. Measured.
-func sortDefaultPropsReportUnsorted(
+func sortDefaultPropertiesReportUnsorted(
 	ruleContext rule.Context,
-	settings SortDefaultPropsOptions,
+	settings SortDefaultPropertiesOptions,
 	object *ast.Node,
 ) {
 	literal := object.AsObjectLiteralExpression()
@@ -241,15 +241,15 @@ func sortDefaultPropsReportUnsorted(
 			continue
 		}
 
-		previousKey := sortDefaultPropsKeyText(ruleContext, previous)
-		currentKey := sortDefaultPropsKeyText(ruleContext, current)
+		previousKey := sortDefaultPropertiesKeyText(ruleContext, previous)
+		currentKey := sortDefaultPropertiesKeyText(ruleContext, current)
 		if settings.IgnoreCase {
 			previousKey = strings.ToLower(previousKey)
 			currentKey = strings.ToLower(currentKey)
 		}
 
 		if currentKey < previousKey {
-			ruleContext.ReportNode(current, messageDefaultPropsNotSorted)
+			ruleContext.ReportNode(current, messageDefaultPropertiesNotSorted)
 			// The accumulator deliberately does not advance, matching upstream's `return prev`.
 			continue
 		}
@@ -257,7 +257,7 @@ func sortDefaultPropsReportUnsorted(
 	}
 }
 
-// sortDefaultPropsKeyText renders the text upstream compares, which is the raw source of the key.
+// sortDefaultPropertiesKeyText renders the text upstream compares, which is the raw source of the key.
 //
 // Upstream calls `getText(context, node.key || node.argument)`, so quotes, whitespace inside a
 // computed key, and everything else the author wrote is part of the comparison. Reading the source
@@ -265,7 +265,7 @@ func sortDefaultPropsReportUnsorted(
 //
 // `node.argument` is the spread's operand upstream; spreads never reach here because the caller
 // skips them, and the fallback is kept for a property whose name node is absent.
-func sortDefaultPropsKeyText(ruleContext rule.Context, property *ast.Node) string {
+func sortDefaultPropertiesKeyText(ruleContext rule.Context, property *ast.Node) string {
 	name := property.Name()
 	if name == nil {
 		return ""

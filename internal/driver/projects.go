@@ -104,7 +104,7 @@ func namedDirectoryHoldsSeveral(
 // walk up located, checks them all and reports checked with the merged exit code. With only that one it
 // prints what discovery passed over and leaves the run to check it in this process.
 //
-// lintConfigFileName is the lint config the command line named, absolute, or empty: every project's run
+// lintConfigurationFileName is the lint config the command line named, absolute, or empty: every project's run
 // gets it, since a path typed here would resolve against each project's directory there. formats is whether
 // the run formats, which decides whether a root no TypeScript project holds gets its format project. given is
 // the flags the command line set, by name, and flagValue reads one's value. choice is the languages the two
@@ -116,7 +116,7 @@ func checkDiscoveredProjects(
 	location projectLocation,
 	locateError error,
 	workingDirectory string,
-	lintConfigFileName string,
+	lintConfigurationFileName string,
 	formats bool,
 	given map[string]bool,
 	flagValue func(name string) string,
@@ -144,7 +144,7 @@ func checkDiscoveredProjects(
 	if governingSettingsFileError != nil {
 		return 0, false, governingSettingsFileError
 	}
-	if settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
+	if settingsPath != lintConfigurationFileName && isRegularFile(settingsPath) {
 		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			settingsPath,
 			func() (bool, error) { return found.governsSwiftProject(root, settingsPath) },
@@ -155,7 +155,7 @@ func checkDiscoveredProjects(
 	// The folder check's settings are read only when the walk found something to report, so a tree with nothing pays
 	// no load of its chain, and a run that does not lint reports nothing (see folder_names.go).
 	if len(found.Folders) > 0 && runLints(given) {
-		severities, folderCheckSeveritiesError := folderCheckSeverities(root, lintConfigFileName)
+		severities, folderCheckSeveritiesError := folderCheckSeverities(root, lintConfigurationFileName)
 		if folderCheckSeveritiesError != nil {
 			return 0, false, folderCheckSeveritiesError
 		}
@@ -255,7 +255,7 @@ func checkDiscoveredProjects(
 	return runProjects(
 			invocation,
 			found,
-			childArguments(invocation.commandArguments(), lintConfigFileName, atNamedDirectory),
+			childArguments(invocation.commandArguments(), lintConfigurationFileName, atNamedDirectory),
 			location.ArgumentBase,
 			invocation.streams.output,
 		),
@@ -269,11 +269,11 @@ func checkDiscoveredProjects(
 // when no path was named and a run that routes its named paths passes its flags alone, each project's own paths
 // added after them (NamedPaths), and a flag's value is either joined to it with `=` or the next argument, since no
 // boolean flag takes a separate one.
-func childArguments(arguments []string, lintConfigFileName string, atNamedDirectory bool) []string {
+func childArguments(arguments []string, lintConfigurationFileName string, atNamedDirectory bool) []string {
 	// `--cache-directory` too, since each project's run is handed its folder below it (projectCacheDirectory), and
 	// the folder itself would make every project's run keep the run root's.
 	dropped := []string{languagesFlagName, formatsFlagName, "cache-directory"}
-	if lintConfigFileName != "" {
+	if lintConfigurationFileName != "" {
 		dropped = append(dropped, "lint-configuration")
 	}
 	if atNamedDirectory {
@@ -286,10 +286,10 @@ func childArguments(arguments []string, lintConfigFileName string, atNamedDirect
 	kept := slices.DeleteFunc(withoutValuedFlags(arguments, dropped), func(argument string) bool {
 		return argument == "--"
 	})
-	if lintConfigFileName == "" {
+	if lintConfigurationFileName == "" {
 		return kept
 	}
-	return append(kept, "--lint-configuration", lintConfigFileName)
+	return append(kept, "--lint-configuration", lintConfigurationFileName)
 }
 
 // withoutValuedFlags is arguments less each flag named in dropped and its value, joined to it with `=` or the next
@@ -384,7 +384,7 @@ func formatsWholeLocatedRoot(
 func checkNarrowedProjectRoot(
 	invocation *cohereInvocation,
 	location projectLocation,
-	lintConfigFileName string,
+	lintConfigurationFileName string,
 	flags []string,
 	given map[string]bool,
 	flagValue func(name string) string,
@@ -409,7 +409,10 @@ func checkNarrowedProjectRoot(
 	// check or name.
 	found := discovery{Root: location.Root, Projects: []discoveredProject{located}}
 	if lintsWhole && len(walked.Folders) > 0 {
-		severities, folderCheckSeveritiesError := folderCheckSeverities(location.Root, location.LintConfigFileName)
+		severities, folderCheckSeveritiesError := folderCheckSeverities(
+			location.Root,
+			location.LintConfigurationFileName,
+		)
 		if folderCheckSeveritiesError != nil {
 			return 0, false, folderCheckSeveritiesError
 		}
@@ -446,7 +449,7 @@ func checkNarrowedProjectRoot(
 	// profiles itself to the file the caller named, and two processes writing one file leave neither profile whole
 	// (#r33n96f).
 	arguments := childArguments(withoutValuedFlags(flags, []string{"directory", "tsconfig", "profile"}),
-		lintConfigFileName, false)
+		lintConfigurationFileName, false)
 	if given["profile"] && flagValue("profile") != "" {
 		arguments = append(arguments, "--profile",
 			contractProfilePath(location.WorkingDirectory, flagValue("profile"), "project"))

@@ -38,7 +38,7 @@ const structureOptionalWideningOptions = `{"uncheckedMembers":[` +
 
 // The set names @types/react's propTypes to adamic/no-optional-widening by declaration and version (#7eb8tyg), so
 // the library's files and the project's own get the rule at error with the same option.
-func TestStructureLeavesPropTypesToNoOptionalWideningByDeclaration(test *testing.T) {
+func TestStructureLeavesPropertyTypesToNoOptionalWideningByDeclaration(test *testing.T) {
 	test.Parallel()
 	loaded, directory := loadStructureProject(test, `{"extends": "cohere:system-inc/structure"}`)
 	for _, file := range []string{

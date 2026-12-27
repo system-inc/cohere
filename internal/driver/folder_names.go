@@ -335,8 +335,8 @@ func outermostFolders(findings []folderFinding) []folderFinding {
 // A chain that does not load is the run's failure, named, never an off: a Go or Swift project's run never loads the
 // TypeScript chain, so a root of only those, its settings refused and a docs/ in it, read green (#zyq63kk, proven
 // on a scratch Go module before this failed closed).
-func folderCheckSeverities(root string, lintConfigFileName string) (map[string]settings.Severity, error) {
-	settingsPath := lintConfigFileName
+func folderCheckSeverities(root string, lintConfigurationFileName string) (map[string]settings.Severity, error) {
+	settingsPath := lintConfigurationFileName
 	if settingsPath == "" {
 		governingFile, governingSettingsFileError := governingSettingsFile(root)
 		if governingSettingsFileError != nil {
@@ -401,7 +401,7 @@ func namesOnlyTheRoot(arguments []string, base string, root string) bool {
 //
 // Mutates: invocation why the run's folder check judged nothing is the run's gap, said by its summary
 func noteFolderCheckSkipped(invocation *cohereInvocation, location projectLocation) error {
-	severities, folderCheckSeveritiesError := folderCheckSeverities(location.Root, location.LintConfigFileName)
+	severities, folderCheckSeveritiesError := folderCheckSeverities(location.Root, location.LintConfigurationFileName)
 	if folderCheckSeveritiesError != nil {
 		return folderCheckSeveritiesError
 	}

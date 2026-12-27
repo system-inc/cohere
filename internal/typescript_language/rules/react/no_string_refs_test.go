@@ -707,17 +707,17 @@ func TestNoStringRefsMessagesReadCorrectly(test *testing.T) {
 	if messageThisRefsDeprecated.Id != "thisRefsDeprecated" {
 		test.Errorf("this.refs message id is %q", messageThisRefsDeprecated.Id)
 	}
-	if messageStringInRefDeprecated.Id != "stringInRefDeprecated" {
-		test.Errorf("string ref message id is %q", messageStringInRefDeprecated.Id)
+	if messageStringInReferenceDeprecated.Id != "stringInRefDeprecated" {
+		test.Errorf("string ref message id is %q", messageStringInReferenceDeprecated.Id)
 	}
-	if messageThisRefsDeprecated.Description == messageStringInRefDeprecated.Description {
+	if messageThisRefsDeprecated.Description == messageStringInReferenceDeprecated.Description {
 		test.Error("the two judgments render the same description, so a reader cannot tell them apart")
 	}
 	// The description says why the code is wrong rather than restating the rule name, so it must
 	// not simply be the rule name back again.
 	for _, message := range []string{
 		messageThisRefsDeprecated.Description,
-		messageStringInRefDeprecated.Description,
+		messageStringInReferenceDeprecated.Description,
 	} {
 		if len(message) < 60 || !strings.Contains(message, "React 19") {
 			test.Errorf("description does not explain the removal: %q", message)

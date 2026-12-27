@@ -138,7 +138,7 @@ var (
 		`+)\(`)
 )
 
-var valueParamsAtRuleNames = map[string]bool{
+var valueParametersAtRuleNames = map[string]bool{
 	"namespace":    true,
 	"supports":     true,
 	"if":           true,
@@ -391,7 +391,7 @@ func parseNestedCss(node *estree.Node, options *parseOptions) *estree.Node {
 			return node
 		}
 
-		if valueParamsAtRuleNames[name] {
+		if valueParametersAtRuleNames[name] {
 			// Remove unnecessary spaces in SCSS variable arguments
 			// Move spaces after the `...`, so we can keep the range correct
 			if match := scssVariableArgumentsPattern.FindStringSubmatchIndex(parameters); match != nil {

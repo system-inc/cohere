@@ -942,7 +942,7 @@ func TestIdDenylistImportAttributeKeysStopAtTheImportCall(test *testing.T) {
 	}
 }
 
-// TestIdDenylistDecoderAcceptsTheConfigLayersShape pins the wire contract, which every other
+// TestIdDenylistDecoderAcceptsTheConfigurationLayersShape pins the wire contract, which every other
 // fixture in this file bypasses.
 //
 // Fixtures reach the decoder with bytes the test built. The config layer hands a list rule every
@@ -951,7 +951,7 @@ func TestIdDenylistImportAttributeKeysStopAtTheImportCall(test *testing.T) {
 // dry run and, once a bare string was accepted to stop the error, silently denied one name of three.
 //
 // These rows are the shapes the config layer delivers, and the ones it must not be read as.
-func TestIdDenylistDecoderAcceptsTheConfigLayersShape(test *testing.T) {
+func TestIdDenylistDecoderAcceptsTheConfigurationLayersShape(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {

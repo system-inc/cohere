@@ -244,17 +244,17 @@ func main() {
 		}
 
 		// External packages should have no function bodies (except for wrappers).
-		isExt := irPackage != mainPackage
+		isExtension := irPackage != mainPackage
 
 		// init()
-		if isExt && !isEmpty(irPackage.Function("init")) {
+		if isExtension && !isEmpty(irPackage.Function("init")) {
 			test.Errorf("external package %s has non-empty init", irPackage.Types.Path())
 		}
 
 		for _, mem := range irPackage.Members() {
 			if mem, ok := mem.(*intermediate_representation.Function); ok {
 				// Functions at package level.
-				if isExt && !isEmpty(mem) {
+				if isExtension && !isEmpty(mem) {
 					test.Errorf("external function %s is non-empty", mem)
 				}
 			}

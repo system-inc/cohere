@@ -128,7 +128,7 @@ func Compilation(ruleContext rule.Context, program rule.Program, node *ast.Node)
 
 	root := utilsreact.CompilationRootOf(node)
 	if root == nil {
-		if callback := utilsreact.MemoOrForwardRefCallbackOf(node); callback != nil {
+		if callback := utilsreact.MemoOrForwardReferenceCallbackOf(node); callback != nil {
 			sourceFile := ast.GetSourceFileOfNode(callback)
 			return undecidedCompilation(callback, "a callback handed to `memo` or `forwardRef`, which upstream "+
 				"compiles and the port's infer-mode gate doesn't reach, so no validator of the port's judged it",

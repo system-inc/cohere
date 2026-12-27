@@ -12,7 +12,7 @@ import (
 // #znqn563). Zero config is a missing settings file, and the run declared the file as an input it read, so recording
 // stat'ed a file that was not there and refused the whole record: no zero-config project ever replayed. The file is an
 // input by its absence, since creating one changes what runs.
-func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T) {
+func TestAZeroConfigurationProjectReplaysAndNoticesASettingsFileCreated(test *testing.T) {
 	test.Parallel()
 	for _, created := range []struct {
 		name     string

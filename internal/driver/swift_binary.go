@@ -146,7 +146,14 @@ func runSwiftProject(
 		}
 	}
 	if runError == nil {
-		declareSwiftRunCacheInputs(invocation, run, exitCode, location.LintConfigFileName, binaryPath, binaryChoice)
+		declareSwiftRunCacheInputs(
+			invocation,
+			run,
+			exitCode,
+			location.LintConfigurationFileName,
+			binaryPath,
+			binaryChoice,
+		)
 	}
 	return runEnd{exitCode: exitCode}, runError
 }

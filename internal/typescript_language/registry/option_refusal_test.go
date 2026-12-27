@@ -280,10 +280,10 @@ var nestedOptionCases = []nestedOptionCase{
 func TestTheShoutingRuleRefusesAnAllowList(test *testing.T) {
 	test.Parallel()
 	const shoutingRule = "nexus/consistency-no-shouting"
-	if _, decodeError := optionsThroughTheConfigLayer(test, shoutingRule, `"error"`); decodeError != nil {
+	if _, decodeError := optionsThroughTheConfigurationLayer(test, shoutingRule, `"error"`); decodeError != nil {
 		test.Fatalf("%s refused a bare severity, so the refusal below proves nothing: %v", shoutingRule, decodeError)
 	}
-	_, decodeError := optionsThroughTheConfigLayer(test, shoutingRule, `["error", {"allow": ["WIDGET"]}]`)
+	_, decodeError := optionsThroughTheConfigurationLayer(test, shoutingRule, `["error", {"allow": ["WIDGET"]}]`)
 	if decodeError == nil {
 		test.Fatalf("%s loaded an `allow` list, a per-project vocabulary the ruling removed", shoutingRule)
 	}
@@ -302,7 +302,7 @@ func TestTheEnvironmentVariableRuleRefusesAnEntryThatIsNoName(test *testing.T) {
 	test.Parallel()
 	const environmentVariableRule = "nexus/correctness-require-environment-variable"
 	valid := `["error", {"buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "_private2"]}]`
-	if _, decodeError := optionsThroughTheConfigLayer(test, environmentVariableRule, valid); decodeError != nil {
+	if _, decodeError := optionsThroughTheConfigurationLayer(test, environmentVariableRule, valid); decodeError != nil {
 		test.Fatalf("%s refused a list of valid names, so the refusals below prove nothing: %v",
 			environmentVariableRule, decodeError)
 	}
@@ -319,7 +319,7 @@ func TestTheEnvironmentVariableRuleRefusesAnEntryThatIsNoName(test *testing.T) {
 		test.Run(refusedCase.name, func(test *testing.T) {
 			test.Parallel()
 			value := `["error", {"buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", ` + refusedCase.entry + `]}]`
-			_, decodeError := optionsThroughTheConfigLayer(test, environmentVariableRule, value)
+			_, decodeError := optionsThroughTheConfigurationLayer(test, environmentVariableRule, value)
 			if decodeError == nil {
 				test.Fatalf("%s loaded %s, which is no environment variable name", environmentVariableRule, value)
 			}

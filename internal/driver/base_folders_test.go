@@ -12,7 +12,8 @@ import (
 // package.json's base.workersFolder decides which imports base/boundary-no-module-worker-import judges, so it is an
 // input of the run cache (#eevvm2e): an edit naming another workers folder judges the files again, and the warm run
 // reports what the cold one does. Both ways a config is read are held: zero config, read after the build, and a config
-// naming its sets, read ahead of the build (lintConfigAhead), whose options are made again once the folders are read.
+// naming its sets, read ahead of the build (lintConfigurationAhead), whose options are made again once the folders
+// are read.
 func TestABaseWorkersFolderEditedJudgesAgain(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -35,7 +36,7 @@ func TestABaseWorkersFolderEditedJudgesAgain(test *testing.T) {
 				`"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off",`+
 				`"no-debugger":"error","no-var":"error","base/boundary-no-module-worker-import":"error"}}`))
 			if row.readAhead {
-				fixture.requireConfigReadAhead()
+				fixture.requireConfigurationReadAhead()
 			}
 			fixture.write("libraries/base/source/foundation/base/BaseWorkerRuntime.ts",
 				"export class BaseWorkerRuntime {}\n")

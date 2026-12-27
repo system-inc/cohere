@@ -41,7 +41,7 @@ func beginSwiftRunCache(invocation *cohereInvocation, location projectLocation) 
 	anchor := program.NewPathAnchor(location.Root)
 	facts := swiftRunCacheFacts(
 		anchor,
-		location.LintConfigFileName,
+		location.LintConfigurationFileName,
 		invocation.output.Style.color,
 		projectYieldFingerprint(invocation),
 		swiftBinaryChoice(invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable), invocation.provenance),

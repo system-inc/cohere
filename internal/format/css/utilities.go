@@ -40,9 +40,9 @@ var colorAdjusterFunctions = map[string]bool{
 	"hwba":       true,
 }
 
-// getPropOfDeclNode is upstream's function: the lowercased prop of the nearest css-decl, or "" (upstream's
+// getPropertyOfDeclNode is upstream's function: the lowercased prop of the nearest css-decl, or "" (upstream's
 // undefined, which every caller tests for truthiness; a prop is never empty).
-func getPropOfDeclNode(path *astPath) string {
+func getPropertyOfDeclNode(path *astPath) string {
 	declaration, found := path.FindAncestor(func(node *estree.Node) bool { return node.Type() == "css-decl" })
 	if !found {
 		return ""
@@ -204,7 +204,7 @@ func isTemplatePlaceholderNode(node *estree.Node) bool {
 	return strings.HasPrefix(node.String("name"), "prettier-placeholder")
 }
 
-func isTemplatePropNode(node *estree.Node) bool {
+func isTemplatePropertyNode(node *estree.Node) bool {
 	return strings.HasPrefix(node.String("prop"), "@prettier-placeholder")
 }
 

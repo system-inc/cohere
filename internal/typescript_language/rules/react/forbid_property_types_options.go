@@ -1,7 +1,7 @@
 package react
 
-// ForbidPropTypesOptions configures which prop types are refused and where they are looked for.
-type ForbidPropTypesOptions struct {
+// ForbidPropertyTypesOptions configures which prop types are refused and where they are looked for.
+type ForbidPropertyTypesOptions struct {
 	// Forbid is the list of prop type names to refuse. Absent means upstream's default of
 	// `any`, `array` and `object`; an explicitly empty list forbids nothing, which is a
 	// different thing and is why the wire field is a pointer.
@@ -15,9 +15,9 @@ type ForbidPropTypesOptions struct {
 }
 
 // forbiddenTypes returns the effective forbid list.
-func (options ForbidPropTypesOptions) forbiddenTypes() []string {
+func (options ForbidPropertyTypesOptions) forbiddenTypes() []string {
 	if options.Forbid == nil {
-		return forbidPropTypesDefaultForbid
+		return forbidPropertyTypesDefaultForbid
 	}
 	return *options.Forbid
 }

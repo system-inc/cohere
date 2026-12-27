@@ -22,7 +22,7 @@ type Climb struct {
 // refusedNames is the base name of each file whose presence in a directory the walk up refuses: settings by a name
 // cohere has retired, and Prettier config. A package.json is refused only for what it says.
 var refusedNames = func() []string {
-	names := slices.Clone(prettierConfigFiles)
+	names := slices.Clone(prettierConfigurationFiles)
 	for _, retired := range settings_file.Retired {
 		names = append(names, retired.OldName)
 	}

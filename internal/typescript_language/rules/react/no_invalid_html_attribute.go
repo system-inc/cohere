@@ -754,16 +754,16 @@ func noInvalidHtmlAttributeCheckCreateProperties(
 				continue
 			}
 			for _, element := range array.Elements.Nodes {
-				noInvalidHtmlAttributeCheckPropValue(ruleContext, element, attributeName, elementName)
+				noInvalidHtmlAttributeCheckPropertyValue(ruleContext, element, attributeName, elementName)
 			}
 			continue
 		}
 
-		noInvalidHtmlAttributeCheckPropValue(ruleContext, value, attributeName, elementName)
+		noInvalidHtmlAttributeCheckPropertyValue(ruleContext, value, attributeName, elementName)
 	}
 }
 
-// noInvalidHtmlAttributeCheckPropValue is upstream's `checkPropValidValue`.
+// noInvalidHtmlAttributeCheckPropertyValue is upstream's `checkPropValidValue`.
 //
 // Note what this does not do, and the difference from the JSX path is upstream's rather than a
 // simplification here: it looks the whole value up in the table rather than splitting it on
@@ -771,7 +771,7 @@ func noInvalidHtmlAttributeCheckCreateProperties(
 // `neverValid` naming the entire string, where the JSX spelling of the same value reports one
 // finding for the bad token alone. Corpus cases invalid[4] through invalid[8] pin both halves of
 // that asymmetry.
-func noInvalidHtmlAttributeCheckPropValue(
+func noInvalidHtmlAttributeCheckPropertyValue(
 	ruleContext rule.Context,
 	value *ast.Node,
 	attributeName string,

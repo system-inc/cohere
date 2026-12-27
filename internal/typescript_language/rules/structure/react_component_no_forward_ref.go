@@ -8,31 +8,40 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// messageNoForwardRefCallText is the rule's `noForwardRefCall` message, whose wording lives in
+// messageNoForwardReferenceCallText is the rule's `noForwardRefCall` message, whose wording lives in
 // `policy/messages/typescript/react-component-no-forward-ref.json`.
-var messageNoForwardRefCallText = policy.MessageOf("structure/react-component-no-forward-ref", "noForwardRefCall")
+var messageNoForwardReferenceCallText = policy.MessageOf("structure/react-component-no-forward-ref", "noForwardRefCall")
 
-// messageNoForwardRefCall is the finding, rendered when it is reported so the text comes from the
+// messageNoForwardReferenceCall is the finding, rendered when it is reported so the text comes from the
 // current catalog.
-func messageNoForwardRefCall() rule.Message {
-	return rule.Message{Id: messageNoForwardRefCallText.Id, Description: messageNoForwardRefCallText.Render(nil)}
+func messageNoForwardReferenceCall() rule.Message {
+	return rule.Message{
+		Id:          messageNoForwardReferenceCallText.Id,
+		Description: messageNoForwardReferenceCallText.Render(nil),
+	}
 }
 
-// messageNoForwardRefImportText is the rule's `noForwardRefImport` message, whose wording lives in
+// messageNoForwardReferenceImportText is the rule's `noForwardRefImport` message, whose wording lives in
 // `policy/messages/typescript/react-component-no-forward-ref.json`.
-var messageNoForwardRefImportText = policy.MessageOf("structure/react-component-no-forward-ref", "noForwardRefImport")
+var messageNoForwardReferenceImportText = policy.MessageOf(
+	"structure/react-component-no-forward-ref",
+	"noForwardRefImport",
+)
 
-// messageNoForwardRefImport is the finding, rendered when it is reported so the text comes from the
+// messageNoForwardReferenceImport is the finding, rendered when it is reported so the text comes from the
 // current catalog.
-func messageNoForwardRefImport() rule.Message {
-	return rule.Message{Id: messageNoForwardRefImportText.Id, Description: messageNoForwardRefImportText.Render(nil)}
+func messageNoForwardReferenceImport() rule.Message {
+	return rule.Message{
+		Id:          messageNoForwardReferenceImportText.Id,
+		Description: messageNoForwardReferenceImportText.Render(nil),
+	}
 }
 
-// forwardRefTypeNames are the React types that only exist to describe a forwardRef wrapper.
+// forwardReferenceTypeNames are the React types that only exist to describe a forwardRef wrapper.
 //
 // Flagged because they are how the wrapper survives a refactor: someone removes the forwardRef call
 // and leaves the annotation, and the type keeps the old shape alive in every consumer's editor.
-var forwardRefTypeNames = map[string]bool{
+var forwardReferenceTypeNames = map[string]bool{
 	"ForwardRefExoticComponent": true,
 	"ForwardedRef":              true,
 }
@@ -58,7 +67,7 @@ var ReactComponentNoForwardReference = rule.Rule[rule.NoOptions]{
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			ast.KindImportDeclaration: func(node *ast.Node) {
-				reportForwardRefImport(ruleContext, node)
+				reportForwardReferenceImport(ruleContext, node)
 			},
 
 			ast.KindCallExpression: func(node *ast.Node) {
@@ -70,11 +79,11 @@ var ReactComponentNoForwardReference = rule.Rule[rule.NoOptions]{
 				switch callee.Kind {
 				case ast.KindIdentifier:
 					if callee.Text() == "forwardRef" {
-						ruleContext.ReportNode(callee, messageNoForwardRefCall())
+						ruleContext.ReportNode(callee, messageNoForwardReferenceCall())
 					}
 				case ast.KindPropertyAccessExpression:
 					if react.IsNamespacedMember(callee, func(name string) bool { return name == "forwardRef" }) {
-						ruleContext.ReportNode(callee, messageNoForwardRefCall())
+						ruleContext.ReportNode(callee, messageNoForwardReferenceCall())
 					}
 				}
 			},
@@ -87,21 +96,21 @@ var ReactComponentNoForwardReference = rule.Rule[rule.NoOptions]{
 					return
 				}
 				if left.Kind == ast.KindIdentifier && left.Text() == "React" &&
-					right.Kind == ast.KindIdentifier && forwardRefTypeNames[right.Text()] {
-					ruleContext.ReportNode(node, messageNoForwardRefCall())
+					right.Kind == ast.KindIdentifier && forwardReferenceTypeNames[right.Text()] {
+					ruleContext.ReportNode(node, messageNoForwardReferenceCall())
 				}
 			},
 		}
 	},
 }
 
-// reportForwardRefImport flags a named import of forwardRef from react, aliased or not.
+// reportForwardReferenceImport flags a named import of forwardRef from react, aliased or not.
 //
 // The alias is deliberately not what is tested. `import { forwardRef as wrap }` imports the same
 // function under another name, so the imported name is what decides and the local name is what the
 // call arm would have to have resolved. Reporting the specifier rather than the whole statement
 // keeps the finding on the one name at fault when several are imported together.
-func reportForwardRefImport(ruleContext rule.Context, node *ast.Node) {
+func reportForwardReferenceImport(ruleContext rule.Context, node *ast.Node) {
 	declaration := node.AsImportDeclaration()
 	if declaration.ModuleSpecifier == nil || !ast.IsStringLiteralLike(declaration.ModuleSpecifier) {
 		return
@@ -120,7 +129,7 @@ func reportForwardRefImport(ruleContext rule.Context, node *ast.Node) {
 		if imports.ImportedNameOf(element) == "forwardRef" {
 			// The specifier node rather than the local name, so an aliased import blames the whole
 			// `forwardRef as forward` rather than just the alias.
-			ruleContext.ReportNode(element, messageNoForwardRefImport())
+			ruleContext.ReportNode(element, messageNoForwardReferenceImport())
 		}
 	}
 }

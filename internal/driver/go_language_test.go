@@ -25,11 +25,11 @@ func typedTrue(string) string { return "true" }
 // goTestLocation is a Go module root with a lint config named on the command line.
 func goTestLocation(root string) projectLocation {
 	return projectLocation{
-		Root:               root,
-		Kind:               projectKindGoModule,
-		LintConfigFileName: filepath.Join(root, "Settings.json"),
-		ArgumentBase:       root,
-		WorkingDirectory:   root,
+		Root:                      root,
+		Kind:                      projectKindGoModule,
+		LintConfigurationFileName: filepath.Join(root, "Settings.json"),
+		ArgumentBase:              root,
+		WorkingDirectory:          root,
 	}
 }
 

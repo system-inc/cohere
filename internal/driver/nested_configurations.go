@@ -181,11 +181,11 @@ func attachNestedConfigurations(
 			continue
 		}
 		where := projectLocation{
-			Root:               directory,
-			Kind:               location.Kind,
-			LintConfigFileName: governing.File,
-			EnclosingRoot:      location.Root,
-			WorkingDirectory:   location.WorkingDirectory,
+			Root:                      directory,
+			Kind:                      location.Kind,
+			LintConfigurationFileName: governing.File,
+			EnclosingRoot:             location.Root,
+			WorkingDirectory:          location.WorkingDirectory,
 		}
 		nested, loadError, isRead := ahead.take(where)
 		if !isRead {
@@ -385,9 +385,9 @@ func nestedRuleOptions(
 // loaded it with.
 func nestedLocation(repository settings.NestedRepository, enclosingRoot string) projectLocation {
 	return projectLocation{
-		Root:               repository.Directory,
-		LintConfigFileName: repository.SettingsFile,
-		EnclosingRoot:      enclosingRoot,
+		Root:                      repository.Directory,
+		LintConfigurationFileName: repository.SettingsFile,
+		EnclosingRoot:             enclosingRoot,
 	}
 }
 

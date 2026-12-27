@@ -33,8 +33,9 @@ type runPipeline struct {
 	contentPackOpened time.Duration
 	// graphTiming is what the build was made of, nil unless `--timing` asked.
 	graphTiming *program.GraphTiming
-	// lintAhead is the settings read beside the build, when they need nothing from the program. See lintConfigAhead.
-	lintAhead *lintConfigAhead
+	// lintAhead is the settings read beside the build, when they need nothing from the program. See
+	// lintConfigurationAhead.
+	lintAhead *lintConfigurationAhead
 
 	// lintScope is what the run checks, and writeScope what it may write, which nothing widens.
 	lintScope  formatScope
@@ -94,7 +95,7 @@ func (pipeline *runPipeline) build(
 	// project files empty, and every use below is on a path `--format-only` does not take.
 
 	// Read beside the build rather than after it, when the config needs nothing from the program. See
-	// lintConfigAhead.
+	// lintConfigurationAhead.
 
 	if options.formatOnly {
 		// The run cache records a run only once its inputs are declared. The format walk declares its own
@@ -103,7 +104,7 @@ func (pipeline *runPipeline) build(
 		declareRunCacheInputs(invocation)
 	} else {
 		if options.runFix || options.runLint {
-			pipeline.lintAhead = startLintConfigAhead(invocation, location)
+			pipeline.lintAhead = startLintConfigurationAhead(invocation, location)
 			startNestedSettingsAhead(invocation, location)
 		}
 		buildStart := time.Now()

@@ -35,7 +35,7 @@ func resolveBlockMap(composition *composeContext, bm *cst.Token, onError onError
 	for _, collItem := range bm.Items {
 		start, key, sep, value := collItem.Start, collItem.Key, collItem.Sep, collItem.Value
 		// key properties
-		keyProperties := resolveProperties(start, resolvePropsOptions{
+		keyProperties := resolveProperties(start, resolvePropertiesOptions{
 			indicator:      "explicit-key-ind",
 			next:           keyOrFirstSep(key, sep),
 			offset:         offset,
@@ -98,7 +98,7 @@ func resolveBlockMap(composition *composeContext, bm *cst.Token, onError onError
 			onError(errorOffset(keyStart), "DUPLICATE_KEY", "Map keys must be unique", false)
 		}
 		// value properties
-		valueProperties := resolveProperties(sepOrEmpty(sep), resolvePropsOptions{
+		valueProperties := resolveProperties(sepOrEmpty(sep), resolvePropertiesOptions{
 			indicator:      "map-value-ind",
 			next:           value,
 			offset:         keyNode.Range[2],
@@ -209,7 +209,7 @@ func resolveBlockSequence(composition *composeContext, bs *cst.Token, onError on
 	commentEnd, commentEndSet := 0, false
 	for _, item := range bs.Items {
 		start, value := item.Start, item.Value
-		properties := resolveProperties(start, resolvePropsOptions{
+		properties := resolveProperties(start, resolvePropertiesOptions{
 			indicator:      "seq-item-ind",
 			next:           value,
 			offset:         offset,
@@ -290,7 +290,7 @@ func resolveFlowCollection(composition *composeContext, fc *cst.Token, onError o
 	for index := 0; index < len(fc.Items); index++ {
 		collItem := fc.Items[index]
 		start, key, sep, value := collItem.Start, collItem.Key, collItem.Sep, collItem.Value
-		properties := resolveProperties(start, resolvePropsOptions{
+		properties := resolveProperties(start, resolvePropertiesOptions{
 			flow:           fcName,
 			indicator:      "explicit-key-ind",
 			next:           keyOrFirstSep(key, sep),
@@ -396,7 +396,7 @@ func resolveFlowCollection(composition *composeContext, fc *cst.Token, onError o
 			}
 			composition.atKey = false
 			// value properties
-			valueProperties := resolveProperties(sepOrEmpty(sep), resolvePropsOptions{
+			valueProperties := resolveProperties(sepOrEmpty(sep), resolvePropertiesOptions{
 				flow:           fcName,
 				indicator:      "map-value-ind",
 				next:           value,

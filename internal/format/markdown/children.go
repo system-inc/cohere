@@ -70,10 +70,10 @@ func shouldPrePrintDoubleHardline(path *astPath, options *options) bool {
 	isInTightListItem := parent.NodeType == "listItem" &&
 		(node.NodeType == "list" || !printing.CallParent(path, isLooseListItemAt, 0))
 	isPreviousNodeFormatIgnore := isFormatIgnore(previous) == printing.FormatIgnoreNext
-	isBlockHtmlWithoutBlankLineBetweenPrevHtml := node.NodeType == "html" &&
+	isBlockHtmlWithoutBlankLineBetweenPreviousHtml := node.NodeType == "html" &&
 		previous.NodeType == "html" &&
 		previous.Position.End.Line+1 == node.Position.Start.Line
-	isBlockHtmlWithoutBlankLineBetweenPrevParagraph := node.NodeType == "html" &&
+	isBlockHtmlWithoutBlankLineBetweenPreviousParagraph := node.NodeType == "html" &&
 		previous.NodeType == "paragraph" &&
 		previous.Position.End.Line+1 == node.Position.Start.Line
 	isHtmlDirectAfterListItem := node.NodeType == "html" &&
@@ -84,8 +84,8 @@ func shouldPrePrintDoubleHardline(path *astPath, options *options) bool {
 	return !(isSiblingNode ||
 		isInTightListItem ||
 		isPreviousNodeFormatIgnore ||
-		isBlockHtmlWithoutBlankLineBetweenPrevHtml ||
-		isBlockHtmlWithoutBlankLineBetweenPrevParagraph ||
+		isBlockHtmlWithoutBlankLineBetweenPreviousHtml ||
+		isBlockHtmlWithoutBlankLineBetweenPreviousParagraph ||
 		isHtmlDirectAfterListItem)
 }
 

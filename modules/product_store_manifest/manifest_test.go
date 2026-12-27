@@ -179,7 +179,7 @@ func TestEncodeWritesTheFormatsBytes(test *testing.T) {
 
 // The ref's body is the sha256 of the encoded bytes: the digest of Encode's output is the sum of the
 // golden file, taken outside Go, for the fixture and for the empty product.
-func TestTheRefNamesTheSumOfTheFormatsBytes(test *testing.T) {
+func TestTheReferenceNamesTheSumOfTheFormatsBytes(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
 		manifest product_store_manifest.Manifest

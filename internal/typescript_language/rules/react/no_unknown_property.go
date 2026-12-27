@@ -912,7 +912,7 @@ var noUnknownPropertyNames = []string{
 //
 // Three of the four interpolate, so a message-id assertion cannot see what the format string
 // computed and the fixtures assert rendered text as well.
-func noUnknownPropertyInvalidPropOnTag(name string, tagName string, allowedTags []string) rule.Message {
+func noUnknownPropertyInvalidPropertyOnTag(name string, tagName string, allowedTags []string) rule.Message {
 	return rule.Message{
 		Id: "invalidPropOnTag",
 		Description: fmt.Sprintf(
@@ -922,7 +922,7 @@ func noUnknownPropertyInvalidPropOnTag(name string, tagName string, allowedTags 
 	}
 }
 
-func noUnknownPropertyUnknownPropWithStandardName(name string, standardName string) rule.Message {
+func noUnknownPropertyUnknownPropertyWithStandardName(name string, standardName string) rule.Message {
 	return rule.Message{
 		Id:          "unknownPropWithStandardName",
 		Description: fmt.Sprintf("Unknown property '%s' found, use '%s' instead", name, standardName),
@@ -1326,7 +1326,7 @@ var NoUnknownProperty = rule.Rule[NoUnknownPropertyOptions]{
 							}
 						}
 						if !allowed && noUnknownPropertyIsReactDomElement(ruleContext, tag.NameNode) {
-							ruleContext.ReportNode(node, noUnknownPropertyInvalidPropOnTag(
+							ruleContext.ReportNode(node, noUnknownPropertyInvalidPropertyOnTag(
 								actualName, tag.Name, allowedTags))
 						}
 						return
@@ -1347,7 +1347,7 @@ var NoUnknownProperty = rule.Rule[NoUnknownPropertyOptions]{
 					// node alone and not the whole attribute, so the value survives untouched.
 					nameNode := node.AsJsxAttribute().Name()
 					ruleContext.ReportNodeWithFixes(node,
-						noUnknownPropertyUnknownPropWithStandardName(actualName, standardName),
+						noUnknownPropertyUnknownPropertyWithStandardName(actualName, standardName),
 						rule.ReplaceRange(rule.TokenRange(ruleContext.SourceFile, nameNode), standardName))
 					return
 				}

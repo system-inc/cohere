@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// TestRefCurrentReadsTruncateToTheirRoot pins that `.current` is not a dependency.
+// TestReferenceCurrentReadsTruncateToTheirRoot pins that `.current` is not a dependency.
 //
 // Upstream's `visitDependency` truncates such a path to empty with the comment "ref.current access
 // is not a valid dep" (`PropagateScopeDependenciesHIR.ts:536`). A scope must depend on the ref
@@ -27,7 +27,7 @@ import (
 // parameter is deliberately untyped -- "maybe" a ref. Upstream compiles it with no error and a bare
 // `maybeRef` dependency; before this, our nested-function walk produced `maybeRef.current` and the
 // comparison reported a `RefAccessDifference` against the source's `[maybeRef]`.
-func TestRefCurrentReadsTruncateToTheirRoot(test *testing.T) {
+func TestReferenceCurrentReadsTruncateToTheirRoot(test *testing.T) {
 	test.Parallel()
 
 	for _, testCase := range []struct {

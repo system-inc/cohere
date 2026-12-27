@@ -69,8 +69,8 @@ type locationRequest struct {
 	ConfigurationFileName      string
 	ConfigurationFileNameGiven bool
 
-	LintConfigFileName      string
-	LintConfigFileNameGiven bool
+	LintConfigurationFileName      string
+	LintConfigurationFileNameGiven bool
 }
 
 // locateProject decides the project root and resolves every path the run uses against it.
@@ -135,15 +135,17 @@ func locateProject(request locationRequest) (projectLocation, error) {
 
 	location.resolveRoot()
 
-	location.LintConfigFileNameGiven = request.LintConfigFileNameGiven
-	if request.LintConfigFileNameGiven {
-		location.LintConfigFileName = location.placedUnderRoot(absoluteFrom(base, request.LintConfigFileName))
+	location.LintConfigurationFileNameGiven = request.LintConfigurationFileNameGiven
+	if request.LintConfigurationFileNameGiven {
+		location.LintConfigurationFileName = location.placedUnderRoot(
+			absoluteFrom(base, request.LintConfigurationFileName),
+		)
 	} else {
 		governingFile, governingSettingsFileError := governingSettingsFile(location.Root)
 		if governingSettingsFileError != nil {
 			return projectLocation{}, governingSettingsFileError
 		}
-		location.LintConfigFileName = governingFile
+		location.LintConfigurationFileName = governingFile
 	}
 	return location, nil
 }

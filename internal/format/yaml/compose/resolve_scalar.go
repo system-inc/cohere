@@ -209,7 +209,7 @@ func doubleQuotedValue(source []uint16, onError func(rel int, code string, messa
 				} else if next == 'u' {
 					length = 4
 				}
-				result = append(result, parseCharCode(source, index+1, length, onError)...)
+				result = append(result, parseCharacterCode(source, index+1, length, onError)...)
 				index += length
 			} else {
 				raw := substr(source, index-1, 2)
@@ -263,7 +263,7 @@ func foldNewline(source []uint16, offset int) ([]uint16, int) {
 	return fold, foldedOffset
 }
 
-func parseCharCode(
+func parseCharacterCode(
 	source []uint16,
 	offset int,
 	length int,

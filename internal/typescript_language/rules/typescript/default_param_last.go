@@ -5,14 +5,14 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-var messageDefaultParamLastShouldBeLast = rule.Message{
+var messageDefaultParameterLastShouldBeLast = rule.Message{
 	Id: "shouldBeLast",
 	Description: "A parameter with a default sits before a parameter without one, so the default " +
 		"can never be taken without passing `undefined` explicitly at every call site. Move it " +
 		"after the required parameters, where omitting it is what selects the default.",
 }
 
-// DefaultParamLast flags a defaulted or optional parameter written before a required one.
+// DefaultParameterLast flags a defaulted or optional parameter written before a required one.
 //
 //	valid:   function foo(a: number, b = 1) {}
 //	valid:   function foo(a: number, b?: number, c = 1) {}
@@ -130,7 +130,7 @@ var messageDefaultParamLastShouldBeLast = rule.Message{
 // corpus plus twelve added cases. The corpus writes no accessor at all, so nothing in it could see
 // the arms being deleted, and the reasoning that would have justified deleting them was the wrong
 // half of a grammar-versus-parser distinction. Four fixtures pin it now.
-var DefaultParamLast = rule.Rule[rule.NoOptions]{
+var DefaultParameterLast = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/default-param-last",
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		check := func(node *ast.Node) {
@@ -175,7 +175,7 @@ var DefaultParamLast = rule.Rule[rule.NoOptions]{
 				// The parameter's own token range already begins at its first modifier, which is
 				// what makes a parameter property span its `public` or `readonly` keyword the way
 				// upstream's outer TSParameterProperty node does.
-				ruleContext.ReportNode(parameter, messageDefaultParamLastShouldBeLast)
+				ruleContext.ReportNode(parameter, messageDefaultParameterLastShouldBeLast)
 			}
 		}
 
