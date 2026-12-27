@@ -665,6 +665,7 @@ export type CohereRuleName =
     | 'sort-vars'
     | 'strict'
     | 'structure/boundary-no-project-theme-value'
+    | 'structure/consistency-require-api-hook-result-name'
     | 'structure/consistency-require-matching-file-name'
     | 'structure/consistency-require-organized-imports'
     | 'structure/import-require-react-namespace'
