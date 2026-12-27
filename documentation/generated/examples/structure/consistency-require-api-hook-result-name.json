@@ -1,0 +1,25 @@
+{
+    "rule": "structure/consistency-require-api-hook-result-name",
+    "firing": {
+        "file": "source/Panel.tsx",
+        "source": "import useCounted, { loadApiRead, useApi, useApiary, useApiInfiniteScroll, useApiPage, useApiRead, useApiReads, useApiRead as useIt, useApiText, useApiWrite, userApiRead, useShelf, useShelfApiWrite, useSuspenseApiRead } from './Hooks';\nimport * as hooks from './Hooks';\nimport { useShelfThing } from './Barrel';\nimport { Api, NewestApi, PlanApi, ShelfApi, ShelfApiReadFunction, shelves, SMSApi, SMSTextApi } from './Apis';\nexport const used = [useCounted, loadApiRead, useApi, useApiary, useApiInfiniteScroll, useApiPage, useApiRead, useApiReads, useIt, useApiText, useApiWrite, userApiRead, useShelf, useShelfApiWrite, useSuspenseApiRead, hooks, useShelfThing, Api, NewestApi, PlanApi, ShelfApi, ShelfApiReadFunction, shelves, SMSApi, SMSTextApi];\nexport function Panel() {\n    var wrong = useApiRead(ShelfApi.Read);\n    return wrong;\n}\n",
+        "findings": [
+            {
+                "line": 7,
+                "column": 9,
+                "endLine": 7,
+                "endColumn": 14,
+                "messageId": "requireFunctionName",
+                "message": "`wrong` holds what `useApiRead` returns for `ShelfApi.Read`, so it is named `shelfApiRead`: the function, then what the hook does with it. A reader then sees at every use which function it is. The name may begin with more, as `firstShelfApiRead` does, which tells two of one function apart.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "import useCounted, { loadApiRead, useApi, useApiary, useApiInfiniteScroll, useApiPage, useApiRead, useApiReads, useApiRead as useIt, useApiText, useApiWrite, userApiRead, useShelf, useShelfApiWrite, useSuspenseApiRead } from './Hooks';\nimport * as hooks from './Hooks';\nimport { useShelfThing } from './Barrel';\nimport { Api, NewestApi, PlanApi, ShelfApi, ShelfApiReadFunction, shelves, SMSApi, SMSTextApi } from './Apis';\nexport const used = [useCounted, loadApiRead, useApi, useApiary, useApiInfiniteScroll, useApiPage, useApiRead, useApiReads, useIt, useApiText, useApiWrite, userApiRead, useShelf, useShelfApiWrite, useSuspenseApiRead, hooks, useShelfThing, Api, NewestApi, PlanApi, ShelfApi, ShelfApiReadFunction, shelves, SMSApi, SMSTextApi];\nexport function Panel() {\n    var shelfApiRead = useApiRead(ShelfApi.Read);\n    return shelfApiRead;\n}\n"
+    },
+    "clean": {
+        "file": "source/Panel.tsx",
+        "source": "import useCounted, { loadApiRead, useApi, useApiary, useApiInfiniteScroll, useApiPage, useApiRead, useApiReads, useApiRead as useIt, useApiText, useApiWrite, userApiRead, useShelf, useShelfApiWrite, useSuspenseApiRead } from './Hooks';\nimport * as hooks from './Hooks';\nimport { useShelfThing } from './Barrel';\nimport { Api, NewestApi, PlanApi, ShelfApi, ShelfApiReadFunction, shelves, SMSApi, SMSTextApi } from './Apis';\nexport const used = [useCounted, loadApiRead, useApi, useApiary, useApiInfiniteScroll, useApiPage, useApiRead, useApiReads, useIt, useApiText, useApiWrite, userApiRead, useShelf, useShelfApiWrite, useSuspenseApiRead, hooks, useShelfThing, Api, NewestApi, PlanApi, ShelfApi, ShelfApiReadFunction, shelves, SMSApi, SMSTextApi];\nexport function Panel() {\n    var shelfApiRead = useApiRead(ShelfApi.Read);\n    return shelfApiRead;\n}\n"
+    },
+    "assertedMessageIds": ["requireFunctionName"],
+    "assertsFix": true
+}

@@ -708,6 +708,12 @@
         "reason": "Structure's Tailwind theme map has no Swift counterpart."
     },
     {
+        "typeScriptRule": "structure/consistency-require-api-hook-result-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "The hooks it reads are React's and the functions Nexus's, which are TypeScript; Swift code has neither."
+    },
+    {
         "typeScriptRule": "structure/consistency-require-matching-file-name",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/consistency-require-matching-file-name",

@@ -132,4 +132,53 @@ var structureShapesClaimRows = []shapesClaimRow{
 				"\treturn <b>{properties.size}</b>;\n}\n",
 		},
 	},
+	// Whether a hook is an Api's is the name it is declared by, which only its own file says.
+	{
+		rule:  "structure/consistency-require-api-hook-result-name",
+		files: apiHookClaimFiles("useShelfApiRead", "ApiReadFunction"), judged: "Panel.tsx",
+		edited: map[string]string{"Hooks.ts": apiHookClaimHooks("useShelfThing")},
+	},
+	// Whether it is given one of Nexus's functions is the class that function is made of, two files away.
+	{
+		rule:  "structure/consistency-require-api-hook-result-name",
+		files: apiHookClaimFiles("useShelfApiRead", "ApiReadFunction"), judged: "Panel.tsx",
+		edited: map[string]string{"Functions.ts": apiHookClaimFunctions("PlainFunction")},
+	},
+	// The older rule on a hook's result leaves the variables that rule judges, so it reads the same two declarations.
+	{
+		rule:  "structure/react-hook-require-result-naming",
+		files: apiHookClaimFiles("useShelfThing", "ApiReadFunction"), judged: "Panel.tsx",
+		edited: map[string]string{"Hooks.ts": apiHookClaimHooks("useShelfApiRead")},
+	},
+	{
+		rule:  "structure/react-hook-require-result-naming",
+		files: apiHookClaimFiles("useShelfApiRead", "PlainFunction"), judged: "Panel.tsx",
+		edited: map[string]string{"Functions.ts": apiHookClaimFunctions("ApiReadFunction")},
+	},
+}
+
+// apiHookClaimFiles is a page holding what a hook returns for an Api's function, with the hook declared by hook and the
+// function made of class.
+func apiHookClaimFiles(hook string, class string) map[string]string {
+	return map[string]string{
+		"tsconfig.json": fingerprintRowConfiguration,
+		"Functions.ts":  apiHookClaimFunctions(class),
+		"Hooks.ts":      apiHookClaimHooks(hook),
+		"Apis.ts": "import { make } from './Functions';\n// What a shelf can do.\n" +
+			"export const ShelfApi = { Read: make() };\n",
+		"Panel.tsx": "import { useShelf } from './Hooks';\nimport { ShelfApi } from './Apis';\n" +
+			"export function Panel() {\n\tconst widget = useShelf(ShelfApi.Read);\n\treturn widget;\n}\n",
+	}
+}
+
+// apiHookClaimFunctions is a file whose make returns a class of the name given.
+func apiHookClaimFunctions(class string) string {
+	return "export const shop = 'corner';\n// A request that only reads.\nexport class " + class +
+		" {\n\treadonly isRead = true;\n}\nexport const make = () => new " + class + "();\n"
+}
+
+// apiHookClaimHooks is a file that declares a hook by the name given and exports it as useShelf.
+func apiHookClaimHooks(hook string) string {
+	return "export const shop = 'corner';\n// What a shelf holds.\nfunction " + hook +
+		"(given: object): string {\n\treturn String(given);\n}\nexport { " + hook + " as useShelf };\n"
 }
