@@ -85,6 +85,9 @@ func declineRunCacheOnTypesThatRanOut(invocation *cohereInvocation, coverage pro
 	if slices.ContainsFunc(coverage.FilesCrashed, func(crash program.FileCrash) bool { return crash.InChecker }) {
 		declineRunCache(invocation, "TypeScript's checker crashed")
 	}
+	if slices.ContainsFunc(coverage.FilesCrashed, func(crash program.FileCrash) bool { return crash.IsHidden }) {
+		declineRunCache(invocation, "its saved types hid an error")
+	}
 }
 
 // whereTypesRanOut says where TypeScript's checker gave up: a type in the first of files, named from root, and how many

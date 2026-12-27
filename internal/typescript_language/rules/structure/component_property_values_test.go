@@ -244,10 +244,10 @@ func TestAComponentMayTakeMoreThanTheThemeItImports(test *testing.T) {
 	expectThemeJudgment(test, files, dayFolder+"Row.tsx", []string{"Weekday"}, []string{})
 }
 
-// Letting a value through leaves the types of the callback around it to whoever asks for them, as judging a dotted tag
-// does. The checker gives the type an attribute is held to by resolving the whole element, `label={slot.live}`
-// included, and the last case holds this shape to losing a type that way.
-func TestLettingAValueThroughSettlesNoType(test *testing.T) {
+// No question about an element whose value is let through moves a type in the callback around it, as none about a
+// dotted tag does. The checker gives the type an attribute is held to by resolving the whole element,
+// `label={slot.live}` included, which in a file nobody checked would settle `slot` too early.
+func TestNoQuestionAboutAnAttributeMovesAType(test *testing.T) {
 	test.Parallel()
 	source := "import { Tag } from '../tags/Tag';\n" +
 		"declare namespace JSX { interface Element { kind: 'e' } }\n" +
@@ -268,8 +268,8 @@ func TestLettingAValueThroughSettlesNoType(test *testing.T) {
 	unasked := typesAfter("nothing asked first", func(rule.Context, *ast.Node) {
 		// Nothing, which is what the other runs are held to.
 	})
-	if !strings.Contains(unasked, "live: unknown") {
-		test.Fatalf("nothing in the callback is unknown, so there is nothing to lose:\n%s", unasked)
+	if !strings.Contains(unasked, "live: ") {
+		test.Fatalf("the names in the callback were never asked about:\n%s", unasked)
 	}
 	judged := typesAfter("the rule first", func(ruleContext rule.Context, element *ast.Node) {
 		judgeSelfClosing(test, ruleContext, element)
@@ -284,7 +284,7 @@ func TestLettingAValueThroughSettlesNoType(test *testing.T) {
 			}
 		}
 	})
-	if askedWhole == unasked {
-		test.Error("asking what the attribute is held to changes no type here, so this shape proves nothing")
+	if askedWhole != unasked {
+		test.Errorf("after the attribute was asked about the types are\n%s\nand without it\n%s", askedWhole, unasked)
 	}
 }

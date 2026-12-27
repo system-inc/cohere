@@ -15,6 +15,16 @@ func (graph *Graph) noteChecked(all bool, files ...*ast.SourceFile) {
 	}
 }
 
+// replaysAsClean reports whether the run took it from the last that sourceFile has no type error.
+func (graph *Graph) replaysAsClean(sourceFile *ast.SourceFile) bool {
+	if graph.typesPlan == nil {
+		return false
+	}
+	name := sourceFile.FileName().AsString()
+	_, isReplayed := graph.typesPlan.replayedFiles[name]
+	return isReplayed && len(graph.typesPlan.entries[name].Diagnostics) == 0
+}
+
 // groundOf is what the walk under way finds of sourceFile's types. A walk that makes the check has made it of each file
 // it wants before any rule runs.
 func (graph *Graph) groundOf(sourceFile *ast.SourceFile) typesGround {

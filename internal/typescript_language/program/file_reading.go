@@ -38,6 +38,8 @@ type fileReading struct {
 	callerContext context.Context
 	graph         *Graph
 	homeFiles     []*ast.SourceFile
+	// first has each file checked before it is read.
+	first *checkedFirst
 	// readerOf is the worker that reads each checker's files, for each checker some worker walks the files of.
 	readerOf map[*checker.Checker]int
 

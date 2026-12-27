@@ -294,6 +294,9 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 
 // lintCacheVersion is bumped whenever the format's meaning changes.
 //
+// 14: a file is type-checked on the checker that lints it before any rule asks. A version 13 entry may hold what a rule
+// was told by a checker that hadn't checked the file, a finding that isn't true or none where there is one (#ff74s5n).
+//
 // 13: an entry carries the digest of what each rule that keeps parts was answered, and the cache the key they were all
 // given under. A version 12 entry has none, and none replays such a rule.
 //
@@ -329,7 +332,7 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 // The encoding itself is no longer this version's business. The cache is the findings section of the
 // cache table (cache_table.go), encoded with gob behind the table's header, so a change to the encoded
 // shape moves cacheTableVersion. This one moves when what an entry means changes.
-const lintCacheVersion = 13
+const lintCacheVersion = 14
 
 // Lookup returns a file's cached entry, and whether the cache had a usable answer.
 //

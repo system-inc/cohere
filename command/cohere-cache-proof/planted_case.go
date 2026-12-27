@@ -43,6 +43,10 @@ type plantedCase struct {
 	// still is why the edit moves no cold answer, `still`: a control, held to stay one. Every other case's edit must
 	// move it, since a cache that replayed everything would pass a case that doesn't.
 	still string
+	// steady is why no cold run may give the stale answer either, `steady`. A step a cold run explains (walk.explain)
+	// passes in any other case, and here it differs: the case is about a rule whose answer moves from run to run, which
+	// some number of checkers always explains.
+	steady string
 	// open is the task of each hole this case shows that isn't closed yet, by the road it shows on: `open: <task> on
 	// <road>`, one line a road, since a hole can show on one road alone. Its difference is said and doesn't fail, and
 	// once the road agrees the mark itself fails, so it comes off with the fix. On every other road a difference fails.
@@ -123,6 +127,8 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 			read.directory = value
 		case "still":
 			read.still = value
+		case "steady":
+			read.steady = value
 		case "open", "empty":
 			mark, isSometimes := strings.CutSuffix(value, ", sometimes")
 			at := strings.LastIndex(mark, " on ")
@@ -153,8 +159,8 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 		case "environment":
 			read.environment = append(read.environment, value)
 		default:
-			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, shows, empty, types, "+
-				"moved, language and environment are the ones there are", name, setting)
+			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, steady, open, shows, "+
+				"empty, types, moved, language and environment are the ones there are", name, setting)
 		}
 	}
 	if (len(read.open) > 0) != (len(read.shows) > 0) {
@@ -496,6 +502,10 @@ func runPlantedRoads(
 //
 // Mutates: made its outcome, explanation and differences become what the case makes of them
 func (planted plantedCase) judge(made *step, by road) {
+	if planted.steady != "" && made.Outcome == outcomeExplained {
+		made.Outcome = outcomeDiffers
+		made.Differences = append(made.Differences, "no cold run may give the cached answer here: "+planted.steady)
+	}
 	if !by.cold.writes && made.ColdMoved == (planted.still != "") {
 		said := "the edit didn't move the cold answer, so the case proves nothing: say why under still, or plant " +
 			"another"
