@@ -77,6 +77,13 @@ var emptySuffixes = []string{"Result", "Data", "Value", "State", "Hook"}
 // rule is trying to catch a name that says nothing, not to enforce one spelling, and a narrow test
 // would report `watchEmail` for `useWatch`, which is better than `watch`.
 //
+// A variable that holds an Api hook's result is named for the function the hook is given, by
+// structure/consistency-require-api-hook-result-name, and this rule leaves it alone: for
+// `useShelfApiWrite(ShelfApi.Print)` that rule asks for `shelfPrintApiWrite`, and this one would ask for
+// `shelfApiWrite` at one end. Both ask apiHookResultOf whose a variable is. A rule can't see whether another is on, so
+// in a set that has this rule alone, base and base-library, nothing judges such a variable, and those sets are for code
+// that holds no pages.
+//
 // Three message ids for three different complaints about the same name, so the message says which
 // one applies rather than making a reader work out why their name was rejected.
 var ReactHookRequireResultNaming = rule.Rule[rule.NoOptions]{
@@ -84,6 +91,12 @@ var ReactHookRequireResultNaming = rule.Rule[rule.NoOptions]{
 	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
 	ProgramReads: rule.ReadsCompilerOptions,
 	NoListener:   rule.NoListenerAnswersInRun,
+
+	// Only a result about to be reported is asked whose it is (isLeftToApiHookRule), which reads the hook's declaration
+	// and the class of what it is given, in whatever file the imports lead to.
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
@@ -105,11 +118,25 @@ var ReactHookRequireResultNaming = rule.Rule[rule.NoOptions]{
 			if isRelatedHookResultName(result.variableName, result.hookName) {
 				continue
 			}
+			if isLeftToApiHookRule(ruleContext, result.node.Parent) {
+				continue
+			}
 			ruleContext.ReportNode(result.node, hookResultNamingMessage(result.variableName))
 		}
 
 		return nil
 	},
+}
+
+// isLeftToApiHookRule reports a variable structure/consistency-require-api-hook-result-name judges. With no checker
+// that rule judges nothing, and what looks like one of its variables is left alone here too, since the name this rule
+// would ask for is one that rule refuses as soon as there is a checker.
+func isLeftToApiHookRule(ruleContext rule.Context, declaration *ast.Node) bool {
+	if ruleContext.TypeChecker == nil {
+		return looksLikeApiHookResult(ruleContext, declaration)
+	}
+	_, isApiHookResult := apiHookResultOf(ruleContext, declaration)
+	return isApiHookResult
 }
 
 // hookResultBinding is one `const x = useThing()` binding.

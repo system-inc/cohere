@@ -453,6 +453,7 @@ var Rows = slices.Concat(
 	}),
 	inPackage(rulesPath+"structure", []rule.Stub{
 		{Name: "structure/boundary-no-project-theme-value"},
+		{Name: "structure/consistency-require-api-hook-result-name"},
 		{Name: "structure/consistency-require-matching-file-name"},
 		{Name: "structure/consistency-require-organized-imports"},
 		{Name: "structure/import-require-react-namespace"},
