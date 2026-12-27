@@ -1,0 +1,36 @@
+The settings turn on a rule, so `Parses.ts` should be reported, and `Row.ts` stays reported: checked from the top, `gather` gives `any`, and asked about alone it gives a record.
+steady: a file is checked before any rule asks about it, so `values` is `any` on every run
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-assignment': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Row.ts --
+type StoredRowType = Readonly<Record<string, unknown>> & { readonly history: string | undefined };
+
+declare function gather<Value>(pairs: Iterable<readonly [PropertyKey, Value]>): any;
+declare function gather(lists: Iterable<readonly any[]>): Record<string, unknown>;
+
+export function rowsByName(
+    columns: readonly string[],
+    rows: readonly (readonly (string | null)[])[],
+): ReadonlyMap<string, StoredRowType> {
+    return new Map(
+        rows.map(function(row) {
+            const values = gather(columns.map((column, place) => [column, row[place]]));
+            const history = typeof values.history === 'string' ? values.history : undefined;
+            return [String(values.id), { ...values, history }];
+        }),
+    );
+}
+-- before/Parses.ts --
+export const parsed = parseInt('1', 10);
+-- after/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-assignment': 'error', 'no-restricted-globals': ['error', 'parseInt'] },
+} satisfies CohereConfigurationInterface;

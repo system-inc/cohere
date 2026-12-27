@@ -230,6 +230,11 @@ type Graph struct {
 	checkedMutex sync.Mutex
 	checkedFiles map[*ast.SourceFile]struct{}
 	isAllChecked bool
+
+	// typesPlan is what the run replays of the last one's type check, and typesReplayed what it replays through, both
+	// nil where it replays none.
+	typesPlan     *typesPlan
+	typesReplayed *TypeDiagnosticsReuse
 }
 
 // Retire marks a graph out of date: the fix phase rewrote files, so a new graph is built from the new bytes.
@@ -274,7 +279,7 @@ func (graph *Graph) LetGo() {
 		graph.inOrder = nil
 	}
 	// What its walks learned of each checker and file holds the program as surely as it does.
-	graph.raised, graph.expected, graph.unheard = nil, nil, nil
+	graph.raised, graph.expected, graph.unheard, graph.typesPlan = nil, nil, nil, nil
 }
 
 // IsLetGo reports whether the graph let go of its program (LetGo). A nil graph never held one.
@@ -751,6 +756,7 @@ func (graph *Graph) planTypesReuse(reuse *TypeDiagnosticsReuse) (*typesPlan, boo
 	if len(plan.toCheck) > len(files)/2 {
 		return nil, false
 	}
+	graph.typesPlan, graph.typesReplayed = plan, reuse
 	return plan, true
 }
 
@@ -981,6 +987,8 @@ func (graph *Graph) walkOnce(
 	}
 	// The reads of every file rules ask for while they walk, shared out to the workers whose checkers own the files.
 	reading := newFileReading(callerContext, graph, workers, queues, homeFiles, needsCheckers)
+	first := newCheckedFirst(callerContext, graph)
+	reading.first = first
 	var expected *expectedErrors
 	unheard := &unheardSearch{}
 	if needsCheckers {
@@ -1057,7 +1065,7 @@ func (graph *Graph) walkOnce(
 				localReporting[diagnostic.RuleName]++
 			}
 			dispatcher := newFileDispatcher(graph, localTimings, catalog)
-			dispatcher.reads = reading.worker(worker, localTimings)
+			dispatcher.reads, dispatcher.first = reading.worker(worker, localTimings), first
 			// Where the findings of the file being walked begin among the worker's.
 			fileFindings := 0
 			dispatcher.found = func() []rule.Diagnostic { return localDiagnostics[fileFindings:] }
@@ -1526,7 +1534,12 @@ func (graph *Graph) walkOnce(
 	}
 	graph.keptParts.settle()
 	fileCrashes = append(fileCrashes, unheard.files.crashed()...)
-	if graph.FindingsReuse != nil && needsCheckers && graph.keepsNothing(callerContext) {
+	hidden, settleError := first.settle()
+	if settleError != nil {
+		return Result{}, settleError
+	}
+	fileCrashes = append(fileCrashes, hidden...)
+	if graph.FindingsReuse != nil && needsCheckers && (len(hidden) > 0 || graph.keepsNothing(callerContext)) {
 		graph.FindingsReuse.refuse()
 	}
 	timings.closeAccount(processStart, processKnown)
@@ -1559,6 +1572,7 @@ func (graph *Graph) walkOnce(
 		DerivedRules:      derivedRules,
 
 		FilesOnForeignCheckers: filesOnForeignCheckers,
+		FilesCheckedFirst:      int(first.checked.Load()),
 		Notes:                  notes,
 		Silenced:               silencedCode,
 		Adamic:                 adamic,

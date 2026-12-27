@@ -45,11 +45,16 @@ func (slot *ruleSlot) hear(meter *workerMeter, listener func(node *ast.Node), no
 // ends costs a run one allowance and not one at every node.
 func (slot *ruleSlot) stopIfTypesRanOut() bool {
 	if slot.containment.crash == nil && slot.allowance.isSpent() {
-		slot.containment.crash = &RuleCrash{
-			RuleName: slot.containment.ruleName,
-			FileName: slot.containment.fileName,
-			Cause:    rule.ErrorTypesRanOut,
-		}
+		slot.stop()
 	}
 	return slot.containment.crash != nil
+}
+
+// stop ends the rule on this file for types that ran out.
+func (slot *ruleSlot) stop() {
+	slot.containment.crash = &RuleCrash{
+		RuleName: slot.containment.ruleName,
+		FileName: slot.containment.fileName,
+		Cause:    rule.ErrorTypesRanOut,
+	}
 }

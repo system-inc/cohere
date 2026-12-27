@@ -123,6 +123,11 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 		{"an edit that moves nothing, explained", plantedCase{}, step{Outcome: outcomeExplained}, outcomeMisstated},
 		{"an edit that moves nothing, and a stale answer", plantedCase{}, step{Outcome: outcomeDiffers},
 			outcomeDiffers},
+		{"a cold run explains it", plantedCase{}, step{Outcome: outcomeExplained, ColdMoved: true}, outcomeExplained},
+		{"a cold run explains it, where none may", plantedCase{steady: "one answer"},
+			step{Outcome: outcomeExplained, ColdMoved: true}, outcomeDiffers},
+		{"it agrees, where no cold run may explain", plantedCase{steady: "one answer"},
+			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeAgrees},
 		{"a control", plantedCase{still: "a comment"}, step{Outcome: outcomeAgrees}, outcomeAgrees},
 		{"a control that moves the answer", plantedCase{still: "a comment"},
 			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeMisstated},
@@ -291,6 +296,24 @@ func TestACaseIsEmptyByTheRunJustBeforeItsEdit(test *testing.T) {
 			io.Discard, io.Discard)
 		if runError != nil || len(steps) != 1 || steps[0].Outcome != want {
 			test.Errorf("%s: the steps are %+v (%v), want one that is %s", behavior, steps, runError, want)
+		}
+	}
+}
+
+// TestACaseMayTakeNoColdRunForAnExcuse: a cached answer that a cold run on another number of checkers gives too is
+// explained, unless the case says no run may give it.
+func TestACaseMayTakeNoColdRunForAnExcuse(test *testing.T) {
+	test.Parallel()
+	for setting, want := range map[string]outcome{"": outcomeExplained, "steady: one answer\n": outcomeDiffers} {
+		planted, readError := readPlantedCase("case", []byte("About it.\n"+setting+
+			"-- before/answer.ts --\nclean\n-- after/answer.ts --\nbroken\n"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		given := options{cohere: standInCohere(test, standInOrdered), work: test.TempDir()}
+		steps, runError := runPlanted(given, planted, io.Discard, io.Discard)
+		if runError != nil || len(steps) != 1 || steps[0].Outcome != want {
+			test.Errorf("%q: the steps are %+v (%v), want one that is %s", setting, steps, runError, want)
 		}
 	}
 }

@@ -570,6 +570,10 @@ func runTypedFilesOnce(
 	}
 
 	bound, captured := bindAt(directory)
+	if bound.NeedsTypeChecker {
+		// As a run does, or a row would hold what a rule says of a file nobody checked, which can be another answer.
+		graph.CheckFirst(context.Background(), fileChecker, sourceFile)
+	}
 
 	var diagnostics []rule.Diagnostic
 	notes := map[string]int{}

@@ -326,12 +326,12 @@ func TestATagTwoFilesDeclareIsLeftAlone(test *testing.T) {
 	expectThemeJudgment(test, files, dayFolder+"Row.tsx", []string{}, []string{})
 }
 
-// Judging `<slot.Tag>` leaves the types in the callback to whoever asks for them. The checker answers a dotted name by
-// the type of what stands before the dot, and settling that before the call around the callback is resolved can change
-// it: here `slot.live` is `unknown` to a rule that asks for each name as the walk meets it, and `any` once the whole
-// tag was asked for, so what a rule finds of an unknown value there would be lost. The last case holds the shape to
-// that.
-func TestJudgingADottedTagSettlesNoType(test *testing.T) {
+// No question about `<slot.Tag>` moves a type in the callback for whoever asks next, the rule's own or one for the
+// whole tag. The checker answers a dotted name by the type of what stands before the dot, and settling that before the
+// call around the callback is resolved can change it: in a file nobody checked, `slot.live` is `unknown` to a rule that
+// asks for each name as the walk meets it, and `any` once the whole tag was asked for. A file is checked before its
+// rules.
+func TestNoQuestionAboutADottedTagMovesAType(test *testing.T) {
 	test.Parallel()
 	source := "declare namespace JSX { interface Element { kind: 'e' } }\n" +
 		"declare function part(properties: { variant: 'Monday' }): JSX.Element;\n" +
@@ -349,8 +349,8 @@ func TestJudgingADottedTagSettlesNoType(test *testing.T) {
 	unasked := typesAfter("nothing asked first", func(rule.Context, *ast.Node) {
 		// Nothing, which is what the other runs are held to.
 	})
-	if !strings.Contains(unasked, "live: unknown") {
-		test.Fatalf("nothing in the callback is unknown, so there is nothing to lose:\n%s", unasked)
+	if !strings.Contains(unasked, "live: ") {
+		test.Fatalf("the names in the callback were never asked about:\n%s", unasked)
 	}
 	judged := typesAfter("the rule first", func(ruleContext rule.Context, element *ast.Node) {
 		judgeSelfClosing(test, ruleContext, element)
@@ -361,8 +361,8 @@ func TestJudgingADottedTagSettlesNoType(test *testing.T) {
 	askedWhole := typesAfter("the whole tag first", func(ruleContext rule.Context, element *ast.Node) {
 		ruleContext.TypeChecker.GetSymbolAtLocation(element.AsJsxSelfClosingElement().TagName)
 	})
-	if askedWhole == unasked {
-		test.Error("asking for the whole tag changes no type here, so this shape proves nothing")
+	if askedWhole != unasked {
+		test.Errorf("after the whole tag was asked for the types are\n%s\nand without it\n%s", askedWhole, unasked)
 	}
 }
 

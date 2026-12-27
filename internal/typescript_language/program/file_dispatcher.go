@@ -57,6 +57,10 @@ type fileDispatcher struct {
 	// reads is this worker's part in the reads rules ask of every file, nil for a dispatcher with no walk around it.
 	reads *readingWorker
 
+	// first has each file checked before a rule asks this worker's checker about it, nil for a dispatcher with no walk
+	// around it.
+	first *checkedFirst
+
 	// The file being dispatched, all nil between files.
 	sourceFile *ast.SourceFile
 	checker    *checker.Checker
@@ -326,8 +330,13 @@ func (dispatcher *fileDispatcher) dispatchFile(
 
 	dispatcher.sourceFile, dispatcher.directives, dispatcher.report = sourceFile, directives, report
 	dispatcher.checker = fileChecker
+	// Whether the checker gave up on a type of the file before any rule could be told so. A save runs the rules all the
+	// same: it reports none of their findings, makes no fix that rests on types once the checker gave up, and says how
+	// many it held, which it can't of a rule that was stopped.
+	hasGivenUp := false
 	if fileChecker != nil {
 		dispatcher.allowance.startFile(dispatcher.graph, fileChecker, sourceFile)
+		hasGivenUp = dispatcher.first.before(fileChecker, sourceFile) && !dispatcher.graph.JudgesOnce
 	}
 	dispatcher.readiness = newFileReadiness(dispatcher.graph.Readiness, rules, measureOnly)
 	readiness = dispatcher.readiness
@@ -386,6 +395,10 @@ func (dispatcher *fileDispatcher) dispatchFile(
 		slot.allowance = nil
 		if fileChecker != nil && subject.NeedsTypeChecker {
 			slot.allowance = &dispatcher.allowance
+			if hasGivenUp {
+				slot.stop()
+				continue
+			}
 		}
 
 		// The rule runs bound to the options its selection decoded, to the type the rule declares rather than

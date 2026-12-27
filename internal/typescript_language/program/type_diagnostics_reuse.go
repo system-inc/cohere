@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 )
@@ -89,18 +90,27 @@ type TypeDiagnosticsReuse struct {
 	// replayedFiles is the files whose semantic diagnostics this run took from the section, by file name, so
 	// a run scoped to some of the program can say how many of those it replayed (ReplayedAmong).
 	replayedFiles map[string]struct{}
+
+	// isDiscarded is whether what was stored turned out wrong, shared with every Trial (discard).
+	isDiscarded *atomic.Bool
 }
 
 // NewTypeDiagnosticsReuse wraps what the table held, which may be nil, for a run whose compiler options
 // hash to key. Only a section recorded under the same key is replayed, and what this run records carries it.
 func NewTypeDiagnosticsReuse(stored *TypesSection, key [sha256.Size]byte) *TypeDiagnosticsReuse {
-	return &TypeDiagnosticsReuse{stored: stored, key: key}
+	return &TypeDiagnosticsReuse{stored: stored, key: key, isDiscarded: &atomic.Bool{}}
 }
 
 // Trial is a use of the same section by a check whose program this run may not keep, so what it records and replays is
 // its own until Keep takes it.
 func (reuse *TypeDiagnosticsReuse) Trial() *TypeDiagnosticsReuse {
-	return &TypeDiagnosticsReuse{stored: reuse.stored, key: reuse.key}
+	return &TypeDiagnosticsReuse{stored: reuse.stored, key: reuse.key, isDiscarded: reuse.isDiscarded}
+}
+
+// discard throws away what was stored, and what this run recorded from it: a file it said has no error has one. The
+// run leaves an empty section in its place, under no key, so the next checks every file.
+func (reuse *TypeDiagnosticsReuse) discard() {
+	reuse.isDiscarded.Store(true)
 }
 
 // Keep takes what trial, a Trial of this use, recorded and replayed as this run's own, in place of anything it had.
@@ -119,7 +129,7 @@ func (reuse *TypeDiagnosticsReuse) Keep(trial *TypeDiagnosticsReuse) {
 func (reuse *TypeDiagnosticsReuse) Unchanged() bool {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
-	if len(reuse.fixesChecked) > 0 {
+	if len(reuse.fixesChecked) > 0 || reuse.isDiscarded.Load() {
 		return false
 	}
 	if reuse.recorded == nil || reuse.stored == nil {
@@ -165,6 +175,9 @@ func (reuse *TypeDiagnosticsReuse) ReplayedAmong(files []*ast.SourceFile) int {
 func (reuse *TypeDiagnosticsReuse) Recorded() *TypesSection {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
+	if reuse.isDiscarded.Load() {
+		return &TypesSection{Version: typesSectionVersion}
+	}
 	return reuse.withFixesChecked()
 }
 
