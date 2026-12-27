@@ -49,7 +49,7 @@ var functionMembers = []string{"apply", "bind", "call"}
 type exactMember struct {
 	name      string
 	symbol    *ast.Symbol
-	positions map[int]bool
+	positions map[int][]*ast.Node
 }
 
 // exactParameterListeners are what adamic/single-spread listens to for the ExactType contract (exact_parameter.go):
@@ -67,9 +67,32 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 		ruleContext.ReportNode(node, rule.Message{Id: handle.Id, Description: handle.Render(values)})
 	}
 
+	// judgeBesideClass reports one value reaching a parameter marked beside classes that passes as none of them and
+	// isn't exact, or whose type names a key the marked type leaves out.
+	judgeBesideClass := func(value *ast.Node, slotType *checker.Type, classes []*checker.Type,
+		values map[string]string) {
+		valueType := typeChecker.GetTypeAtLocation(value)
+		if exactUndefined(typeChecker, value) || exactInstanceOf(typeChecker, nominalClasses, valueType, classes) {
+			return
+		}
+		if !exactHeld(typeChecker, nominalClasses, value) {
+			report(value, inexactArgumentText, values)
+			return
+		}
+		if slotType == nil || exactKeysFitAmong(typeChecker, valueType,
+			exactPartsBesideClass(typeChecker, slotType, classes)) {
+			return
+		}
+		report(value, hiddenKeyArgumentText, map[string]string{
+			"parameter": values["parameter"], "callee": values["callee"],
+			"source": typeChecker.TypeToString(valueType), "target": typeChecker.TypeToString(slotType),
+		})
+	}
+
 	// judgeArgument reports a value reaching a marked parameter that isn't exact, or whose type names a key the
-	// parameter's leaves out.
-	judgeArgument := func(value *ast.Node, slotType *checker.Type, parameter *ast.Node, carrier *ast.Node) {
+	// parameter's leaves out. signature is the one the call resolved to, nil for a parameter's own default.
+	judgeArgument := func(value *ast.Node, slotType *checker.Type, parameter *ast.Node, carrier *ast.Node,
+		signature *checker.Signature) {
 		values := map[string]string{"parameter": parameter.Name().Text(), "callee": exactName(carrier)}
 		if exactUndefined(typeChecker, value) {
 			return
@@ -78,6 +101,13 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 		if exactMarkedRecordParameter(typeChecker, parameter) != nil {
 			if !exactMarkedRecordAcquired(typeChecker, nominalClasses, value, slotType) {
 				report(value, inexactRecordArgumentText, values)
+			}
+			return
+		}
+		if _, classes := exactMarkerBesideClass(typeChecker, parameter); len(classes) > 0 {
+			bound := exactClassesAtCall(typeChecker, classes, signature)
+			for _, choice := range exactChoices(value) {
+				judgeBesideClass(choice, slotType, bound, values)
 			}
 			return
 		}
@@ -126,7 +156,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 				if position < len(parameters) && !(signature.HasRestParameter() && position >= len(parameters)-1) {
 					slotType = checker.CheckerGetTypeOfSymbol(typeChecker, parameters[position])
 				}
-				judgeArgument(arguments[position], slotType, marking.marked[position], carrier)
+				judgeArgument(arguments[position], slotType, marking.marked[position], carrier, signature)
 			}
 		}
 	}
@@ -263,7 +293,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 			parameter := marking.marked[position]
 			if initializer := parameter.Initializer(); initializer != nil {
 				judgeArgument(initializer, checker.CheckerGetTypeOfSymbol(typeChecker, parameter.Symbol()), parameter,
-					carrier)
+					carrier, nil)
 			}
 		}
 		// An overload lacking a marker another declares reports itself, so each disagreement is one finding.
@@ -272,8 +302,13 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 				if other == carrier || exactContractCarrier(other) != other {
 					continue
 				}
-				for _, position := range markedPositions(exactMarkingOf(typeChecker, other).marked) {
-					if _, kept := marking.marked[position]; kept {
+				otherMarked := exactMarkingOf(typeChecker, other).marked
+				for _, position := range markedPositions(otherMarked) {
+					// Only the declaration with the body trusts the marker, so only it is held against which classes
+					// this one names; any other asks that this one marks the position at all.
+					_, kept := marking.marked[position]
+					if kept && (other.Body() == nil ||
+						exactPositionKept(typeChecker, marking.marked, position, otherMarked[position])) {
 						continue
 					}
 					if parameter, rest := exactParameterAt(carrier, position); parameter != nil && !rest {
@@ -368,19 +403,21 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 		membersByType[subject] = members
 		return members
 	}
-	// signaturePositions are the positions a function type's call signatures mark, read once per type per file.
-	positionsByType := map[*checker.Type]map[int]bool{}
-	signaturePositions := func(subject *checker.Type) map[int]bool {
+	// signaturePositions are the positions a function type's call signatures mark, each with the parameters marking it,
+	// read once per type per file.
+	positionsByType := map[*checker.Type]map[int][]*ast.Node{}
+	signaturePositions := func(subject *checker.Type) map[int][]*ast.Node {
 		if positions, read := positionsByType[subject]; read {
 			return positions
 		}
-		var positions map[int]bool
+		var positions map[int][]*ast.Node
 		for _, signature := range checker.CheckerGetSignaturesOfType(typeChecker, subject, checker.SignatureKindCall) {
-			for position := range exactMarkingOf(typeChecker, exactContractCarrier(signature.Declaration())).marked {
+			marked := exactMarkingOf(typeChecker, exactContractCarrier(signature.Declaration())).marked
+			for position, parameter := range marked {
 				if positions == nil {
-					positions = map[int]bool{}
+					positions = map[int][]*ast.Node{}
 				}
-				positions[position] = true
+				positions[position] = append(positions[position], parameter)
 			}
 		}
 		positionsByType[subject] = positions
@@ -430,7 +467,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 			for _, signature := range checker.CheckerGetSignaturesOfType(typeChecker, pair.Target,
 				checker.SignatureKindCall) {
 				kept := exactMarkingOf(typeChecker, exactContractCarrier(signature.Declaration())).marked
-				if !exactKeepsPositions(kept, positions) {
+				if !exactKeepsPositions(typeChecker, kept, positions) {
 					unmarked, shedHolder = exactMember{}, false
 					return true, false
 				}
@@ -850,20 +887,20 @@ func exactUndefined(typeChecker *checker.Checker, value *ast.Node) bool {
 }
 
 // exactPositionsOfNamed is every position a marked declaration a name resolves to marks: a function's or a member's,
-// or for a class (class true) its constructor's.
-func exactPositionsOfNamed(typeChecker *checker.Checker, symbol *ast.Symbol, class bool) map[int]bool {
+// or for a class (class true) its constructor's, each with the parameters marking it.
+func exactPositionsOfNamed(typeChecker *checker.Checker, symbol *ast.Symbol, class bool) map[int][]*ast.Node {
 	if !class {
 		return exactPositionsOf(typeChecker, symbol)
 	}
-	positions := map[int]bool{}
+	positions := map[int][]*ast.Node{}
 	for _, declaration := range symbol.Declarations() {
 		if !ast.IsClassLike(declaration) {
 			continue
 		}
 		for _, member := range declaration.Members() {
 			if member.Kind == ast.KindConstructor {
-				for position := range exactMarkingOf(typeChecker, member).marked {
-					positions[position] = true
+				for position, parameter := range exactMarkingOf(typeChecker, member).marked {
+					positions[position] = append(positions[position], parameter)
 				}
 			}
 		}
@@ -871,11 +908,14 @@ func exactPositionsOfNamed(typeChecker *checker.Checker, symbol *ast.Symbol, cla
 	return positions
 }
 
-// exactKeepsPositions is whether marked marks every one of positions.
-func exactKeepsPositions(marked map[int]*ast.Node, positions map[int]bool) bool {
-	for position := range positions {
-		if _, kept := marked[position]; !kept {
-			return false
+// exactKeepsPositions is whether marked keeps every marker positions hold (exactPositionKept).
+func exactKeepsPositions(typeChecker *checker.Checker, marked map[int]*ast.Node,
+	positions map[int][]*ast.Node) bool {
+	for position, parameters := range positions {
+		for _, parameter := range parameters {
+			if !exactPositionKept(typeChecker, marked, position, parameter) {
+				return false
+			}
 		}
 	}
 	return true
@@ -901,7 +941,7 @@ func exactSlotKeepsMarkers(typeChecker *checker.Checker, reference *ast.Node, sy
 	}
 	for _, signature := range signatures {
 		kept := exactMarkingOf(typeChecker, exactContractCarrier(signature.Declaration())).marked
-		if !exactKeepsPositions(kept, positions) {
+		if !exactKeepsPositions(typeChecker, kept, positions) {
 			return false
 		}
 	}
@@ -924,7 +964,7 @@ func exactMarkerLacked(typeChecker *checker.Checker, marking exactMarking, base 
 	baseCarrier := exactContractCarrier(base)
 	baseMarking := exactMarkingOf(typeChecker, baseCarrier)
 	for _, position := range markedPositions(marking.marked) {
-		if _, kept := baseMarking.marked[position]; kept {
+		if exactPositionKept(typeChecker, baseMarking.marked, position, marking.marked[position]) {
 			continue
 		}
 		if baseCarrier != nil {
@@ -974,15 +1014,16 @@ func exactCarriersOfCall(typeChecker *checker.Checker, call *ast.Node, signature
 	return carriers
 }
 
-// exactPositionsOf is every position some declaration of a member symbol marks ExactType.
-func exactPositionsOf(typeChecker *checker.Checker, symbol *ast.Symbol) map[int]bool {
-	var positions map[int]bool
+// exactPositionsOf is every position some declaration of a member symbol marks ExactType, each with the parameters
+// marking it.
+func exactPositionsOf(typeChecker *checker.Checker, symbol *ast.Symbol) map[int][]*ast.Node {
+	var positions map[int][]*ast.Node
 	for _, declaration := range symbol.Declarations() {
-		for position := range exactMarkingOf(typeChecker, exactContractCarrier(declaration)).marked {
+		for position, parameter := range exactMarkingOf(typeChecker, exactContractCarrier(declaration)).marked {
 			if positions == nil {
-				positions = map[int]bool{}
+				positions = map[int][]*ast.Node{}
 			}
-			positions[position] = true
+			positions[position] = append(positions[position], parameter)
 		}
 	}
 	return positions
@@ -1010,10 +1051,8 @@ func exactViewKeepsMarkers(typeChecker *checker.Checker, member exactMember, tar
 			continue
 		}
 		marked := exactMarkingOf(typeChecker, exactContractCarrier(declaration)).marked
-		for position := range member.positions {
-			if _, kept := marked[position]; !kept {
-				return false
-			}
+		if !exactKeepsPositions(typeChecker, marked, member.positions) {
+			return false
 		}
 	}
 	return true

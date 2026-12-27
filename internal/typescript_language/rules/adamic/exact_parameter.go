@@ -163,6 +163,11 @@ func exactMarkingOf(typeChecker *checker.Checker, carrier *ast.Node) exactMarkin
 			continue
 		}
 		reference, typeParameter := exactMarkerOf(typeChecker, parameter)
+		if reference == nil {
+			if reference, _ = exactMarkerBesideClass(typeChecker, parameter); reference != nil {
+				typeParameter = exactMarkerTypeParameter(typeChecker, reference)
+			}
+		}
 		if (reference != nil &&
 			(typeParameter == nil || exactTypeParameterBound(typeChecker, typeParameter, reference, parameter))) ||
 			exactMarkedRecordParameter(typeChecker, parameter) != nil {
@@ -197,14 +202,15 @@ func exactParameterAt(carrier *ast.Node, position int) (*ast.Node, bool) {
 
 // exactParameterHeld is whether symbol is a parameter its own function marks ExactType, a function with a body
 // of its own that never writes the parameter. A marked readonly record isn't one: what its contract holds exact is a
-// value read from it (exactMarkedRecordRead), never the record as a whole.
+// value read from it (exactMarkedRecordRead), never the record as a whole. Nor is one marked beside a class, whose
+// value may be an instance.
 func exactParameterHeld(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
 	declaration := symbol.ValueDeclaration()
 	if declaration == nil || declaration.Kind != ast.KindParameter ||
-		exactMarkedRecordParameter(typeChecker, declaration) != nil {
+		exactMarkedRecordParameter(typeChecker, declaration) != nil || !exactMarksWhole(typeChecker, declaration) {
 		return false
 	}
 	function := declaration.Parent
@@ -234,6 +240,11 @@ func exactKeysFit(typeChecker *checker.Checker, source *checker.Type, slot *chec
 	if source == slot || checker.CheckerIsTypeIdenticalTo(typeChecker, source, slot) {
 		return true
 	}
+	return exactKeysFitAmong(typeChecker, source, slices.Collect(type_checking.UnionTypePartsSequence(slot)))
+}
+
+// exactKeysFitAmong is exactKeysFit for a slot told by the members of its type a value may be held to.
+func exactKeysFitAmong(typeChecker *checker.Checker, source *checker.Type, slotParts []*checker.Type) bool {
 	for part := range type_checking.UnionTypePartsSequence(source) {
 		if part.Flags()&checker.TypeFlagsNullable != 0 {
 			continue
@@ -241,7 +252,7 @@ func exactKeysFit(typeChecker *checker.Checker, source *checker.Type, slot *chec
 		var written spreadWrites
 		written.spreadType(typeChecker, part)
 		fit := false
-		for slotPart := range type_checking.UnionTypePartsSequence(slot) {
+		for _, slotPart := range slotParts {
 			if slotPart.Flags()&checker.TypeFlagsNullable != 0 {
 				continue
 			}
