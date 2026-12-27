@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "structure/consistency-require-api-hook-result-name"
+    },
+    "messages": {
+        "requireFunctionName": {
+            "text": "`{{name}}` holds what `{{hook}}` returns for `{{function}}`, so it is named `{{expected}}`: the function, then what the hook does with it. A reader then sees at every use which function it is. The name may begin with more, as `{{longerName}}` does, which tells two of one function apart."
+        }
+    }
+}

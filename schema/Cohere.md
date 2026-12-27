@@ -286,7 +286,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 553 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 554 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on.
 
 A name under `rules` that reaches none of them is refused when your settings load, whether it's on or off
@@ -872,9 +872,10 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 
 </details>
 
-<details><summary><code>structure</code>, 34 rules</summary>
+<details><summary><code>structure</code>, 35 rules</summary>
 
 - `structure/boundary-no-project-theme-value`
+- `structure/consistency-require-api-hook-result-name`
 - `structure/consistency-require-matching-file-name`
 - `structure/consistency-require-organized-imports`
 - `structure/import-require-react-namespace`

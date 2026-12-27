@@ -412,6 +412,7 @@
         "react/style-prop-object": "error",
         "react/void-dom-elements-no-children": "error",
         "structure/boundary-no-project-theme-value": "error",
+        "structure/consistency-require-api-hook-result-name": "error",
         "structure/consistency-require-matching-file-name": "error",
         "structure/consistency-require-organized-imports": "error",
         "structure/import-require-react-namespace": "error",
