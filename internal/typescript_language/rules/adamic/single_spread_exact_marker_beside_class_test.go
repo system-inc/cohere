@@ -88,8 +88,9 @@ func TestExactMarkerBesideAClassHoldsEveryOtherArgument(test *testing.T) {
 output(either);`, inexact,
 			[]string{"either"}},
 		"another class's instance": {`shown(stranger);`, inexact, []string{"stranger"}},
-		"a key only the class declares": {`const Hiding = { a: 1, table: 'x' }; shown(Hiding);`,
-			[]string{"hiddenKeyArgument"}, []string{"Hiding"}},
+		"a key only the class declares": {`function other(source: Plain | ExactType<{ a: number }>): void {}
+const Hiding = { a: 1, hidden: 'x' };
+other(Hiding);`, []string{"hiddenKeyArgument"}, []string{"Hiding"}},
 		"a spread argument list": {`declare const parts: [Holder<{ a: number }>]; shown(...parts);`,
 			[]string{"spreadArgument"}, []string{"...parts"}},
 	})
@@ -177,7 +178,7 @@ func TestExactMarkerBesideAnythingButAClassIsMisplaced(test *testing.T) {
 		"null": {`function other(source: Plain | null | ExactType<{ a: number }>): void {}`,
 			misplaced, marker},
 		"an interface": {`interface LikeInterface { readonly b: number }
-function other(source: LikeInterface | ExactType<{ a: number }>): void {}`,
+function other(source: Plain | LikeInterface | ExactType<{ a: number }>): void {}`,
 			misplaced, marker},
 		"an object type": {`function other(source: { b: number } | ExactType<{ a: number }>): void {}`,
 			misplaced, marker},
