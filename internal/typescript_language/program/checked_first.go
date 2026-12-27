@@ -37,16 +37,6 @@ func newCheckedFirst(callerContext context.Context, graph *Graph) *checkedFirst 
 	return &checkedFirst{callerContext: callerContext, graph: graph, doubted: map[*ast.SourceFile]bool{}}
 }
 
-// CheckFirst checks sourceFile on typeChecker, which the caller holds, before it asks rules about the file outside a
-// walk, as a walk does (checkedFirst).
-func (graph *Graph) CheckFirst(
-	callerContext context.Context,
-	typeChecker *checker.Checker,
-	sourceFile *ast.SourceFile,
-) {
-	newCheckedFirst(callerContext, graph).before(typeChecker, sourceFile)
-}
-
 // before checks sourceFile on typeChecker, which the caller holds, and says whether the checker gave up on a type for
 // the first time as it did (givenUpCodes). It says so once, here, where no rule is asking, and answers `any` with no
 // word after, so whoever called stops the rules that would read it.

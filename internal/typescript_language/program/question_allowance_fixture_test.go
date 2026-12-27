@@ -16,6 +16,9 @@ import (
 // what a file's types still cost once two are known doesn't fit one either.
 const allowanceTypes = 5
 
+// costlySuffix ends the name of the declaration file that holds a file's costly types.
+const costlySuffix = "-costly.d.ts"
+
 // allowanceProject is two files on one checker, each with costly types in a declaration file beside it, which a check
 // with no rules finds clean. The types stand there because a file is checked before a rule asks about it, a statement
 // at a time, and a rule asked after that is never stopped. Nothing checks a declaration file first. No type names a
@@ -39,7 +42,8 @@ func allowanceProject(test *testing.T) *program.Graph {
 			"export type Size = 700;\n",
 	}
 	for _, name := range []string{"first", "second"} {
-		var costly, text strings.Builder
+		var costly strings.Builder
+		var text strings.Builder
 		costly.WriteString("import type { Grown, Size } from './grown';\n")
 		text.WriteString("import type {} from './grown';\n")
 		for index := range allowanceTypes {
@@ -82,9 +86,6 @@ func askForAnExpression(typeChecker *checker.Checker, sourceFile *ast.SourceFile
 		}
 	}
 }
-
-// costlySuffix ends the name of the declaration file that holds a file's costly types.
-const costlySuffix = "-costly.d.ts"
 
 // costlyTypes is the nodes of a file's costly types, none for a file that has none beside it.
 func costlyTypes(graph *program.Graph, sourceFile *ast.SourceFile) []*ast.Node {
