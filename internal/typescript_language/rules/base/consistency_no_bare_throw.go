@@ -86,16 +86,19 @@ var consistencyNoBareThrowDeclarationTimePaths = []string{
 
 // consistencyNoBareThrowBelowVocabularyPaths is the original's `belowVocabularyPaths`.
 //
-// Below the vocabulary in the package boundary. `client` and `api` sit under `foundation`, and all
-// of nexus sits under everything: they are the floor both repositories stand on, so they cannot
-// import a tier to raise through, and reaching the framework object would invert the layering rather
-// than fix a name. What they throw is a primitive refusing its own input, and the layer above
-// catches and names it, which is where the caller and the status live. Nexus has two code folders,
-// `source/` and `code-quality/`, and both are named, because the whole library is the floor: its
-// lint tooling sits under base as much as its source does.
+// Below the vocabulary in the package boundary. The client layer of a Base that has one, `client` and
+// `api/rpc`, sits under its framework, and all of nexus sits under everything: they are the floor both
+// repositories stand on, so they cannot import a tier to raise through, and reaching the framework
+// object would invert the layering rather than fix a name. What they throw is a primitive refusing its
+// own input, and the layer above catches and names it, which is where the caller and the status live.
+// Nexus has two code folders, `source/` and `code-quality/`, and both are named, because the whole
+// library is the floor: its lint tooling sits under base as much as its source does.
+//
+// `api/rpc` and never `api` whole, since the rest of `source/api/` is where Base serves its functions,
+// framework code that has a tier to raise through.
 var consistencyNoBareThrowBelowVocabularyPaths = []string{
 	"/base/source/client/",
-	"/base/source/api/",
+	"/base/source/api/rpc/",
 	"/nexus/source/",
 	"/nexus/code-quality/",
 }

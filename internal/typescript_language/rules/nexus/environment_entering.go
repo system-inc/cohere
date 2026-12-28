@@ -65,10 +65,12 @@ func (entering environmentEntering) loadedBare(file *ast.SourceFile, statement *
 // moduleToImport is the name a main is told to import: Base's preload where the program has one that enters first, and
 // the Enter module otherwise.
 func (entering environmentEntering) moduleToImport() string {
-	preloads := mapped_module.Files(entering.program, mapped_module.Paths(entering.program.Options(),
-		entering.program.GetCurrentDirectory(), workerPreloadModule))
-	if len(preloads) > 0 && entering.entersFirst(preloads[0]) {
-		return workerPreloadModule
+	for _, module := range workerPreloadModules {
+		preloads := mapped_module.Files(entering.program, mapped_module.Paths(entering.program.Options(),
+			entering.program.GetCurrentDirectory(), module))
+		if len(preloads) > 0 && entering.entersFirst(preloads[0]) {
+			return module
+		}
 	}
 	return enterCloudflareWorkerEnvironmentModule
 }

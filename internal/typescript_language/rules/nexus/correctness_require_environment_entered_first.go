@@ -14,12 +14,17 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The modules the fix writes, each by the name a Worker's main imports it as: Nexus's Enter module for a Worker's
-// world, and Base's preload, which prepares a Worker and, where it imports that Enter module first, enters for it.
-const (
-	enterCloudflareWorkerEnvironmentModule = "@nexus/source/environment/EnterCloudflareWorkerEnvironment"
-	workerPreloadModule                    = "@base/source/foundation/startup/WorkerPreload"
-)
+// enterCloudflareWorkerEnvironmentModule is Nexus's Enter module for a Worker's world, by the name a Worker's main
+// imports it as, which the fix writes.
+const enterCloudflareWorkerEnvironmentModule = "@nexus/source/environment/EnterCloudflareWorkerEnvironment"
+
+// workerPreloadModules are the names a Worker's main imports Base's preload by, which the fix writes instead: the
+// preload prepares a Worker and, where it imports the Enter module first, enters for it. The first is where Base keeps
+// it, the second where a Base with a foundation folder does.
+var workerPreloadModules = []string{
+	"@base/source/worker/startup/WorkerPreload",
+	"@base/source/foundation/startup/WorkerPreload",
+}
 
 // environmentEnteredFirstText is the rule's message, whose wording lives in
 // `policy/messages/typescript/correctness-require-environment-entered-first.json`.
@@ -38,7 +43,7 @@ var environmentEnteredFirstText = policy.MessageOf("nexus/correctness-require-en
 //	valid:   import '@nexus/source/environment/EnterCloudflareWorkerEnvironment';
 //	         import { OrdersRoutes } from '@project/source/orders/OrdersRoutes';
 //	valid:   // where WorkerPreload.ts imports that Enter module first
-//	         import '@base/source/foundation/startup/WorkerPreload';
+//	         import '@base/source/worker/startup/WorkerPreload';
 //	         import { OrdersRoutes } from '@project/source/orders/OrdersRoutes';
 //
 // # Which files

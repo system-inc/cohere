@@ -389,7 +389,12 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 	for _, directory := range recognition.Directories {
 		directories = append(directories, filepath.Join(detection.ProjectDirectory, filepath.FromSlash(directory)))
 	}
-	detection.treeInputs = append(append(detection.treeInputs, marker), directories...)
+	for _, path := range append([]string{marker}, directories...) {
+		// Two rows of one library look at one directory, and it's one input.
+		if !slices.Contains(detection.treeInputs, path) {
+			detection.treeInputs = append(detection.treeInputs, path)
+		}
+	}
 	information, statError := detection.lookAt(marker, ownRepositoryPurpose(recognition))
 	if statError != nil || information == nil || !information.Mode().IsRegular() {
 		return nil, statError

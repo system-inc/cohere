@@ -91,6 +91,18 @@ var Recognitions = []Recognition{
 		Extends:     []string{"cohere:system-inc/base-library"},
 	},
 	{
+		// A Base with no foundation folder, whose BaseModule stands beside source/modules. A project vendors a Base of
+		// either layout, so each has its row. source/module says less than source/foundation/module does, and a
+		// stranger's framework may well keep a BaseModule there, so source/worker, which holds the runtime every Base
+		// worker starts in, has to be there too.
+		Library:     "Base",
+		Marker:      "source/module/BaseModule.ts",
+		Export:      "BaseModule",
+		Kind:        ExportClass,
+		Directories: []string{"source/modules", "source/worker"},
+		Extends:     []string{"cohere:system-inc/base-library"},
+	},
+	{
 		// NetworkService is the class every Structure page reads the network through, and
 		// source/services/network/NetworkService.ts at the root of a tree is where Structure's own repository keeps
 		// it, with source/components and source/theme, Structure's components and its theme, beside it. A project on

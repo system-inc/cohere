@@ -3,6 +3,7 @@ package base
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -13,10 +14,14 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// baseWorkerRuntimeModule is the module a Base project is recognized by: the class every worker of a Base project
-// runs through, reached by Base's own `@base/*` alias. A project whose `paths` reach no file there has no Base workers
-// for a module to import from.
-const baseWorkerRuntimeModule = "@base/source/foundation/base/BaseWorkerRuntime"
+// baseWorkerRuntimeModules are the names of the module a Base project is recognized by: the class every worker of a
+// Base project runs through, reached by Base's own `@base/*` alias, where Base keeps it and where a Base with a
+// foundation folder does. A project whose `paths` reach no file at either has no Base workers for a module to import
+// from.
+var baseWorkerRuntimeModules = []string{
+	"@base/source/worker/BaseWorkerRuntime",
+	"@base/source/foundation/base/BaseWorkerRuntime",
+}
 
 // boundaryNoModuleWorkerImportMessage is the rule's one message, whose wording lives in
 // `policy/messages/typescript/boundary-no-module-worker-import.json`.
@@ -101,7 +106,7 @@ func baseFoldersNest(modulesFolder string, workersFolder string) bool {
 //
 // # Which programs
 //
-// Only a Base program: one whose `paths` reach Base's worker runtime (baseWorkerRuntimeModule). The rule's program
+// Only a Base program: one whose `paths` reach Base's worker runtime (baseWorkerRuntimeModules). The rule's program
 // fingerprint holds that module's files and both folders, so an edit to package.json's workers folder judges every
 // file again.
 var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
@@ -135,7 +140,9 @@ var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
 			baseFoldersNest(settings.ModulesFolder, settings.WorkersFolder) {
 			return nil
 		}
-		if !mapped_module.ProgramHas(ruleContext.Program, baseWorkerRuntimeModule) {
+		if !slices.ContainsFunc(baseWorkerRuntimeModules, func(module string) bool {
+			return mapped_module.ProgramHas(ruleContext.Program, module)
+		}) {
 			return nil
 		}
 		if !ruleContext.SourceFile.IsBound() {
@@ -205,7 +212,7 @@ func boundaryNoModuleWorkerImportFingerprint(
 	program rule.Program,
 	options rule.Given[BaseFoldersOptions],
 ) [sha256.Size]byte {
-	runtime := mapped_module.FilesFingerprint(program, []string{baseWorkerRuntimeModule})
+	runtime := mapped_module.FilesFingerprint(program, baseWorkerRuntimeModules)
 	hash := sha256.New()
 	hash.Write(runtime[:])
 	if settings, configured := options.Read(); configured {
