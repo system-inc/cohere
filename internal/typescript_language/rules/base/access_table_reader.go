@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/test_material"
@@ -22,32 +24,81 @@ const (
 	baseAliasPrefix  = "@base/"
 )
 
+// callersFact is which of the caller's own a value is, since a profile's id is never a device's. Nexus's `Caller` has
+// no account, so an account's id is none of them. noFact is a value that isn't the caller's own.
+type callersFact string
+
+const (
+	noFact      callersFact = ""
+	profileFact callersFact = "profile"
+	deviceFact  callersFact = "device"
+	addressFact callersFact = "address"
+)
+
+// tableFacts are the members of Nexus's `Caller`, by which a table holds a column to one of the caller's own.
+var tableFacts = map[string]callersFact{
+	"profileId":          profileFact,
+	"deviceId":           deviceFact,
+	"provenEmailAddress": addressFact,
+	"mainEmailAddress":   addressFact,
+}
+
 // callersMembers are the members that hold what is the caller's own, by the interface or class of Base's that declares
 // each.
-var callersMembers = map[string][]string{
-	"SessionContextInterface": {"accountId", "actorId"},
-	"AccountContextInterface": {"profileId"},
-	"SessionAccountContext":   {"accountId", "actorId", "profileId"},
-	"BaseApiCallerInterface":  {"deviceId"},
-	"SessionRequestInterface": {"deviceId"},
+var callersMembers = map[string]map[string]callersFact{
+	"SessionContextInterface": {"actorId": profileFact},
+	"AccountContextInterface": {"profileId": profileFact},
+	"SessionAccountContext":   {"actorId": profileFact, "profileId": profileFact},
+	"BaseApiCallerInterface":  {"deviceId": deviceFact},
+	"SessionRequestInterface": {"deviceId": deviceFact},
 }
 
-// callersFunctions are Base's functions that return what is the caller's own: a device's id, an address, or a list of
-// addresses.
-var callersFunctions = []string{
-	"heldDeviceIdFromRequest",
-	"provenEmailAddressFromRequest",
-	"provenEmailAddressesFromAccount",
-	"provenPrimaryEmailAddressFromAccount",
-	"emailAddressesOfAccountAlone",
+// memberFacts is each member's fact by its name alone, which spares nearly every comparison a question to the checker.
+var memberFacts = map[string]callersFact{"actorId": profileFact, "profileId": profileFact, "deviceId": deviceFact}
+
+// callersContexts are what Base declares `getAccount` and `getProfile` on, which return the caller's own account and
+// the profile they act as.
+var callersContexts = []string{"AccountContextInterface", "SessionAccountContext"}
+
+// callersFunction is a function of Base's that returns what is the caller's own, or compares an address with it.
+type callersFunction struct {
+	fact callersFact
+	// account is the place of the argument that has to be the caller's account, and -1 for one handed the request.
+	account int
 }
 
-// tableRelationship is one relationship of an access table that goes by a column.
-type tableRelationship struct {
-	// name is the relationship as a request asks for it, `LoanAccess.Holder`.
+// callersFunctions return what is the caller's own: a device's id, an address, or a list of addresses. One handed an
+// account returns whoever's that is.
+var callersFunctions = map[string]callersFunction{
+	"heldDeviceIdFromRequest":              {fact: deviceFact, account: -1},
+	"provenEmailAddressFromRequest":        {fact: addressFact, account: -1},
+	"provenEmailAddressesFromAccount":      {fact: addressFact, account: 0},
+	"provenPrimaryEmailAddressFromAccount": {fact: addressFact, account: 0},
+	"emailAddressesOfAccountAlone":         {fact: addressFact, account: 1},
+}
+
+// accessRelationship is one relationship of an access table, with all that has to be known of a row to ask it.
+type accessRelationship struct {
+	// name is the relationship as a request asks for it, `LoanAccess.Holder` or `LoanAccess['Lent To']`.
 	name string
+	// entity is what the table is about, its column empty.
+	entity tableColumn
+	// needs is each column the relationship goes by. `isCallerTo` throws on a row that lacks one.
+	needs []neededColumn
+}
+
+// neededColumn is a column a row has to have, of its own or, where link isn't empty, of what it has by that link.
+type neededColumn struct {
+	link   string
+	column string
+}
+
+// tableRelationship is a relationship by one column it holds to something of the caller's own.
+type tableRelationship struct {
+	*accessRelationship
 	// link is the name the table's own entity has the column's entity by, `visit`, and empty for a column of its own.
 	link string
+	fact callersFact
 }
 
 // tableColumn is a field written in an entity's own fields: the file and the const of the entity, and the field's name.
@@ -96,9 +147,9 @@ func accessTablesOf(program rule.Program) *accessTables {
 	return cache.tables
 }
 
-// accessTablesFingerprint is the rule's program fingerprint: each column a table holds to something of the caller's own
-// with the relationships that go by it, in the order a message names them, and whether Base's names were found. So a
-// table added, changed or deleted anywhere judges every file again, and any other edit leaves it alone, one to a file a
+// accessTablesFingerprint is the rule's program fingerprint: each relationship that goes by something of the caller's
+// own, in the order a message names them, with every column it needs, and whether Base's names were found. So a table
+// added, changed or deleted anywhere judges every file again, and any other edit leaves it alone, one to a file a
 // table imports among them.
 func accessTablesFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return accessTablesOf(program).fingerprint
@@ -214,7 +265,7 @@ func isBaseNameless(program rule.Program) bool {
 			switch statement.Kind {
 			case ast.KindInterfaceDeclaration, ast.KindClassDeclaration, ast.KindFunctionDeclaration:
 				if name := statement.Name(); name != nil &&
-					(callersMembers[name.Text()] != nil || slices.Contains(callersFunctions, name.Text())) {
+					(callersMembers[name.Text()] != nil || callersFunctions[name.Text()].fact != noFact) {
 					return false
 				}
 			}
@@ -248,76 +299,132 @@ func (reader *accessTableReader) readTable(name string, file *ast.SourceFile, ca
 	if !isEntity {
 		return
 	}
-	reader.eachProperty(file, call.Arguments()[1], nil, func(file *ast.SourceFile, said string, value *ast.Node) {
-		if said != "relationships" {
-			return
+	options, _ := reader.propertiesOf(file, call.Arguments()[1], nil)
+	for _, option := range options {
+		if option.name != "relationships" {
+			continue
 		}
-		reader.eachProperty(file, value, nil, func(file *ast.SourceFile, relationship string, held *ast.Node) {
-			reader.readHeld(tableRelationship{name: name + "." + relationship}, entity, file, held)
-		})
-	})
+		relationships, _ := reader.propertiesOf(option.file, option.value, nil)
+		for _, relationship := range relationships {
+			reader.readRelationship(name, entity, relationship)
+		}
+	}
 }
 
-// readHeld reads what one relationship holds of an entity: a column of its own, or what a link goes to.
-func (reader *accessTableReader) readHeld(
-	relationship tableRelationship,
-	entity tableEntity,
-	file *ast.SourceFile,
-	held *ast.Node,
-) {
-	reader.eachProperty(file, held, nil, func(file *ast.SourceFile, column string, value *ast.Node) {
-		if reader.isCallersOwn(file, value, nil) {
-			if !entity.columns[column] {
-				return
-			}
-			key := tableColumn{file: entity.file.PathKey(), entity: entity.name, column: column}
-			if slices.Contains(reader.tables.byColumn[key], relationship) {
-				return
-			}
-			reader.tables.byColumn[key] = append(reader.tables.byColumn[key], relationship)
-			reader.write(rule.FingerprintPath(reader.program, entity.file.FileName().AsString()), entity.name, column,
-				relationship.name, relationship.link)
-			return
+/*
+ * readRelationship reads what one relationship holds: columns of the entity's own, and those of what a link goes to.
+ *
+ * One with a part that can't be read, a computed name or a spread that leads nowhere, is left out whole, since nobody
+ * could say which rows it can be asked of.
+ */
+func (reader *accessTableReader) readRelationship(table string, entity tableEntity, said literalProperty) {
+	relationship := &accessRelationship{name: relationshipName(table, said.name), entity: columnNamed(entity, "")}
+	type heldColumn struct {
+		column tableColumn
+		tableRelationship
+	}
+	var held []heldColumn
+	hold := func(entity tableEntity, link string, property literalProperty) {
+		relationship.needs = append(relationship.needs, neededColumn{link: link, column: property.name})
+		if fact := reader.factOf(property.file, property.value, nil); fact != noFact && entity.columns[property.name] {
+			held = append(held, heldColumn{column: columnNamed(entity, property.name),
+				tableRelationship: tableRelationship{accessRelationship: relationship, link: link, fact: fact}})
 		}
-		link := unwrapped(value)
-		// A link goes one step, so one inside another is none that Nexus takes.
-		if relationship.link != "" || link.Kind != ast.KindCallExpression || len(link.Arguments()) != 2 ||
-			!reader.isNexusAccess(file, link.Expression(), "linked", "accessLinked") {
-			return
+	}
+	properties, isWhole := reader.propertiesOf(said.file, said.value, nil)
+	for _, property := range properties {
+		link := unwrapped(property.value)
+		if link.Kind != ast.KindCallExpression || len(link.Arguments()) != 2 ||
+			!reader.isNexusAccess(property.file, link.Expression(), "linked", "accessLinked") {
+			hold(entity, "", property)
+			continue
 		}
-		if linked, isEntity := reader.entityOf(file, link.Arguments()[0], nil); isEntity {
-			reader.readHeld(tableRelationship{name: relationship.name, link: column}, linked, file, link.Arguments()[1])
+		linked, _ := reader.entityOf(property.file, link.Arguments()[0], nil)
+		columns, isLinkWhole := reader.propertiesOf(property.file, link.Arguments()[1], nil)
+		for _, column := range columns {
+			hold(linked, property.name, column)
 		}
-	})
+		isWhole = isWhole && isLinkWhole
+	}
+	if !isWhole || len(held) == 0 {
+		return
+	}
+	reader.write("relationship", relationship.name,
+		rule.FingerprintPath(reader.program, string(relationship.entity.file)), relationship.entity.entity)
+	for _, needed := range relationship.needs {
+		reader.write("needs", needed.link, needed.column)
+	}
+	for _, each := range held {
+		reader.tables.byColumn[each.column] = append(reader.tables.byColumn[each.column], each.tableRelationship)
+		reader.write("by", rule.FingerprintPath(reader.program, string(each.column.file)), each.column.entity,
+			each.column.column, each.link, string(each.fact))
+	}
 }
 
-// eachProperty visits the properties of an object literal, or of the one a const is initialized with, a spread of
-// another among them. following is the consts on the way here.
-func (reader *accessTableReader) eachProperty(
+// relationshipName is a relationship as code reads it off its table: by a dot, or in brackets where its name is no
+// identifier.
+func relationshipName(table string, name string) string {
+	if scanner.IsIdentifierText(name, core.LanguageVariantStandard) {
+		return table + "." + name
+	}
+	return table + "['" + strings.NewReplacer(`\`, `\\`, "'", `\'`, "\n", `\n`).Replace(name) + "']"
+}
+
+// literalProperty is a property an object literal gives, and the file its value is written in.
+type literalProperty struct {
+	name  string
+	file  *ast.SourceFile
+	value *ast.Node
+}
+
+// propertiesOf are the properties of an object literal, or of the one a const is initialized with, a spread of another
+// among them, each with the value written last. The second answer is whether every one of them could be read. following
+// is the consts on the way here.
+func (reader *accessTableReader) propertiesOf(
 	file *ast.SourceFile,
 	expression *ast.Node,
 	following []*ast.Node,
-	visit func(file *ast.SourceFile, name string, value *ast.Node),
-) {
+) ([]literalProperty, bool) {
 	object := unwrapped(expression)
 	if object.Kind != ast.KindObjectLiteralExpression {
-		if initializer, home := reader.constantAt(file, object, following); initializer != nil {
-			reader.eachProperty(home, initializer, append(following, initializer), visit)
+		initializer, home := reader.constantAt(file, object, following)
+		if initializer == nil {
+			return nil, false
 		}
-		return
+		return reader.propertiesOf(home, initializer, append(following, initializer))
+	}
+	var properties []literalProperty
+	isWhole := true
+	give := func(given literalProperty) {
+		if place := slices.IndexFunc(properties, func(property literalProperty) bool {
+			return property.name == given.name
+		}); place >= 0 {
+			properties[place] = given
+			return
+		}
+		properties = append(properties, given)
 	}
 	for _, property := range object.AsObjectLiteralExpression().Properties.Nodes {
 		switch property.Kind {
 		case ast.KindSpreadAssignment:
-			reader.eachProperty(file, property.Expression(), following, visit)
-		case ast.KindPropertyAssignment:
-			if name, isWritten := writtenName(property.Name()); isWritten {
-				visit(file, name, property.Initializer())
+			spread, isSpreadWhole := reader.propertiesOf(file, property.Expression(), following)
+			for _, each := range spread {
+				give(each)
 			}
+			isWhole = isWhole && isSpreadWhole
+		case ast.KindPropertyAssignment:
+			name, isWritten := writtenName(property.Name())
+			if isWritten {
+				give(literalProperty{name: name, file: file, value: property.Initializer()})
+			}
+			isWhole = isWhole && isWritten
 		case ast.KindShorthandPropertyAssignment:
-			visit(file, property.Name().Text(), property.Name())
+			give(literalProperty{name: property.Name().Text(), file: file, value: property.Name()})
+		default:
+			isWhole = false
 		}
 	}
+	return properties, isWhole
 }
 
 // writtenName is the name a property is written by, and false for a computed one.
@@ -328,18 +435,21 @@ func writtenName(name *ast.Node) (string, bool) {
 	return "", false
 }
 
-// isCallersOwn is whether a value is one of Nexus's `Caller`, or a const that was initialized with one.
-func (reader *accessTableReader) isCallersOwn(file *ast.SourceFile, value *ast.Node, following []*ast.Node) bool {
+// factOf is which of the caller's own a value is by Nexus's `Caller`, or by a const initialized with a member of it.
+func (reader *accessTableReader) factOf(file *ast.SourceFile, value *ast.Node, following []*ast.Node) callersFact {
 	read := unwrapped(value)
 	if read.Kind == ast.KindPropertyAccessExpression {
 		named := reader.declarationAt(file, read.Expression())
 		if isDeclaredAs(named.declaration, "Caller") &&
 			isDeclaredUnder(reader.program, nexusAliasPrefix, named.file) {
-			return true
+			return tableFacts[read.Name().Text()]
 		}
 	}
 	initializer, home := reader.constantAt(file, read, following)
-	return initializer != nil && reader.isCallersOwn(home, initializer, append(following, initializer))
+	if initializer == nil {
+		return noFact
+	}
+	return reader.factOf(home, initializer, append(following, initializer))
 }
 
 // isNexusAccess is whether a callee is a member of Nexus's `Access`, or the function that member is.
@@ -362,6 +472,14 @@ type tableEntity struct {
 	file    *ast.SourceFile
 	name    string
 	columns map[string]bool
+}
+
+// columnNamed is an entity's column of a name, or the entity itself for none.
+func columnNamed(entity tableEntity, column string) tableColumn {
+	if entity.file == nil {
+		return tableColumn{}
+	}
+	return tableColumn{file: entity.file.PathKey(), entity: entity.name, column: column}
 }
 
 /*

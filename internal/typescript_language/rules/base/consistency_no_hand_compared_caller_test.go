@@ -115,23 +115,34 @@ export declare function isSameEmailAddress(first: string, second: string): boole
 `
 
 const handComparedSession = `
+export interface HeldAccountInterface { readonly id: string; readonly personalProfileId: string }
+export interface HeldProfileInterface {
+    readonly id: string;
+    readonly name: string;
+    readonly parent: { readonly id: string };
+}
 export interface SessionContextInterface<ActorType = unknown> {
     readonly sessionId: string;
     readonly accountId: string;
     readonly actorId: string;
     readonly getActor: () => Readonly<ActorType>;
 }
-export interface AccountContextInterface<ProfileType = unknown> extends SessionContextInterface<ProfileType> {
+export interface AccountContextInterface<AccountType = unknown, ProfileType = unknown>
+    extends SessionContextInterface<ProfileType> {
     readonly profileId: string;
+    readonly getAccount: () => Readonly<AccountType>;
+    readonly getProfile: () => Readonly<ProfileType>;
 }
 export type AccountIdentityType = Pick<AccountContextInterface, 'accountId' | 'profileId'>;
-export class SessionAccountContext implements AccountContextInterface<string> {
-    #held: string = '';
-    get sessionId(): string { return this.#held; }
-    get accountId(): string { return this.#held; }
-    get actorId(): string { return this.#held; }
-    get profileId(): string { return this.#held; }
-    getActor(): string { return this.#held; }
+export declare class SessionAccountContext
+    implements AccountContextInterface<HeldAccountInterface, HeldProfileInterface> {
+    get sessionId(): string;
+    get accountId(): string;
+    get actorId(): string;
+    get profileId(): string;
+    getActor(): HeldProfileInterface;
+    getAccount(): Readonly<HeldAccountInterface>;
+    getProfile(): Readonly<HeldProfileInterface>;
 }
 `
 
@@ -169,7 +180,7 @@ export const LoanEntitySchema = withStorageHints(
             id: Schema.text(),
             holderProfileId: Schema.text().nullable(),
             holderAccountId: Schema.text().nullable(),
-            sponsorProfileId: Schema.text().optional(),
+            sponsorProfileId: Schema.text().nullable(),
             editedByProfileId: Schema.text().nullable(),
             emailAddress: Schema.text(),
             isGift: Schema.flag(),
@@ -234,7 +245,8 @@ const (
 // handComparedHeader is what each subject imports.
 const handComparedHeader = `
 import type {
-    AccountContextInterface, AccountIdentityType, SessionAccountContext, SessionContextInterface,
+    AccountContextInterface, AccountIdentityType, HeldAccountInterface, HeldProfileInterface, SessionAccountContext,
+    SessionContextInterface,
 } from '@base/source/foundation/access-control/SessionContext';
 import {
     type BaseApiReadRequestInterface, emailAddressesOfAccountAlone, heldDeviceIdFromRequest,
@@ -245,7 +257,7 @@ import { isSameEmailAddress } from '@nexus/source/email/EmailAddress';
 import type {
     ClosedLoanType, LoanCardType, LoanType, RepairType, ReviewType, ShelfType, VisitType,
 } from '@project/source/loan/Entities';
-declare const account: AccountContextInterface;
+declare const account: AccountContextInterface<HeldAccountInterface, HeldProfileInterface>;
 declare const context: SessionAccountContext;
 declare const session: SessionContextInterface;
 declare const identity: AccountIdentityType;
@@ -254,6 +266,7 @@ declare const sessionRequest: SessionRequestInterface;
 declare const loan: LoanType;
 declare const other: LoanType;
 declare const visit: VisitType;
+declare const lent: LoanType & { visit: VisitType };
 declare const review: ReviewType;
 declare const repair: RepairType;
 declare const loans: readonly LoanType[];
@@ -325,41 +338,47 @@ func TestHandComparedCallerKnowsTheCallersOwn(test *testing.T) {
 	expectReportedLines(test, "each source", `
     loan.holderProfileId === account.profileId; // reported
     loan.holderProfileId === account.actorId; // reported
-    loan.holderProfileId === account.accountId; // reported
     loan.holderProfileId === context.profileId; // reported
     loan.holderProfileId === context.actorId; // reported
-    loan.holderProfileId === context.accountId; // reported
-    loan.holderProfileId === session.accountId; // reported
+    loan.holderProfileId === session.actorId; // reported
     loan.holderProfileId === request.session?.actorId; // reported
     loan.holderProfileId === identity.profileId; // reported
-    visit.deviceKey === request.deviceId; // reported
-    visit.deviceKey === sessionRequest.deviceId; // reported
-    visit.deviceKey === heldDeviceIdFromRequest(request); // reported
+    lent.visit.deviceKey === request.deviceId; // reported
+    lent.visit.deviceKey === sessionRequest.deviceId; // reported
+    lent.visit.deviceKey === heldDeviceIdFromRequest(request); // reported
     loan.emailAddress === provenEmailAddressFromRequest(request); // reported
-    loan.emailAddress === provenPrimaryEmailAddressFromAccount(account); // reported
-    provenEmailAddressesFromAccount(account).includes(loan.emailAddress); // reported
-    (await emailAddressesOfAccountAlone({}, account)).includes(loan.emailAddress); // reported
+    loan.emailAddress === provenPrimaryEmailAddressFromAccount(account.getAccount()); // reported
+    provenEmailAddressesFromAccount(context.getAccount()).includes(loan.emailAddress); // reported
+    (await emailAddressesOfAccountAlone({}, account.getAccount())).includes(loan.emailAddress); // reported
+    loan.holderProfileId === account.getProfile().id; // reported
+    loan.holderProfileId === context.getProfile().id; // reported
 `, nil)
 	expectReportedLines(test, "how it is followed", `
     const { profileId } = account;
     const { profileId: renamed, sessionId } = account;
-    const { session: { accountId } = session } = request;
+    const { session: { actorId } = session } = request;
     const { 'actorId': quoted } = session;
     const mine = (account.profileId)!;
     const again = mine;
     const awaited = await Promise.resolve(account.profileId);
-    const addresses = await emailAddressesOfAccountAlone({}, account);
+    const addresses = await emailAddressesOfAccountAlone({}, account.getAccount());
+    const own = context.getAccount();
+    const profile = context.getProfile();
+    const { id: ownId } = context.getProfile();
     const device = request.deviceId ?? null;
     const { profileId: orAnother = other.id } = account as Partial<AccountContextInterface>;
     let changing = account.profileId;
     loan.holderProfileId === profileId; // reported
     loan.holderProfileId === renamed; // reported
-    loan.holderProfileId === accountId; // reported
+    loan.holderProfileId === actorId; // reported
     loan.holderProfileId === quoted; // reported
     loan.holderProfileId === mine; // reported
     loan.holderProfileId === again; // reported
     addresses.includes(loan.emailAddress); // reported
-    visit.deviceKey === device; // reported
+    lent.visit.deviceKey === device; // reported
+    loan.emailAddress === provenPrimaryEmailAddressFromAccount(own); // reported
+    loan.holderProfileId === profile.id; // reported
+    loan.holderProfileId === ownId; // reported
     loan.holderProfileId === (account.profileId ?? ''); // reported
     loan.holderProfileId === (account?.profileId ?? context.profileId); // reported
     loan.holderProfileId === account['profileId']; // reported
@@ -382,11 +401,14 @@ func TestHandComparedCallerLeavesALookAlike(test *testing.T) {
 	expectReportedLines(test, "a project's own names", `
     loan.holderProfileId === account.profileId; // reported
     loan.holderProfileId === printer.profileId;
-    visit.deviceKey === printer.deviceId;
-    loan.holderProfileId === printer.session.accountId;
+    lent.visit.deviceKey === printer.deviceId;
+    loan.holderProfileId === printer.session.actorId;
+    loan.holderProfileId === printer.getProfile().id;
     loan.holderProfileId === member.profileId;
+    loan.holderProfileId === member.getProfile().id;
+    isProvenEmailAddressOfAccount(member.getAccount(), loan.emailAddress);
     loan.emailAddress === Ours.provenEmailAddressFromRequest(request);
-    Ours.isProvenEmailAddressOfAccount(account, loan.emailAddress);
+    Ours.isProvenEmailAddressOfAccount(account.getAccount(), loan.emailAddress);
     Ours.isSameEmailAddress(loan.emailAddress, provenEmailAddressFromRequest(request));
 }
 import * as Ours from '@project/source/printer/Printer';
@@ -395,13 +417,18 @@ declare const member: MemberInterface;
 declare const printer: Ours.PrinterInterface;
 export function last(): void {
 `, map[string]string{"libraries/base/source/modules/member/Member.ts": `
-export interface MemberInterface { readonly profileId: string }
+export interface MemberInterface {
+    readonly profileId: string;
+    readonly getProfile: () => { readonly id: string };
+    readonly getAccount: () => { readonly id: string };
+}
 `, "source/printer/Printer.ts": `
-export interface SessionContextInterface { readonly accountId: string }
+export interface SessionContextInterface { readonly actorId: string }
 export interface PrinterInterface {
     readonly profileId: string;
     readonly deviceId: string;
     readonly session: SessionContextInterface;
+    readonly getProfile: () => { readonly id: string };
 }
 export declare function provenEmailAddressFromRequest(request: object): string;
 export declare function isProvenEmailAddressOfAccount(account: object, emailAddress: string): boolean;
@@ -447,7 +474,7 @@ export function last(): void {
 }
 
 // Every way to compare is one: each operator either way round, a list's includes, and the functions that compare
-// addresses, two of which compare the column with an account's own themselves, whoever's account it is.
+// addresses, two of which compare the column with an account's own themselves.
 func TestHandComparedCallerKnowsEachComparison(test *testing.T) {
 	test.Parallel()
 	expectReportedLines(test, "each comparison", `
@@ -461,9 +488,9 @@ func TestHandComparedCallerKnowsEachComparison(test *testing.T) {
     isSameEmailAddress(address, loan.emailAddress); // reported
     [loan.holderProfileId, loan.editedByProfileId].includes(account.profileId); // reported
     [account.profileId, other.id].includes(loan.holderProfileId ?? ''); // reported
-    isProvenEmailAddressOfAccount(other, loan.emailAddress); // reported
-    isUnderProvenPrimaryEmailAddress(other, loan.emailAddress); // reported
-    isProvenEmailAddressOfAccount(account, address);
+    isProvenEmailAddressOfAccount(account.getAccount(), loan.emailAddress); // reported
+    isUnderProvenPrimaryEmailAddress(context.getAccount(), loan.emailAddress); // reported
+    isProvenEmailAddressOfAccount(account.getAccount(), address);
     isSameEmailAddress(loan.emailAddress, other.emailAddress);
     [loan.editedByProfileId].includes(account.profileId);
     loan.emailAddress > address;
@@ -545,6 +572,197 @@ export const CrateAccess = Access.fromEntity(CrateEntitySchema, {
 `})
 }
 
+// Each of the caller's own goes with the columns held to that one, and with no other: a profile's id is never a
+// device's, and an account's id is nothing `Caller` has.
+func TestHandComparedCallerComparesLikeWithLike(test *testing.T) {
+	test.Parallel()
+	expectReportedLines(test, "each kind", `
+    loan.holderProfileId === account.profileId; // reported
+    loan.holderProfileId === account.accountId;
+    loan.holderProfileId === context.accountId;
+    loan.holderProfileId === request.deviceId;
+    loan.holderProfileId === provenEmailAddressFromRequest(request);
+    loan.emailAddress === account.profileId;
+    lent.visit.deviceKey === account.profileId;
+    lent.visit.deviceKey === account.accountId;
+    loan.holderProfileId === (account.profileId ?? request.deviceId);
+    loan.holderProfileId === account.getAccount().id;
+    loan.holderProfileId === account.getAccount().personalProfileId;
+    loan.holderProfileId === account.getProfile().name;
+    loan.holderProfileId === account.getProfile().parent.id;
+`, nil)
+}
+
+// An account's addresses are the caller's only where the account is, as their own context returns it.
+func TestHandComparedCallerAsksWhoseAccountItIs(test *testing.T) {
+	test.Parallel()
+	expectReportedLines(test, "each account", `
+    const own = account.getAccount();
+    isUnderProvenPrimaryEmailAddress(account.getAccount(), loan.emailAddress); // reported
+    isProvenEmailAddressOfAccount(own, loan.emailAddress); // reported
+    isUnderProvenPrimaryEmailAddress(member, loan.emailAddress);
+    isProvenEmailAddressOfAccount(found, loan.emailAddress);
+    for(const each of [member]) { isProvenEmailAddressOfAccount(each, loan.emailAddress); }
+    provenEmailAddressesFromAccount(member).includes(loan.emailAddress);
+    loan.emailAddress === provenPrimaryEmailAddressFromAccount(member);
+    (await emailAddressesOfAccountAlone(account.getAccount(), member)).includes(loan.emailAddress);
+    loan.emailAddress === provenPrimaryEmailAddressFromAccount(printer.getAccount());
+}
+declare const member: HeldAccountInterface;
+declare const found: HeldAccountInterface;
+declare const printer: { getAccount(): HeldAccountInterface };
+export function last(): void {
+`, nil)
+}
+
+// A copy of a context can say another profile's id by the same name, so what is read of one is nobody's for certain.
+func TestHandComparedCallerLeavesACopiedContext(test *testing.T) {
+	test.Parallel()
+	expectReportedLines(test, "a copy", `
+    const person = { ...account };
+    const another = { ...account, name: 'other' };
+    const same = account;
+    person.profileId = other.id;
+    loan.holderProfileId === person.profileId;
+    loan.holderProfileId === another.profileId;
+    loan.holderProfileId === another.getProfile().id;
+    isProvenEmailAddressOfAccount(another.getAccount(), loan.emailAddress);
+    loan.holderProfileId === either.profileId;
+    loan.holderProfileId === same.profileId; // reported
+}
+const copied = { ...({} as AccountContextInterface) };
+declare const either: AccountContextInterface | typeof copied;
+export function last(): void {
+`, nil)
+}
+
+// A column is read by its own name. A type that renames its keys leads back to the same field, and says something else.
+func TestHandComparedCallerReadsAColumnByItsOwnName(test *testing.T) {
+	test.Parallel()
+	expectReportedLines(test, "renamed keys", `
+    change.nextHolderProfileId === account.profileId;
+    turned.editedByProfileId === account.profileId;
+    turned.holderProfileId === account.profileId;
+    kept.holderProfileId === account.profileId; // reported
+    moved.nextVisit.deviceKey === request.deviceId;
+}
+type NextType<Row> = { readonly [Name in keyof Row as `+"`next${Capitalize<Name & string>}`"+`]: Row[Name] };
+type TurnedType<Row> = {
+    readonly [Name in keyof Row as Name extends 'holderProfileId'
+        ? 'editedByProfileId'
+        : Name extends 'editedByProfileId' ? 'holderProfileId' : Name]: Row[Name];
+};
+type KeptType<Row> = { readonly [Name in keyof Row as Name extends 'id' ? never : Name]: Row[Name] };
+declare const change: NextType<LoanType>;
+declare const turned: TurnedType<LoanType>;
+declare const kept: KeptType<LoanType>;
+declare const moved: LoanType & NextType<{ visit: VisitType }>;
+export function last(): void {
+`, nil)
+}
+
+// The advice has to work: isCallerTo throws on a row that lacks a column its relationship goes by, so a relationship is
+// named only for a row that has each of them, a link's among them.
+func TestHandComparedCallerAsksOnlyWhatTheRowCanAnswer(test *testing.T) {
+	test.Parallel()
+	expectReportedLines(test, "rows with and without a column", `
+    const address = provenEmailAddressFromRequest(request);
+    whole.emailAddress === address; // reported
+    justAddress.emailAddress === address;
+    withGift.emailAddress === address; // reported
+    filter.holderProfileId === account.profileId;
+    required.holderProfileId === account.profileId; // reported
+    maybe?.holderProfileId === account.profileId; // reported
+    unset.holderProfileId === account.profileId;
+    lent.visit.deviceKey === request.deviceId; // reported
+    unloaded.visit?.deviceKey === request.deviceId;
+    perhaps.visit?.deviceKey === request.deviceId;
+    none.visit?.deviceKey === request.deviceId; // reported
+    withoutHolder.visit.deviceKey === request.deviceId;
+    loans.map(ownOf);
+}
+function ownOf<Row extends LoanType>(row: Row): boolean {
+    return row.holderProfileId === account.profileId; // reported
+}
+declare const whole: LoanType;
+declare const justAddress: Pick<LoanType, 'id' | 'emailAddress'>;
+declare const withGift: Pick<LoanType, 'emailAddress' | 'isGift'>;
+declare const filter: Partial<LoanType>;
+declare const required: Required<Partial<LoanType>>;
+declare const maybe: LoanType | null | undefined;
+declare const unset: { [Name in keyof LoanType]: LoanType[Name] | undefined };
+declare const unloaded: LoanType & { visit?: VisitType };
+declare const perhaps: LoanType & { visit: VisitType | undefined };
+declare const none: LoanType & { visit: VisitType | null };
+declare const withoutHolder: Pick<LoanType, 'id' | 'emailAddress'> & { visit: VisitType };
+export function last(): void {
+`, nil)
+	// A relationship by the row's own column can need a link too, with the linked column in it.
+	needsVisit := strings.Replace(handComparedTables, "Holder: { holderProfileId: Caller.profileId }",
+		"Holder: { holderProfileId: Caller.profileId, "+
+			"visit: Access.linked(VisitEntitySchema, { deviceKey: 'desk' }) }", 1)
+	if needsVisit == handComparedTables {
+		test.Fatal("the table wasn't changed, so this proves nothing")
+	}
+	expectReportedLines(test, "a column beside a link", `
+    lent.holderProfileId === account.profileId; // reported
+    loan.holderProfileId === account.profileId;
+    bare.holderProfileId === account.profileId;
+}
+declare const bare: LoanType & { visit: Pick<VisitType, 'id'> };
+export function last(): void {
+`, map[string]string{handComparedTablesFile: needsVisit})
+	// With no strict null checks a type holds no undefined, and what may be left out is known by its key alone.
+	expectReportedLines(test, "a project that isn't strict", `
+    filter.holderProfileId === account.profileId;
+}
+declare const filter: Partial<LoanType>;
+export function last(): void {
+`, map[string]string{"tsconfig.json": strings.Replace(handComparedTsconfig, `"strict": true`, `"strict": false`, 1)})
+}
+
+// A linked column says who somebody is to what has the link, so it counts only as it is read through the link, from a
+// row of the table's own entity.
+func TestHandComparedCallerReadsALinkedColumnThroughItsLink(test *testing.T) {
+	test.Parallel()
+	expectReportedLines(test, "a visit", `
+    const came = lent.visit;
+    const { visit: taken } = lent;
+    const { visit: { deviceKey } } = lent;
+    lent.visit.deviceKey === request.deviceId; // reported
+    lent['visit'].deviceKey === request.deviceId; // reported
+    came.deviceKey === request.deviceId; // reported
+    taken.deviceKey === request.deviceId; // reported
+    deviceKey === request.deviceId; // reported
+    visit.deviceKey === request.deviceId;
+    visits.filter((each) => each.deviceKey === request.deviceId);
+    for(const { deviceKey: key } of visits) { key === request.deviceId; }
+    both.other.deviceKey === request.deviceId;
+    reviewed.visit.deviceKey === request.deviceId;
+}
+declare const visits: readonly VisitType[];
+declare const both: LoanType & { visit: VisitType; other: VisitType };
+declare const reviewed: ReviewType & { visit: VisitType };
+export function last(): void {
+`, nil)
+	// A relationship that goes by the link alone says nothing of the row's other columns, which are how a row of the
+	// table's entity is known: by their own names, and not by a review's or a renamed one.
+	byLinkAlone := strings.Replace(handComparedTables, "Guest: { holderProfileId: null, ", "Guest: { ", 1)
+	if byLinkAlone == handComparedTables {
+		test.Fatal("the table wasn't changed, so this proves nothing")
+	}
+	expectReportedLines(test, "a relationship by the link alone", `
+    lent.visit.deviceKey === request.deviceId; // reported
+    visit.deviceKey === request.deviceId;
+    reviewed.visit.deviceKey === request.deviceId;
+    next.visit.deviceKey === request.deviceId;
+}
+declare const reviewed: ReviewType & { visit: VisitType };
+declare const next: { [Name in keyof LoanType as `+"`next${Name}`"+`]: LoanType[Name] } & { visit: VisitType };
+export function last(): void {
+`, map[string]string{handComparedTablesFile: byLinkAlone})
+}
+
 // A function the file keeps to itself is followed one step, and the finding is at the call that hands it the caller's
 // own. The same function handed somebody else's id is right there.
 func TestHandComparedCallerFollowsAHelperOneStep(test *testing.T) {
@@ -557,7 +775,8 @@ func TestHandComparedCallerFollowsAHelperOneStep(test *testing.T) {
     keptByExpression(account.profileId, loan); // reported
     someMine(loans, account.profileId); // reported
     isAt(loan, provenEmailAddressFromRequest(request)); // reported
-    isAmong(loan, provenEmailAddressesFromAccount(account)); // reported
+    isAmong(loan, provenEmailAddressesFromAccount(account.getAccount())); // reported
+    isMine(loan, request.deviceId ?? '');
     isExported(loan, account.profileId);
     isListed(loan, account.profileId);
     isDefault(loan, account.profileId);
@@ -674,10 +893,30 @@ func TestHandComparedCallerSaysWhatToAsk(test *testing.T) {
 			want: opening("wide.visit.deviceKey") + "`LoanAccess.Guest` (through its `visit`)" + drift +
 				"LoanAccess.Guest, wide)` instead, handing it what has this row as its `visit`.",
 		},
-		"through a link, by the row alone": {
-			source: "    visit.deviceKey === request.deviceId;", tables: handComparedTables,
-			want: opening("visit.deviceKey") + "`LoanAccess.Guest` (through its `visit`)" + drift +
+		"through a link a const holds": {
+			source: "    const came = lent.visit;\n    came.deviceKey === request.deviceId;",
+			tables: handComparedTables,
+			want: opening("came.deviceKey") + "`LoanAccess.Guest` (through its `visit`)" + drift +
+				"LoanAccess.Guest, lent)` instead, handing it what has this row as its `visit`.",
+		},
+		"through a link a destructuring takes": {
+			source: "    const { visit: { deviceKey } } = lent;\n    deviceKey === request.deviceId;",
+			tables: handComparedTables,
+			want: opening("deviceKey") + "`LoanAccess.Guest` (through its `visit`)" + drift +
 				"LoanAccess.Guest, found)` instead, handing it what has this row as its `visit`.",
+		},
+		"the one that goes by this column alone, before one that asks more": {
+			source: "    loan.holderProfileId === account.profileId;",
+			tables: strings.Replace(handComparedTables, "Holder: {",
+				"Giver: { holderProfileId: Caller.profileId, isGift: true }, Holder: {", 1),
+			want: opening("loan.holderProfileId") + "`LoanAccess.Holder`, `LoanAccess.Giver`" + drift +
+				"LoanAccess.Holder, loan)` instead, with the relationship meant here.",
+		},
+		"a name that is no identifier": {
+			source: "    loan.holderProfileId === account.profileId;",
+			tables: strings.Replace(handComparedTables, "Holder: {", "'Lent \\'Out\\' To': {", 1),
+			want: opening("loan.holderProfileId") + "`LoanAccess['Lent \\'Out\\' To']`" + drift +
+				"LoanAccess['Lent \\'Out\\' To'], loan)` instead, with the relationship meant here.",
 		},
 		"a helper": {
 			source: "    isMine(loan, account.profileId);\n}\n" +
@@ -707,7 +946,7 @@ func TestHandComparedCallerFollowsALibrarysFoldersWhenTheyMove(test *testing.T) 
 	test.Parallel()
 	files := handComparedFiles(`
     loan.holderProfileId === account.profileId; // reported
-    visit.deviceKey === request.deviceId; // reported
+    lent.visit.deviceKey === request.deviceId; // reported
     isSameEmailAddress(loan.emailAddress, provenEmailAddressFromRequest(request)); // reported
 `, nil)
 	moved := map[string]string{}
@@ -792,6 +1031,21 @@ func TestHandComparedCallerReadsATableHoweverItIsWritten(test *testing.T) {
 			handComparedTablesFile: table(entity, "export const LoanAccess = Access.fromEntity(LoanEntitySchema, "+
 				"{ namedBy: 'id', notFound: 'None', relationships: {}, "+
 				"groups: { Holders: { holderProfileId: Caller.profileId } } } as never);"),
+		}},
+		"a column a spread held, let go of after it": {isUnread: true, files: map[string]string{
+			handComparedTablesFile: table(entity, "const held = { holderProfileId: Caller.profileId };\n"+
+				"export const LoanAccess = Access.fromEntity(LoanEntitySchema, { namedBy: 'id', notFound: 'None', "+
+				"relationships: { Holder: { ...held, holderProfileId: null } } });"),
+		}},
+		"a relationship with a part nobody can read": {isUnread: true, files: map[string]string{
+			handComparedTablesFile: table(entity, "declare const more: object;\n"+
+				"export const LoanAccess = Access.fromEntity(LoanEntitySchema, { namedBy: 'id', notFound: 'None', "+
+				"relationships: { Holder: { holderProfileId: Caller.profileId, ...more } } });"),
+		}},
+		"a relationship with a name worked out": {isUnread: true, files: map[string]string{
+			handComparedTablesFile: table(entity, "const name = 'isGift';\n"+
+				"export const LoanAccess = Access.fromEntity(LoanEntitySchema, { namedBy: 'id', notFound: 'None', "+
+				"relationships: { Holder: { holderProfileId: Caller.profileId, [name]: true } } });"),
 		}},
 		"a project's own Caller": {isUnread: true, files: map[string]string{
 			handComparedTablesFile: strings.Replace(table(entity, "const Caller = { profileId: 'nobody' };\n"+

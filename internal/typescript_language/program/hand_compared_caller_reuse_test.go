@@ -52,7 +52,8 @@ func callerReuseProject(test *testing.T) string {
 			"    readonly fields: Fields;\n    readonly row: { [Key in keyof Fields]: " +
 			"Fields[Key] extends SchemaInterface<infer Output> ? Output : never };\n};\n" +
 			"export declare function text(): SchemaInterface<string>;\n",
-		"libraries/nexus/source/Access.ts": "export const Caller = { profileId: { caller: 'ProfileId' } } as const;\n" +
+		"libraries/nexus/source/Access.ts": "export const Caller = " +
+			"{ profileId: { caller: 'ProfileId' }, deviceId: { caller: 'DeviceId' } } as const;\n" +
 			"export declare function accessFromEntity(entity: object, said: object): object;\n" +
 			"export const Access = { fromEntity: accessFromEntity };\n",
 		"libraries/base/source/Session.ts": "export interface AccountContextInterface { readonly profileId: string }\n",
@@ -105,9 +106,18 @@ func TestAnAccessTablesEditReachesAComparisonThatNeverImportsIt(test *testing.T)
 			file: "source/Table.ts", first: callerReuseTable, before: []string{found}, after: []string{found},
 			second: strings.Replace(callerReuseTable, "Holder:", "Keeper:", 1),
 		},
+		"the relationship comes to need a column the row hasn't got": {
+			file: "source/Table.ts", first: callerReuseTable, before: []string{found},
+			second: strings.Replace(callerReuseTable, "holderProfileId: ToActBy",
+				"holderProfileId: ToActBy, isLate: true", 1),
+		},
 		"the const the table holds the column to is somebody else's": {
 			file: "source/ToActBy.ts", first: callerReuseToActBy, before: []string{found},
 			second: "export const ToActBy = 'nobody';\n",
+		},
+		"the const the table holds the column to is another of the caller's own": {
+			file: "source/ToActBy.ts", first: callerReuseToActBy, before: []string{found},
+			second: strings.Replace(callerReuseToActBy, "Caller.profileId", "Caller.deviceId", 1),
 		},
 		"another entity in a file the table imports": {
 			file: "source/Visit.ts", first: callerReuseVisit, before: []string{found}, after: []string{found},

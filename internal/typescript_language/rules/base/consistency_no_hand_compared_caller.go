@@ -31,6 +31,7 @@ var (
  *     invalid: isMine(loan, account.profileId)        where isMine, in this file, compares it with the column
  *     valid:   if(await request.isCallerTo(LoanAccess.Holder, loan)) { ... }
  *     valid:   loan.editedByProfileId === account.profileId        a column no table goes by
+ *     valid:   visit.deviceKey === request.deviceId                a visit alone, where the table asks about a loan
  *     valid:   LoanData.findOne({ holderProfileId: account.profileId })
  *
  * # Why
@@ -42,11 +43,19 @@ var (
  *
  * The caller's own is known by where the member or the function is declared, by name, in a file the program reaches by
  * Base's `@base/*` alias (callersMembers, callersFunctions). The folder is never read, so Base can move its files. A
- * `profileId` of anything else is somebody's and not the caller's.
+ * `profileId` of anything else is somebody's and not the caller's, and so is one read of a copy, `{ ...account }`. An
+ * account's addresses are the caller's where the account is what their context's `getAccount()` returns.
  *
  * The column is known by its field's declaration, which the row's type leads back to through the schema's mapped types,
  * and never by its name: a review's `holderProfileId` is no finding because a loan's table has one. The tables are read
  * from syntax (accessTables).
+ *
+ * # The advice has to work
+ *
+ * A relationship is named only where `isCallerTo` could answer it. It holds the column to this one of the caller's own,
+ * a profile, a device or an address, and the row has every column it goes by, since `isCallerTo` throws on one that
+ * lacks any. A linked column counts as it is read through its link, `loan.visit.deviceKey`, from a row of the table's
+ * own entity. Where no relationship is left, nothing is reported.
  *
  * # What is followed
  *
@@ -59,7 +68,7 @@ var (
  * A column whose field an entity spreads in, `{ ...KeptFields }`, since each entity that spreads it has the same field.
  * A row whose type is written out by hand. A comparison in a callback handed a list's own element,
  * `addresses.some((address) => isSameEmailAddress(address, loan.emailAddress))`. A `switch`. A field one status alone
- * of a status entity holds.
+ * of a status entity holds. The rule's page lists the rest.
  *
  * # A known false finding
  *
@@ -126,27 +135,20 @@ const foundRow = "found"
 
 // handComparedMessage is what a comparison is told: the relationships that go by the column, and what to ask instead.
 func handComparedMessage(ruleContext rule.Context, column *comparedColumn) rule.Message {
-	row := foundRow
-	if object := objectRead(column.read); object != nil {
-		row = writtenOnOneLine(ruleContext, object, foundRow)
-	}
+	asked := column.relationships[0]
 	values := map[string]string{
-		"column":        writtenOnOneLine(ruleContext, column.read, columnName(column.read)),
+		"column":        writtenOnOneLine(ruleContext, column.read, nameRead(column.read)),
 		"relationships": relationshipsNamed(column.relationships),
+		"relationship":  asked.name,
+		"row":           foundRow,
 	}
-	for _, relationship := range column.relationships {
-		if relationship.link == "" {
-			values["relationship"], values["row"] = relationship.name, row
-			return rule.Message{Id: handComparedCallerText.Id, Description: handComparedCallerText.Render(values)}
-		}
+	if column.row != nil {
+		values["row"] = writtenOnOneLine(ruleContext, column.row, foundRow)
 	}
-	// Known by a link alone: what is asked about is what has the row by that link, as `loan` has `loan.visit`.
-	first := column.relationships[0]
-	values["relationship"], values["link"], values["row"] = first.name, first.link, foundRow
-	if object := objectRead(column.read); object != nil && object.Kind == ast.KindPropertyAccessExpression &&
-		object.Name().Text() == first.link {
-		values["row"] = writtenOnOneLine(ruleContext, object.Expression(), foundRow)
+	if asked.link == "" {
+		return rule.Message{Id: handComparedCallerText.Id, Description: handComparedCallerText.Render(values)}
 	}
+	values["link"] = asked.link
 	return rule.Message{Id: handComparedCallerLinkText.Id, Description: handComparedCallerLinkText.Render(values)}
 }
 
@@ -155,33 +157,11 @@ func handedToHelperMessage(ruleContext rule.Context, call *ast.Node, column *com
 	return rule.Message{Id: handComparedCallerHelperText.Id, Description: handComparedCallerHelperText.Render(
 		map[string]string{
 			"helper":        unwrapped(call.Expression()).Text(),
-			"column":        writtenOnOneLine(ruleContext, column.read, columnName(column.read)),
+			"column":        writtenOnOneLine(ruleContext, column.read, nameRead(column.read)),
 			"relationships": relationshipsNamed(column.relationships),
 			"relationship":  column.relationships[0].name,
 		},
 	)}
-}
-
-// objectRead is the object a property is read of, and nil for one a destructuring takes.
-func objectRead(read *ast.Node) *ast.Node {
-	if read.Kind == ast.KindBindingElement {
-		return nil
-	}
-	return unwrapped(read.Expression())
-}
-
-// columnName is the property a read names.
-func columnName(read *ast.Node) string {
-	switch read.Kind {
-	case ast.KindPropertyAccessExpression:
-		return read.Name().Text()
-	case ast.KindElementAccessExpression:
-		return read.AsElementAccessExpression().ArgumentExpression.Text()
-	}
-	if property := read.AsBindingElement().PropertyName; property != nil {
-		return property.Text()
-	}
-	return read.Name().Text()
 }
 
 // writtenOnOneLine is a path of names as the file writes it, `mapping.order`, and otherwise where it is anything else:
