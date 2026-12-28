@@ -1,0 +1,22 @@
+{
+    "rule": "base/consistency-no-hand-compared-caller",
+    "firing": {
+        "file": "source/loan/LoanService.ts",
+        "source": "import type { AccountContextInterface } from '@base/source/foundation/access-control/SessionContext';\nimport type { LoanType } from '@project/source/loan/Entities';\n\nexport function canRenew(loan: LoanType, account: AccountContextInterface): boolean {\n    return loan.holderProfileId === account.profileId;\n}\n",
+        "findings": [
+            {
+                "line": 5,
+                "column": 12,
+                "endLine": 5,
+                "endColumn": 54,
+                "messageId": "comparedByHand",
+                "message": "This compares `loan.holderProfileId` with what is the caller's own by hand. An access table already says who somebody is by that column: `LoanAccess.Holder`. Said twice, the two can drift apart. Ask `await request.isCallerTo(LoanAccess.Holder, loan)` instead, with the relationship meant here."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/loan/LoanService.ts",
+        "source": "import type { BaseApiReadRequestInterface } from '@base/source/foundation/api/BaseApiImplement';\nimport type { LoanType } from '@project/source/loan/Entities';\nimport { LoanAccess } from '@project/source/loan/LoanAccess';\n\nexport async function canRenew(loan: LoanType, request: BaseApiReadRequestInterface<'LoanModule'>): Promise<boolean> {\n    return await request.isCallerTo(LoanAccess.Holder, loan);\n}\n"
+    },
+    "assertedMessageIds": ["comparedByHand", "comparedByHandThroughLink", "handedToHelper"]
+}

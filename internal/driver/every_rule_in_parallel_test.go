@@ -23,7 +23,9 @@ import (
 func mixedTreeFiles() map[string]string {
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
-			`"moduleResolution":"bundler","jsx":"react-jsx","allowJs":true,"checkJs":false},"include":["source","app","pages"]}`,
+			`"moduleResolution":"bundler","jsx":"react-jsx","allowJs":true,"checkJs":false,` +
+			`"paths":{"@base/*":["./libraries/base/*"],"@nexus/*":["./libraries/nexus/*"]}},` +
+			`"include":["source","app","pages"]}`,
 		"package.json": `{"name":"mixed","private":true,"type":"module"}`,
 		"source/shared.ts": "export async function load(): Promise<number> {\n    return 1;\n}\n" +
 			"export type Either = string | 'literal';\n",
@@ -57,6 +59,21 @@ func mixedTreeFiles() map[string]string {
 		"source/Pattern.ts": "export function cleaned(\n" +
 			"    pattern: { [Symbol.replace](text: string, replacement: string): string },\n): string {\n" +
 			"    return 'text'.replace(pattern, '');\n}\n",
+		// An access table and the names of Nexus's and Base's it is read by, for
+		// base/consistency-no-hand-compared-caller and the tables it keeps for the walk's program. Several services
+		// compare by hand below.
+		"libraries/nexus/source/Access.ts": "export const Caller = { profileId: { caller: 'ProfileId' } } as const;\n" +
+			"export declare function accessFromEntity(entity: object, said: object): object;\n" +
+			"export const Access = { fromEntity: accessFromEntity };\n",
+		"libraries/base/source/AccountContext.ts": "export interface AccountContextInterface " +
+			"{ readonly profileId: string }\n",
+		"source/Loan.ts": "declare function entity<Fields>(identifier: string, fields: Fields): { fields: Fields };\n" +
+			"export const LoanEntitySchema = entity('Loan', { holderProfileId: 'text' });\n" +
+			"export type LoanType = (typeof LoanEntitySchema)['fields'];\n",
+		"source/LoanAccess.ts": "import { Access, Caller } from '@nexus/source/Access';\n" +
+			"import { LoanEntitySchema } from './Loan';\n" +
+			"export const LoanAccess = Access.fromEntity(LoanEntitySchema, " +
+			"{ relationships: { Holder: { holderProfileId: Caller.profileId } } });\n",
 		// A component defined while another renders, for react/no-unstable-nested-components and the matchers it
 		// keeps for its prop name pattern.
 		"app/Nested.tsx": "export function Parent() {\n    function Child() {\n        return <div />;\n    }\n" +
@@ -76,6 +93,12 @@ func mixedTreeFiles() map[string]string {
 	} {
 		files[fmt.Sprintf("app/Styled%02d.tsx", index)] = "export function Styled" + fmt.Sprint(index) +
 			"() {\n    return <div className=\"" + classes + "\">styled</div>;\n}\n"
+	}
+	for index := range 8 {
+		files[fmt.Sprintf("source/LoanService%02d.ts", index)] = "import type { AccountContextInterface } from " +
+			"'@base/source/AccountContext';\nimport type { LoanType } from './Loan';\n" +
+			"export const isMine = (loan: LoanType, account: AccountContextInterface) =>\n" +
+			"    loan.holderProfileId === account.profileId;\n"
 	}
 	for index := range 24 {
 		files[fmt.Sprintf("source/Task%02d.ts", index)] = "import { load } from './shared';\n" +
@@ -186,6 +209,8 @@ func TestEveryRegisteredRuleLintsAMixedTreeInParallel(test *testing.T) {
 		// The phantom key index and the matchers for a prop name pattern, each kept for the walk's program.
 		"adamic/no-unchecked-cast",
 		"react/no-unstable-nested-components",
+		// The access tables, read once for each program.
+		"base/consistency-no-hand-compared-caller",
 	)
 	for _, checkers := range []int{4, 8, 16} {
 		parallel, result := walkMixedTree(test, directory, checkers, false)
