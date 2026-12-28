@@ -93,8 +93,10 @@ project that has a table, and whose files of Base's declare none of the names, i
 - **An entity made with another's fields is judged by the other's table.** A row of
   `Schema.entity('ClosedLoan', { ...LoanEntitySchema.fields, closedAt })` reads the loan's own fields, so a comparison on
   it is reported though it has no table itself.
-- A row whose type is written out by hand, a union with another entity that has no table for the column, a `switch`, a
-  field one status alone of a status entity holds, and a comparison in a callback handed a list's own element,
+- A row whose type is written out by hand, or by a mapped type over names,
+  `{ readonly [Name in 'id' | 'holderProfileId']: LoanType[Name] }`, is missed. `Pick` and `Omit` are read.
+- A union with another entity that has no table for the column, a `switch`, a field one status alone of a status entity
+  holds, and a comparison in a callback handed a list's own element,
   `addresses.some((address) => isSameEmailAddress(address, loan.emailAddress))`, are missed.
 - A helper handed the column as bare text or its arguments in an object, one that is exported, a private method, and one
   that hands the caller's own on to another are missed.
