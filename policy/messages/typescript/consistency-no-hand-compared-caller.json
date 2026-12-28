@@ -1,0 +1,16 @@
+{
+    "rules": {
+        "TypeScript": "base/consistency-no-hand-compared-caller"
+    },
+    "messages": {
+        "comparedByHand": {
+            "text": "This compares `{{column}}` with what is the caller's own by hand. An access table already says who somebody is by that column: {{relationships}}. Said twice, the two can drift apart. Ask `await request.isCallerTo({{relationship}}, {{row}})` instead, with the relationship meant here."
+        },
+        "comparedByHandThroughLink": {
+            "text": "This compares `{{column}}` with what is the caller's own by hand. An access table already says who somebody is by that column: {{relationships}}. Said twice, the two can drift apart. Ask `await request.isCallerTo({{relationship}}, {{row}})` instead, handing it what has this row as its `{{link}}`."
+        },
+        "handedToHelper": {
+            "text": "`{{helper}}` compares `{{column}}` with what is the caller's own, which this call hands it. An access table already says who somebody is by that column: {{relationships}}. Said twice, the two can drift apart. Ask `await request.isCallerTo({{relationship}}, ...)` here instead, with the relationship meant and what was found."
+        }
+    }
+}

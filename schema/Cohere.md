@@ -287,7 +287,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 554 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 555 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on.
 
 A name under `rules` that reaches none of them is refused when your settings load, whether it's on or off
@@ -459,12 +459,13 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 
 </details>
 
-<details><summary><code>base</code>, 14 rules</summary>
+<details><summary><code>base</code>, 15 rules</summary>
 
 - `base/boundary-no-module-worker-import`
 - `base/consistency-no-bare-throw`
 - `base/consistency-no-console`
 - `base/consistency-no-hand-built-declared-error`
+- `base/consistency-no-hand-compared-caller`
 - `base/consistency-require-pagination-argument-name`
 - `base/correctness-require-graphql-nullable-parity`
 - `base/correctness-require-matching-inject-type`

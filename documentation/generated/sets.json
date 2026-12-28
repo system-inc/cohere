@@ -1447,7 +1447,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 368,
+        "rulesOn": 369,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1565,6 +1565,7 @@
                 "base/consistency-no-bare-throw",
                 "base/consistency-no-console",
                 "base/consistency-no-hand-built-declared-error",
+                "base/consistency-no-hand-compared-caller",
                 "base/consistency-require-pagination-argument-name",
                 "base/correctness-require-graphql-nullable-parity",
                 "base/correctness-require-matching-inject-type",
@@ -2194,13 +2195,13 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 456,
+        "rulesOn": 457,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 155,
+            "written": 156,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2251,13 +2252,13 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 500,
+        "rulesOn": 501,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 205,
+            "written": 206,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2337,13 +2338,13 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 500,
+        "rulesOn": 501,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "nexus-project",
             "representativeFile": "source/Identity.ts",
-            "written": 205,
+            "written": 206,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2811,6 +2812,7 @@
                 "base/consistency-no-bare-throw",
                 "base/consistency-no-console",
                 "base/consistency-no-hand-built-declared-error",
+                "base/consistency-no-hand-compared-caller",
                 "base/consistency-require-pagination-argument-name",
                 "base/correctness-require-graphql-nullable-parity",
                 "base/correctness-require-matching-inject-type",
