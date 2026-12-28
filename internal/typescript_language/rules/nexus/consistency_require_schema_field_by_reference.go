@@ -94,7 +94,7 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 //   - `Schema.object({...})` at a root is read through: each of its fields is judged the same way, where it sits.
 //   - `Schema.literal(...)` with one value, not spread, is a union's tag, `kind: Schema.literal('Post')`, and passes:
 //     a single value has no domain to be born anywhere, and it names the member it sits in. One with several
-//     values, or a spread, says a kind's values in place and is reported.
+//     values, one after another or in an array, or a spread, says a kind's values in place and is reported.
 //   - `Schema.oneOf(SomeKind)` is reported under a message of its own: the Kind says the values once, but the field,
 //     its nullability and its description, is said again here, and belongs in a named home.
 //   - Any other call at the root, Nexus's or a helper's, `Schema.string()` or `filledText(256)`, builds the field in
