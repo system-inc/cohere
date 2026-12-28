@@ -245,6 +245,33 @@ func TestBoundaryNoModuleWorkerImportJudgesNothingWhenTheFoldersNest(test *testi
 		"source/modules/account"))
 }
 
+// moduleWorkerNewerBaseFiles is the same project on a Base with no foundation folder, whose worker runtime is in
+// source/worker.
+func moduleWorkerNewerBaseFiles(subjectSource string) map[string]string {
+	files := moduleWorkerFiles(subjectSource, map[string]string{
+		"libraries/base/source/worker/BaseWorkerRuntime.ts": "export class BaseWorkerRuntime {}\n",
+	})
+	delete(files, "libraries/base/source/foundation/base/BaseWorkerRuntime.ts")
+	return files
+}
+
+// A project on a Base with no foundation folder is Base's too, and the runtime there is what makes it so: with it gone
+// the fingerprint moves, so no finding of the one replays over the other.
+func TestBoundaryNoModuleWorkerImportKnowsABaseWithNoFoundationFolder(test *testing.T) {
+	test.Parallel()
+	files := moduleWorkerNewerBaseFiles("import { ApiWorker } from '@project/workers/api/ApiWorker';\n" +
+		"export const worker = new ApiWorker();\n")
+	rule_testing.ExpectFindings(test, moduleWorkerRun(test, files, moduleWorkerSubject, "workers"),
+		"moduleImportsWorker")
+
+	base := moduleWorkerFingerprintUnder(test, files, "workers")
+	delete(files, "libraries/base/source/worker/BaseWorkerRuntime.ts")
+	rule_testing.ExpectClean(test, moduleWorkerRun(test, files, moduleWorkerSubject, "workers"))
+	if moduleWorkerFingerprintUnder(test, files, "workers") == base {
+		test.Error("the worker runtime removed left the fingerprint unchanged")
+	}
+}
+
 // A program whose `paths` reach no Base worker runtime isn't Base's, so the same import is silent there.
 func TestBoundaryNoModuleWorkerImportLeavesAProjectThatIsNotBase(test *testing.T) {
 	test.Parallel()

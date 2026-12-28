@@ -122,6 +122,13 @@ func TestNoBareThrowFires(test *testing.T) {
 			reason:     "a similar directory that is not the exempted one",
 		},
 		{
+			fileName:   "/repository/libraries/base/source/api/BaseApiServer.ts",
+			sourceText: "export function f(): void { throw new Error('x'); }",
+			wantSpans:  []string{"new Error('x')"},
+			wantNames:  []string{"Error"},
+			reason:     "Base's api folder, which serves its functions: only its rpc is below the vocabulary",
+		},
+		{
 			fileName:   "/repository/source/latest/Thing.ts",
 			sourceText: "export function f(): void { throw new Error('x'); }",
 			wantSpans:  []string{"new Error('x')"},
@@ -363,9 +370,9 @@ func TestNoBareThrowStaysSilent(test *testing.T) {
 			reason:     "below the vocabulary: client",
 		},
 		{
-			fileName:   "/repository/libraries/base/source/api/Handler.ts",
+			fileName:   "/repository/libraries/base/source/api/rpc/client/RpcClient.ts",
 			sourceText: "export function f(): void { throw new Error('x'); }",
-			reason:     "below the vocabulary: api",
+			reason:     "below the vocabulary: api/rpc",
 		},
 		{
 			fileName:   "/repository/libraries/base/libraries/nexus/source/numbers/Money.ts",

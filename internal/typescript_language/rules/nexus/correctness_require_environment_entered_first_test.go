@@ -22,7 +22,8 @@ const (
 	entryEnterBuildFile            = "libraries/nexus/source/environment/EnterBuildEnvironment.ts"
 	entryEnterCloudflareWorkerFile = "libraries/nexus/source/environment/EnterCloudflareWorkerEnvironment.ts"
 	entryEnterWebBrowserFile       = "libraries/nexus/source/environment/EnterWebBrowserEnvironment.ts"
-	entryWorkerPreloadFile         = "libraries/base/source/foundation/startup/WorkerPreload.ts"
+	entryWorkerPreloadFile         = "libraries/base/source/worker/startup/WorkerPreload.ts"
+	entryFoundationPreloadFile     = "libraries/base/source/foundation/startup/WorkerPreload.ts"
 )
 
 // environmentEnteredFirstTsconfig is a project that reaches Nexus, Base and Structure by their aliases, with TSX files,
@@ -59,7 +60,8 @@ const (
 	entryEnterBuild            = "import '@nexus/source/environment/EnterBuildEnvironment';\n"
 	entryEnterCloudflareWorker = "import '@nexus/source/environment/EnterCloudflareWorkerEnvironment';\n"
 	entryEnterWebBrowser       = "import '@nexus/source/environment/EnterWebBrowserEnvironment';\n"
-	entryWorkerPreload         = "import '@base/source/foundation/startup/WorkerPreload';\n"
+	entryWorkerPreload         = "import '@base/source/worker/startup/WorkerPreload';\n"
+	entryFoundationPreload     = "import '@base/source/foundation/startup/WorkerPreload';\n"
 	entryStructureImport       = "import { RootLayout } from '@structure/source/layouts/RootLayout';\n"
 	entryBody                  = "export const Entry = RootLayout;\n"
 	entryTypeOnlyImport        = "import type { RootLayoutType } from '@structure/source/layouts/RootLayout';\n"
@@ -273,7 +275,7 @@ func TestCorrectnessRequireEnvironmentEnteredFirstReadsWhatAPreloadDoes(test *te
 				entryWorkerPreloadFile: entryEnterCloudflareWorker + entryPreloadBody,
 			}, wantIds: reported},
 		{name: "a preload that enters, imported for a name", subject: entryWorkerMainFile,
-			source: "import { Prepared } from '@base/source/foundation/startup/WorkerPreload';\n" +
+			source: "import { Prepared } from '@base/source/worker/startup/WorkerPreload';\n" +
 				"export const Entry = Prepared;\n",
 			files: preload(entryEnterCloudflareWorker + entryPreloadBody), wantIds: reported},
 		{name: "a preload that enters, below another import", subject: entryWorkerMainFile,
@@ -346,6 +348,13 @@ var environmentEnteredFirstFixCases = []environmentEnteredFirstFixCase{
 		source: "// Dependencies - Structure\n" + entryStructureImport + "\n" + entryBody,
 		files:  map[string]string{entryWorkerPreloadFile: entryEnterCloudflareWorker + entryPreloadBody},
 		fixed: "// Dependencies - Base\n" + entryWorkerPreload + "\n// Dependencies - Structure\n" +
+			entryStructureImport + "\n" + entryBody,
+	},
+	{
+		name:   "as the preload of a Base with a foundation folder",
+		source: "// Dependencies - Structure\n" + entryStructureImport + "\n" + entryBody,
+		files:  map[string]string{entryFoundationPreloadFile: entryEnterCloudflareWorker + entryPreloadBody},
+		fixed: "// Dependencies - Base\n" + entryFoundationPreload + "\n// Dependencies - Structure\n" +
 			entryStructureImport + "\n" + entryBody,
 	},
 }
@@ -468,6 +477,8 @@ func TestCorrectnessRequireEnvironmentEnteredFirstFingerprintsWhatTheFixReads(te
 	for name, files := range map[string]map[string]string{
 		"Base's preload entering":           with(entryWorkerPreloadFile, entryEnterCloudflareWorker+entryPreloadBody),
 		"the Worker's Enter module removed": without(entryEnterCloudflareWorkerFile),
+		"an entering preload in a foundation folder": with(entryFoundationPreloadFile,
+			entryEnterCloudflareWorker+entryPreloadBody),
 	} {
 		if environmentEnteredFirstFingerprintOf(test, files) == original {
 			test.Errorf("%s left the fingerprint unchanged, so a stale finding would replay", name)
