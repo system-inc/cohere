@@ -186,6 +186,52 @@ func TestAnAccessTablesEditReachesAComparisonThatNeverImportsIt(test *testing.T)
 	}
 }
 
+// A table's edit moves the rule's fingerprint for every file, and a file that holds no name a finding needs isn't
+// judged for it, while one that holds a single function's is.
+func TestAnAccessTablesEditJudgesOnlyFilesThatHoldAName(test *testing.T) {
+	test.Parallel()
+	root := callerReuseProject(test)
+	for name, text := range map[string]string{
+		"source/Nameless.ts": "export const same = (left: string, right: string) => left === right;\n",
+		"source/Named.ts":    "export { heldDeviceIdFromRequest as deviceOf } from '@base/source/HeldDevice';\n",
+		"libraries/base/source/HeldDevice.ts": "export declare function heldDeviceIdFromRequest(" +
+			"request: object): string;\n",
+	} {
+		if writeError := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(text),
+			0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	configuration := &settings.Configuration{Root: root, Rules: map[string]settings.RuleSetting{
+		base.ConsistencyNoHandComparedCaller.Name: {Severity: settings.SeverityError},
+	}}
+	counter := &countingRule{ran: map[string]int{}}
+	rules := callerReuseRule(test, counter)
+	key := program.HashRuleSet([]string{"fixture"})
+	_, recorded, shapes := spreadWalk(test, root, rules, configuration, key, nil, nil)
+	if first := counter.snapshot(); first["Nameless.ts"] != 1 || first["Named.ts"] != 1 {
+		test.Fatalf("the recorded run handed the rule %v, want each file once", first)
+	}
+
+	edited := strings.Replace(callerReuseTable, "Holder:", "Keeper:", 1)
+	if writeError := os.WriteFile(filepath.Join(root, "source", "Table.ts"), []byte(edited), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	counter.ran = map[string]int{}
+	warm, _, _ := spreadWalk(test, root, rules, configuration, key, recorded, shapes)
+	ran := counter.snapshot()
+	for name, want := range map[string]int{"Service.ts": 1, "Named.ts": 1, "Nameless.ts": 0, "Loan.ts": 0} {
+		if ran[name] != want {
+			test.Errorf("after the table's edit the rule ran on %s %d times, want %d", name, ran[name], want)
+		}
+	}
+	cold, _, _ := spreadWalk(test, root, rules, configuration, key, nil, nil)
+	if !reflect.DeepEqual(diagnosticKeys(warm.Diagnostics), diagnosticKeys(cold.Diagnostics)) {
+		test.Errorf("a warm run after the edit differs from a cold one:\n warm %v\n cold %v",
+			diagnosticKeys(warm.Diagnostics), diagnosticKeys(cold.Diagnostics))
+	}
+}
+
 // A file is type-checked before its rules ask about it, and a table's file is read while another is judged. So the
 // verdict is the same whichever worker has the table's file, on whichever checker, and where none has it at all: a run
 // of the judged file alone.

@@ -96,8 +96,11 @@ var ConsistencyNoHandComparedCaller = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: accessTablesFingerprint,
 
-	// A program with no table, a JavaScript file and test material are declined.
+	// A program with no table, a file with none of the names, a JavaScript file and test material are declined.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
+
+	// A table's edit asks for every file again, and one with no name a finding needs isn't type-checked for it.
+	FindsNothingIn: func(file *ast.SourceFile) bool { return !holdsCallersWord(file) },
 
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil ||
@@ -107,6 +110,9 @@ var ConsistencyNoHandComparedCaller = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		tables := accessTablesOf(ruleContext.Program)
+		if !tables.hasTable || !holdsCallersWord(ruleContext.SourceFile) {
+			return nil
+		}
 		if tables.isBaseNameless {
 			// Nothing in the project could be judged, and it would read clean.
 			ruleContext.Skip("the project has an access table, and Base declares no name the caller's own is known by")

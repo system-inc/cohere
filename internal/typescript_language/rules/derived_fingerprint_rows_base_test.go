@@ -123,7 +123,7 @@ var baseFingerprintRows = []fingerprintRow{
 			fingerprintRowSessionFile:   "export const session = 1;\n",
 		}),
 		judged: "source/loan/LoanNames.ts",
-		source: "export const loanName = 'loan';\n",
+		source: "export const profileId = 'loan';\n",
 		edit:   writing(fingerprintRowSessionFile, fingerprintRowSession),
 	},
 }

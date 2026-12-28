@@ -80,7 +80,7 @@ func (comparisons *callerComparisons) pairsOfCall(call *ast.Node) []comparedPair
 	switch {
 	case comparisons.calls(call, nexusAliasPrefix, "isSameEmailAddress"):
 		return eitherWay(arguments[0], arguments[1])
-	case comparisons.calls(call, baseAliasPrefix, "isProvenEmailAddressOfAccount", "isUnderProvenPrimaryEmailAddress"):
+	case comparisons.calls(call, baseAliasPrefix, addressComparers...):
 		if comparisons.isCallersAccount(arguments[0]) {
 			return []comparedPair{{column: arguments[1]}}
 		}

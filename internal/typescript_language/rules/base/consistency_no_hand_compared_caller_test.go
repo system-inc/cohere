@@ -487,6 +487,8 @@ func TestHandComparedCallerKnowsTheColumn(test *testing.T) {
     repair.askedByProfileId === account.profileId; // reported
     shown.either.holderProfileId === account.profileId;
     shown.restated.holderProfileId === account.profileId;
+    shown.omitted.holderProfileId === account.profileId; // reported
+    shown.named.holderProfileId === account.profileId;
 }
 declare const shown: {
     mapping: { loan: LoanType; linked?: LoanType | null };
@@ -495,6 +497,8 @@ declare const shown: {
     wide: LoanType & { visit: VisitType };
     either: LoanType | ReviewType;
     restated: { holderProfileId: string | null };
+    omitted: Omit<LoanType, 'isGift'>;
+    named: { readonly [Name in 'id' | 'holderProfileId']: LoanType[Name] };
 };
 export function last(): void {
 `, nil)
@@ -1189,6 +1193,53 @@ func TestHandComparedCallerJudgesTheProductsTypeScript(test *testing.T) {
 	}
 }
 
+// Each name the caller's own is read by keeps a file judged, written out here so that one forgotten in the rule is
+// seen. It is a name or a string of the file's, never part of a longer one or a word in a comment.
+func TestHandComparedCallerJudgesAFileByItsNames(test *testing.T) {
+	test.Parallel()
+	declines := func(source string) bool {
+		return ConsistencyNoHandComparedCaller.FindsNothingIn(
+			rule_testing.Run(test, ConsistencyNoHandComparedCaller, "Names.ts", source).SourceFile)
+	}
+	for _, name := range []string{
+		"profileId", "actorId", "deviceId", "getProfile", "heldDeviceIdFromRequest", "provenEmailAddressFromRequest",
+		"provenEmailAddressesFromAccount", "provenPrimaryEmailAddressFromAccount", "emailAddressesOfAccountAlone",
+		"isProvenEmailAddressOfAccount", "isUnderProvenPrimaryEmailAddress", "fromEntity", "accessFromEntity",
+	} {
+		for _, source := range []string{
+			"export const read = held." + name + ";", "export const read = held['" + name + "'];",
+			"export { " + name + " as other } from './Held';",
+		} {
+			if declines(source) {
+				test.Errorf("a file that reads %s is never judged: %s", name, source)
+			}
+		}
+	}
+	if !declines("// The profileId of the caller.\nexport const isSame = loan.holderProfileId === visit.deviceKey;") {
+		test.Error("a file with none of the names is judged")
+	}
+}
+
+// A function of Base's that another file gives a name of its own is found by what declares it, but only in a file that
+// is judged for another name: a known limit.
+func TestHandComparedCallerMissesARenamedFunctionAlone(test *testing.T) {
+	test.Parallel()
+	for beside, want := range map[string]int{"": 0, "export type { AccountContextInterface as profileId } from " +
+		"'@base/source/foundation/access-control/SessionContext';\n": 1} {
+		result := handComparedRun(test, "", map[string]string{
+			"source/Renamed.ts": "export { heldDeviceIdFromRequest as deviceOf } from " +
+				"'@base/source/foundation/api/BaseApiImplement';\n",
+			handComparedSubject: beside + "import { deviceOf } from '@project/source/Renamed';\n" +
+				"import type { LoanType, VisitType } from '@project/source/loan/Entities';\n" +
+				"export const isHere = (lent: LoanType & { visit: VisitType }, " +
+				"request: Parameters<typeof deviceOf>[0]) =>\n    lent.visit.deviceKey === deviceOf(request);\n",
+		})
+		if len(result.Diagnostics) != want {
+			test.Errorf("beside %q: %d findings, want %d", beside, len(result.Diagnostics), want)
+		}
+	}
+}
+
 // A project whose table could be judged by, and whose Base declares none of the names the caller's own is known by,
 // says it was skipped. One with no table, and one with no Base, have nothing to say.
 func TestHandComparedCallerSaysItWasSkipped(test *testing.T) {
@@ -1201,8 +1252,15 @@ func TestHandComparedCallerSaysItWasSkipped(test *testing.T) {
 		changes   map[string]string
 		isSkipped bool
 	}{
-		"a table and none of the names":  {isSkipped: true},
-		"a table and one of the names":   {changes: map[string]string{handComparedSessionFile: handComparedSession}},
+		"a table and none of the names": {isSkipped: true},
+		"a table and one of the names":  {changes: map[string]string{handComparedSessionFile: handComparedSession}},
+		"a table's own file, with no other word": {isSkipped: true, changes: map[string]string{
+			handComparedSubject: "import { Access } from '@nexus/source/api/Access';\n" +
+				"import { AddressToActBy } from '@project/source/loan/AddressToActBy';\n" +
+				"import { LoanEntitySchema } from '@project/source/loan/Entities';\n" +
+				"export const Lent = Access.fromEntity(LoanEntitySchema, { namedBy: 'id', notFound: 'None', " +
+				"relationships: { Recipient: { emailAddress: AddressToActBy } } });\n",
+		}},
 		"none of the names and no table": {changes: map[string]string{handComparedTablesFile: ""}},
 		"a table and no Base": {changes: map[string]string{
 			"libraries/base/source/Clock.ts": "", "source/Clock.ts": "export const now = () => true;\n",

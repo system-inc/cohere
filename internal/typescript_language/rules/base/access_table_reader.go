@@ -3,6 +3,7 @@ package base
 import (
 	"crypto/sha256"
 	"hash"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -75,6 +76,27 @@ var callersFunctions = map[string]callersFunction{
 	"provenEmailAddressesFromAccount":      {fact: addressFact, account: 0},
 	"provenPrimaryEmailAddressFromAccount": {fact: addressFact, account: 0},
 	"emailAddressesOfAccountAlone":         {fact: addressFact, account: 1},
+}
+
+// addressComparers are Base's functions that compare an address with those of an account they are handed.
+var addressComparers = []string{"isProvenEmailAddressOfAccount", "isUnderProvenPrimaryEmailAddress"}
+
+// callersWords are the names one of which a file with a finding holds: those the caller's own is read by. The name a
+// table is made by is among them, so a project that is skipped is said to be by its table's file at least.
+var callersWords = slices.Concat(slices.Collect(maps.Keys(memberFacts)), slices.Collect(maps.Keys(callersFunctions)),
+	addressComparers, []string{"getProfile", "fromEntity", "accessFromEntity"})
+
+// holdsCallersWord is whether a file writes one of callersWords as a name or as a string, `account['profileId']`.
+func holdsCallersWord(file *ast.SourceFile) bool {
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if (node.Kind == ast.KindIdentifier || ast.IsStringLiteralLike(node)) &&
+			slices.Contains(callersWords, node.Text()) {
+			return true
+		}
+		return node.ForEachChild(visit)
+	}
+	return visit(file.AsNode())
 }
 
 // tableRelationship is a relationship of an access table that goes by one column, held to something of the caller's
