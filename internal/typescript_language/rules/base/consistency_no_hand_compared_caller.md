@@ -93,8 +93,12 @@ project that has a table, and whose files of Base's declare none of the names, i
 - **An entity made with another's fields is judged by the other's table.** A row of
   `Schema.entity('ClosedLoan', { ...LoanEntitySchema.fields, closedAt })` reads the loan's own fields, so a comparison on
   it is reported though it has no table itself.
-- A row whose type is written out by hand, a union with another entity that has no table for the column, a `switch`, a
-  field one status alone of a status entity holds, and a comparison in a callback handed a list's own element,
+- A row typed by a mapped type over names, `{ readonly [Name in 'id' | 'holderProfileId']: LoanType[Name] }`, is missed,
+  where `Pick` and `Omit` are read.
+- A row whose type is written out by hand, or by a mapped type over names,
+  `{ readonly [Name in 'id' | 'holderProfileId']: LoanType[Name] }`, is missed. `Pick` and `Omit` are read.
+- A union with another entity that has no table for the column, a `switch`, a field one status alone of a status entity
+  holds, and a comparison in a callback handed a list's own element,
   `addresses.some((address) => isSameEmailAddress(address, loan.emailAddress))`, are missed.
 - A helper handed the column as bare text or its arguments in an object, one that is exported, a private method, and one
   that hands the caller's own on to another are missed.
@@ -108,6 +112,8 @@ project that has a table, and whose files of Base's declare none of the names, i
 - These ways to write a table aren't read: fields handed to `Schema.entity` by name, a link kept in a `const`, `Caller`
   destructured, and a table made in a function. A relationship with a part that can't be read, a computed name or a
   spread that leads nowhere, is left out whole.
+- One of Base's functions that another file re-exports under a name of its own is missed in a file that holds none of the
+  names this rule knows, since such a file is never judged.
 - A declaration of Base's under another name is no longer found. With one name gone and the others there, nothing says so.
 - These reads of the caller's own aren't followed: a ternary, `&&`, `||`, a `let` nothing writes,
   `getAccount().profileId`, `provenEmailAddressesFromAccount(...)[0]`, `Promise.all` by position, `.toLowerCase()`
