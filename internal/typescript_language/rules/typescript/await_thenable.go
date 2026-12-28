@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
@@ -75,12 +77,16 @@ import (
 // installed rule, and the reference corpus is now typescript-eslint's whole 122-case corpus rather
 // than tsgolint's 48; see TestAwaitThenableUpstreamCorpus.
 //
-// Two judgments with different quantifiers, both upstream's. An array literal's element reports
-// only when every union part of its constrained type is never awaitable, so `number | Promise<number>`
-// is fine. Any other argument reports when it is iterable and some element type (a tuple's members,
-// an array-like's number index, an `Iterable<T>`'s first type argument) has a part that is never
-// awaitable, so `Promise.all(values)` over `(number | Promise<number>)[]` reports while the same
-// union written inline does not. The asymmetry is upstream's and is reproduced.
+// One question decides both forms: is there an item that is never a promise. An array literal's
+// element reports only when every union part of its constrained type is never awaitable, so
+// `number | Promise<number>` is fine. Any other argument reports when it is iterable and one of its
+// item types (a tuple's members, an array-like's number index, an `Iterable<T>`'s first type
+// argument) is never awaitable, and where it is one of several iterables, when each has such an item.
+//
+// Upstream reports the second form as soon as an item may be something else than a promise, so
+// `Promise.all(values)` over `(number | Promise<number>)[]` is a finding there. That code is right:
+// some of its items are promises, and with the aggregator taken out they would stand where their
+// values belong.
 //
 // # What decides a finding
 //
@@ -314,22 +320,10 @@ func awaitThenableIsAlwaysNonAwaitable(ruleContext rule.Context, node *ast.Node,
 	return true
 }
 
-// awaitThenableContainsNonAwaitable is upstream's `containsNonAwaitableType`: some union part is
-// never awaitable.
-func awaitThenableContainsNonAwaitable(ruleContext rule.Context, node *ast.Node, subjectType *checker.Type) bool {
-	for part := range type_checking.UnionTypePartsSequence(subjectType) {
-		if type_checking.NeedsToBeAwaited(ruleContext.TypeChecker, node, part) == type_checking.TypeAwaitableNever {
-			return true
-		}
-	}
-	return false
-}
-
-// awaitThenableIsInvalidAggregatorInput is upstream's `isInvalidPromiseAggregatorInput` for an
-// argument that is not an array literal.
+// awaitThenableIsInvalidAggregatorInput is whether an argument that is not an array literal holds an
+// item that is never a promise, whichever of the iterables its type names it turns out to be.
 //
-// A non-iterable argument is already a type error, so it is left to the checker. An iterable one
-// reports when any of its value types contains a part that is never awaitable.
+// A non-iterable argument is already a type error, so it is left to the checker.
 func awaitThenableIsInvalidAggregatorInput(ruleContext rule.Context, node *ast.Node, subjectType *checker.Type) bool {
 	for part := range type_checking.UnionTypePartsSequence(subjectType) {
 		if type_checking.GetWellKnownSymbolPropertyOfType(part, "iterator", ruleContext.TypeChecker) == nil {
@@ -337,13 +331,13 @@ func awaitThenableIsInvalidAggregatorInput(ruleContext rule.Context, node *ast.N
 		}
 	}
 	for part := range type_checking.UnionTypePartsSequence(subjectType) {
-		for _, valueType := range awaitThenableValueTypesOfArrayLike(ruleContext, part) {
-			if awaitThenableContainsNonAwaitable(ruleContext, node, valueType) {
-				return true
-			}
+		if !slices.ContainsFunc(awaitThenableValueTypesOfArrayLike(ruleContext, part), func(value *checker.Type) bool {
+			return awaitThenableIsAlwaysNonAwaitable(ruleContext, node, value)
+		}) {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // awaitThenableIsAsyncDisposable answers whether some union part carries `Symbol.asyncDispose`, which
