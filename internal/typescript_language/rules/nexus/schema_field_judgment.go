@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
@@ -309,8 +310,7 @@ func (judgment *schemaFieldJudgment) judgeField(value *ast.Node, field string) {
 			judgment.judgeField(argument, field)
 		}
 	case schemaFieldLiteralName:
-		// One value, written out, is a union's tag: it names the member it sits in and has no domain to be born in.
-		if len(arguments) != 1 || arguments[0].Kind == ast.KindSpreadElement {
+		if !judgment.isLiteralOfOneValue(arguments) {
 			judgment.report(root, schemaFieldInPlaceId, field)
 		}
 	case schemaFieldOneOfName:
@@ -318,6 +318,28 @@ func (judgment *schemaFieldJudgment) judgeField(value *ast.Node, field string) {
 	default:
 		judgment.report(root, schemaFieldInPlaceId, field)
 	}
+}
+
+// isLiteralOfOneValue is whether what `Schema.literal` is handed is one value, a union's tag: it names the member it
+// sits in and has no domain to be born in. Nexus takes several as an array or as arguments one after another, so an
+// array is several by its type, `Object.values(PostStatusKind)` as much as one written out, unless it's written with
+// one value.
+func (judgment *schemaFieldJudgment) isLiteralOfOneValue(arguments []*ast.Node) bool {
+	if len(arguments) != 1 {
+		return false
+	}
+	value := ast.SkipOuterExpressions(arguments[0], ast.OEKParentheses|ast.OEKAssertions)
+	if value.Kind == ast.KindArrayLiteralExpression {
+		values := value.Elements()
+		return len(values) == 1 && values[0].Kind != ast.KindSpreadElement
+	}
+	if value.Kind == ast.KindSpreadElement {
+		return false
+	}
+	typeChecker := judgment.ruleContext.TypeChecker
+	valueType := typeChecker.GetTypeAtLocation(value)
+	// The compiler takes an `any` for an array too, and nothing says it holds several.
+	return type_checking.IsTypeAnyType(valueType) || !typeChecker.IsArrayLikeType(valueType)
 }
 
 // rootOf is where a field's value starts: its method chain with each call on a schema that answers a schema stripped,
