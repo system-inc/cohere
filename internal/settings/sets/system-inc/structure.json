@@ -276,6 +276,7 @@
         "base/correctness-require-verify-array-parity": "off",
         "base/correctness-require-verify-optional-parity": "off",
         "base/boundary-no-module-worker-import": "off",
+        "base/consistency-no-hand-compared-caller": "off",
         "boundaries/dependencies": "off"
     },
     "reasons": {
@@ -293,6 +294,7 @@
         "base/correctness-require-verify-array-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-verify-optional-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/boundary-no-module-worker-import": "Base's modules and workers only, and a Structure project has neither (#eevvm2e).",
+        "base/consistency-no-hand-compared-caller": "Base's access tables and requests only, and a Structure project has neither (#hfmtj1x).",
         "boundaries/dependencies": "Inapplicable: it checks only the layers a project maps, and no Structure project has mapped any; cohere:system-inc/base maps Base's own (#c9vmphb).",
         "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-no-raw-json, which reads the global by its symbol, reports `JSON.stringify` as well, names the members the program's nexus `Json` has, and declines nexus's Json module by its path, so the module needs no disable (#gkkm6sh, #h0tf8gd)."
     },

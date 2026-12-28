@@ -296,6 +296,7 @@ export type CohereRuleName =
     | 'base/consistency-no-bare-throw'
     | 'base/consistency-no-console'
     | 'base/consistency-no-hand-built-declared-error'
+    | 'base/consistency-no-hand-compared-caller'
     | 'base/consistency-require-pagination-argument-name'
     | 'base/correctness-require-graphql-nullable-parity'
     | 'base/correctness-require-matching-inject-type'

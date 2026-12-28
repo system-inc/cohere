@@ -1,0 +1,22 @@
+{
+    "rule": "base/consistency-no-hand-compared-caller",
+    "firing": {
+        "file": "source/loan/LoanService.ts",
+        "source": "import type {\n    AccountContextInterface, AccountIdentityType, SessionAccountContext, SessionContextInterface,\n} from '@base/source/foundation/access-control/SessionContext';\nimport {\n    type BaseApiReadRequestInterface, emailAddressesOfAccountAlone, heldDeviceIdFromRequest,\n    isProvenEmailAddressOfAccount, isUnderProvenPrimaryEmailAddress, provenEmailAddressesFromAccount,\n    provenEmailAddressFromRequest, provenPrimaryEmailAddressFromAccount, type SessionRequestInterface,\n} from '@base/source/foundation/api/BaseApiImplement';\nimport { isSameEmailAddress } from '@nexus/source/email/EmailAddress';\nimport type {\n    ClosedLoanType, LoanCardType, LoanType, RepairType, ReviewType, ShelfType, VisitType,\n} from '@project/source/loan/Entities';\ndeclare const account: AccountContextInterface;\ndeclare const context: SessionAccountContext;\ndeclare const session: SessionContextInterface;\ndeclare const identity: AccountIdentityType;\ndeclare const request: BaseApiReadRequestInterface<'LoanModule'>;\ndeclare const sessionRequest: SessionRequestInterface;\ndeclare const loan: LoanType;\ndeclare const other: LoanType;\ndeclare const visit: VisitType;\ndeclare const review: ReviewType;\ndeclare const repair: RepairType;\ndeclare const loans: readonly LoanType[];\ndeclare function find(query: object): Promise<LoanType | undefined>;\nexport async function judge(): Promise<unknown> {\n    visit.deviceKey === request.deviceId;\n}\n",
+        "findings": [
+            {
+                "line": 27,
+                "column": 5,
+                "endLine": 27,
+                "endColumn": 41,
+                "messageId": "comparedByHandThroughLink",
+                "message": "This compares `visit.deviceKey` with what is the caller's own by hand. An access table already says who somebody is by that column: `LoanAccess.Guest` (through its `visit`). Said twice, the two can drift apart. Ask `await request.isCallerTo(LoanAccess.Guest, found)` instead, handing it what has this row as its `visit`."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/loan/LoanService.ts",
+        "source": "import type { LoanType } from '@project/source/loan/Entities';\nimport { now } from '@base/source/Clock';\nexport const isMine = (loan: LoanType, profileId: string) => loan.holderProfileId === profileId && now();\n"
+    },
+    "assertedMessageIds": ["comparedByHand", "comparedByHandThroughLink", "handedToHelper"]
+}
