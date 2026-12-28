@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -601,6 +602,10 @@ func TestAwaitThenableRequiresTheTypedHarness(test *testing.T) {
 	}
 }
 
+// awaitThenableItemsThatMayBePromises are the corpus's cases where upstream reports a list some of whose items are
+// promises, or one that may be a list of promises, and cohere is silent: the aggregator is what awaits those.
+var awaitThenableItemsThatMayBePromises = []int{98, 100, 102, 103, 106, 107, 108, 109, 110, 115, 118}
+
 // TestAwaitThenableUpstreamCorpus replays typescript-eslint 8.67.0's whole corpus, 122 cases, and
 // asserts every finding's id and the exact text it covers.
 //
@@ -640,20 +645,27 @@ func TestAwaitThenableUpstreamCorpus(test *testing.T) {
 				"Subject.ts": corpusCase.source,
 			}, "Subject.ts")
 
-			if len(result.Diagnostics) != len(corpusCase.findings) {
+			findings := corpusCase.findings
+			if slices.Contains(awaitThenableItemsThatMayBePromises, corpusCase.index) {
+				if len(findings) != 1 || findings[0].id != "invalidPromiseAggregatorInput" {
+					test.Fatalf("upstream finds %v, want the one aggregator finding cohere leaves out", findings)
+				}
+				findings = nil
+			}
+			if len(result.Diagnostics) != len(findings) {
 				test.Fatalf(
 					"got %d findings %v, want %d %v\n%s",
 					len(result.Diagnostics),
 					result.MessageIds(),
-					len(corpusCase.findings),
-					corpusCase.findings,
+					len(findings),
+					findings,
 					corpusCase.source,
 				)
 			}
 			sort.SliceStable(result.Diagnostics, func(left, right int) bool {
 				return result.Diagnostics[left].Range.Pos() < result.Diagnostics[right].Range.Pos()
 			})
-			for index, finding := range corpusCase.findings {
+			for index, finding := range findings {
 				diagnostic := result.Diagnostics[index]
 				reported := corpusCase.source[diagnostic.Range.Pos():diagnostic.Range.End()]
 				if diagnostic.Message.Id != finding.id || reported != finding.text {
@@ -681,9 +693,8 @@ func TestAwaitThenableUpstreamCorpus(test *testing.T) {
 // form of the mistake, a synchronous call beside an asynchronous one, and the fifth pins that a
 // parenthesized element reports without its parentheses, as ESTree's range does.
 //
-// The tuple branch of awaitThenableValueTypesOfArrayLike also survives deletion, and that one is an
-// equivalent mutant rather than a blind spot: a tuple is array-like, its number index type is the
-// union of its members, and "some member part is never awaitable" asks the same question of either.
+// The rest are lists handed over by name, judged by whether an item is never a promise. A tuple is asked
+// about each of its members, since its number index is the union of them, which hides the one that never is.
 func TestAwaitThenableAggregatorShapesTheCorpusDoesNotWrite(test *testing.T) {
 	test.Parallel()
 
@@ -705,6 +716,31 @@ func TestAwaitThenableAggregatorShapesTheCorpusDoesNotWrite(test *testing.T) {
 			"declare function loadForecast(): Promise<string>;\ndeclare function readGreeting(): string;\n" +
 				"async function run() {\n  await Promise.all([loadForecast(), readGreeting()]);\n}",
 			[]string{"readGreeting()"}},
+		{"a mapped list whose items may be promises, by a conditional type",
+			"type LaidType<Loaders> = string | (Promise<unknown> extends Loaders ? Promise<string> : never);\n" +
+				"declare function lay<Loaders>(load: () => Loaders): LaidType<Loaders>;\n" +
+				"declare function read(title: string): Promise<unknown>;\n" +
+				"async function run(titles: string[]) {\n" +
+				"  await Promise.all(titles.map((title) => lay(() => read(title))));\n}",
+			nil},
+		{"the same list where the conditional type leaves no promise",
+			"type LaidType<Loaders> = string | (Promise<unknown> extends Loaders ? Promise<string> : never);\n" +
+				"declare function lay<Loaders>(load: () => Loaders): LaidType<Loaders>;\n" +
+				"async function run(titles: string[]) {\n" +
+				"  await Promise.all(titles.map((title) => lay(() => title)));\n}",
+			[]string{"titles.map((title) => lay(() => title))"}},
+		{"one of two lists, one of them of promises",
+			"async function run(counts: number[] | Promise<number>[]) {\n  await Promise.all(counts);\n}",
+			nil},
+		{"one of two lists, neither of promises",
+			"async function run(values: number[] | readonly string[]) {\n  await Promise.all(values);\n}",
+			[]string{"values"}},
+		{"a tuple with a member that never is a promise",
+			"async function run(pair: readonly [Promise<number>, string]) {\n  await Promise.all(pair);\n}",
+			[]string{"pair"}},
+		{"a list that can hold nothing, so nothing in it is waited for",
+			"async function run(none: never[]) {\n  await Promise.all(none);\n}",
+			[]string{"none"}},
 		{"a parenthesized element reports without its parentheses",
 			"async function run() {\n  await Promise.all([(1), Promise.resolve(2)]);\n}",
 			[]string{"1"}},
