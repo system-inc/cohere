@@ -24,6 +24,12 @@
         "reason": "Base's declared-error tiers have no Swift counterpart."
     },
     {
+        "typeScriptRule": "base/consistency-no-hand-compared-caller",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Access tables, the entities they are about and the request a function is served in are TypeScript; Swift code has none of them."
+    },
+    {
         "typeScriptRule": "base/consistency-require-pagination-argument-name",
         "verdict": "NotApplicable",
         "swiftRule": null,
