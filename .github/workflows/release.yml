@@ -907,6 +907,7 @@ jobs:
                   bash .github/scripts/fetch-rcodesign.sh check
                   # On a line of its own, since a refusal inside the echo would be lost and the step would pass.
                   signer=$(bash .github/scripts/fetch-rcodesign.sh "$RUNNER_TEMP/rcodesign")
+                  bash .github/scripts/stage-mac-on-linux.sh check "$signer"
                   echo "path=$signer" >> "$GITHUB_OUTPUT"
 
             - uses: actions/download-artifact@v4
