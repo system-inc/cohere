@@ -48,22 +48,16 @@ func DeclarationsOfOverloads(typeChecker *checker.Checker, function *ast.Node) [
 }
 
 // VariableHolding is the `const` that has a function somewhere in what it starts as, `const steps = { added() {} }`,
-// where no type and no call on the way says what is wanted of it. It's nil for a function that is itself the value.
+// with no call on the way. It's nil for a function that is itself the value. A type that's written on the way or on the
+// `const` says by itself what is wanted, and DeclarationsThrough stops at it.
 func VariableHolding(function *ast.Node) *ast.Node {
 	place := wantedPlace{function: function}
 	for node := place.start(); node != nil && node.Parent != nil; node = place.stepOut(node) {
-		around := node.Parent
-		switch around.Kind {
-		case ast.KindVariableDeclaration:
-			if len(place.path) != 0 && around.Type() == nil && ast.IsIdentifier(around.Name()) &&
-				ast.IsVarConst(around) {
+		if around := node.Parent; ast.IsVariableDeclaration(around) {
+			if len(place.path) != 0 && ast.IsIdentifier(around.Name()) && ast.IsVarConst(around) {
 				return around
 			}
 			return nil
-		case ast.KindAsExpression, ast.KindTypeAssertionExpression:
-			if !ast.IsConstAssertion(around) {
-				return nil
-			}
 		}
 	}
 	return nil

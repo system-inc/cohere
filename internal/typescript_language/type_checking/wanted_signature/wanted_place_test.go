@@ -91,6 +91,9 @@ var wantedProbe = rule.Rule[rule.NoOptions]{
 				takes = append(takes, taken.AsTypeReferenceNode().TypeName.Text())
 			}
 			slices.Sort(takes)
+			// The rules' rows hold what these answer. Here they meet every kind of place, JSX among them.
+			wanted_signature.DeclarationsOfOverloads(ruleContext.TypeChecker, function)
+			wanted_signature.VariableHolding(function)
 			said := strings.Join(takes, " and ")
 			if said == "" {
 				said = "Nothing"

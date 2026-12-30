@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -663,13 +664,13 @@ func TestARecipeCalledWithinAnother(test *testing.T) {
 			tree + "function shut(node: TreeType): number { node.open = false; " +
 				"for(const kid of node.kids) shut(kid); return 1; }\nchange(tree, shut);", nil,
 		},
-		// `reset` is judged at its call, where a callback's parameter says nothing, and is then asked who hands it on, where
-		// that parameter is the answer. What `kid` holds is kept for each of the two by itself.
+		// `reset` is judged at its call, where a callback's parameter says nothing, and is then asked who hands it on,
+		// where that parameter is the answer. What `kid` holds is kept for each of the two by itself.
 		"through a helper that writes as well, by a name given twice": {
 			tree + "function reset(node: TreeType): number { node.open = false; return shut(node); }\n" +
 				"function shut(node: TreeType): number { node.open = false; return 1; }\nchange(tree, shut);\n" +
-				"change(tree, (draft) => { let kid = draft.kids[0]!; if(kid.open) kid = draft.kids[1]!; reset(kid); });",
-			nil,
+				"change(tree, (draft) => { let kid = draft.kids[0]!; if(kid.open) kid = draft.kids[1]!; " +
+				"reset(kid); });", nil,
 		},
 		"by one that it calls itself": {
 			tree + "function shut(node: TreeType): number { node.open = false; return flip(node); }\n" +
@@ -759,6 +760,10 @@ func TestReducersKeptInAnObject(test *testing.T) {
 			"const steps = { added(state: BoardType) { return state.tasks.push(more); } };", nil,
 		},
 		"in a `let`": {strings.Replace(reducers, "const", "let", 1) + slice, written},
+		"taken apart where it's written": {
+			"const { added } = { added(state: BoardType) { return state.tasks.push(more); } };\n" +
+				"inSteps(board, [added]);", written,
+		},
 		"with a type of its own": {
 			"const reducers: { added(state: BoardType): void } = { added(state: BoardType) { " +
 				"state.tasks.push(more); } };\n" + slice, written,
@@ -785,6 +790,8 @@ func TestReducersInAScript(test *testing.T) {
     function slice<S>(options: { state: S; reducers: Record<string, (state: Draft<S>) => number> }): S;
 }
 `
+	const configuration = `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+		`"moduleDetection": "auto", "types": [] }, "include": ["*.ts"] }`
 	const script = "interface PlanType { tasks: string[] }\ndeclare const plan: PlanType;\n" +
 		"const reducers = { added(state: PlanType): number { return state.tasks.push(''); } };\n" +
 		"Board.slice({ state: plan, reducers });\n"
@@ -797,13 +804,10 @@ func TestReducersInAScript(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			files := contractMarkerProgram(map[string]string{
-				correctnessNoCallerDataMutationFile:     row.source,
-				correctnessNoCallerDataMutationHostFile: correctnessNoCallerDataMutationHost,
-				"/repository/source/Board.d.ts":         library,
-			})
-			result := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, files,
-				correctnessNoCallerDataMutationFile)
+			result := rule_testing.RunTypedVerbatimFilesBound(test,
+				rule.Bind(CorrectnessNoCallerDataMutation, rule.Given[rule.NoOptions]{}),
+				map[string]string{"tsconfig.json": configuration, "Board.d.ts": library, "Page.ts": row.source},
+				"Page.ts")
 			correctnessNoCallerDataMutationExpect(test, result, row.want...)
 		})
 	}
