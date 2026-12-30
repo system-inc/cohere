@@ -1,4 +1,5 @@
 Changes the local interface written to a `catch` variable named `inner`, while `Consumer.ts` reads `outer.inner.held`.
+still: the write is to the `catch` variable, so the namespace's `inner` never gains `held`
 -- before/Consumer.ts --
 import { outer } from './Library';
 export const other: number = outer.inner.held.value;
