@@ -3,6 +3,8 @@ package printing
 import (
 	"errors"
 	"strings"
+
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 )
 
 // Syntax marks err as the source failing to parse, keeping its message.
@@ -23,13 +25,13 @@ func SyntaxAt(sourceError error, failure SyntaxFailure) error {
 	return syntaxError{error: sourceError, failure: failure}
 }
 
-// SyntaxAtOffset is SyntaxAt for a parser that knows its place as a byte offset in text, the column counted in bytes.
+// SyntaxAtOffset is SyntaxAt for a parser that knows its place as a byte offset in text.
 func SyntaxAtOffset(sourceError error, reason string, text string, offset int) error {
 	before := text[:min(max(offset, 0), len(text))]
 	return SyntaxAt(sourceError, SyntaxFailure{
 		Reason: reason,
 		Line:   strings.Count(before, "\n") + 1,
-		Column: len(before) - strings.LastIndexByte(before, '\n'),
+		Column: int(core.UTF16Len(before[strings.LastIndexByte(before, '\n')+1:])) + 1,
 	})
 }
 

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/format/printing"
 	ecmascripttext "github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -328,8 +329,9 @@ func withoutSpans(text string, spans []textSpan) string {
 	return builder.String()
 }
 
-// lineAndColumn is the line and byte column of offset in text, both counted from 1.
+// lineAndColumn is the line and column of offset in text, both counted from 1, the column in UTF-16 units as editors
+// count it.
 func lineAndColumn(text string, offset int) (int, int) {
 	line := strings.Count(text[:offset], "\n") + 1
-	return line, offset - (strings.LastIndexByte(text[:offset], '\n') + 1) + 1
+	return line, int(core.UTF16Len(text[strings.LastIndexByte(text[:offset], '\n')+1:offset])) + 1
 }

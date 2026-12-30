@@ -89,9 +89,9 @@ func recordCase(test *testing.T, result Result, outcome string, fixedSource stri
 		if diagnostic.SourceFile != nil {
 			sourceFile = diagnostic.SourceFile
 		}
-		// Positioned as cohere prints a finding: one-based, the column a byte offset into the line.
-		line, column := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Range.Pos())
-		endLine, endColumn := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Range.End())
+		// Positioned as cohere prints a finding: one-based, the column in UTF-16 units.
+		line, column := scanner.GetLineAndCharacterOfPosition(sourceFile, diagnostic.Range.Pos())
+		endLine, endColumn := scanner.GetLineAndCharacterOfPosition(sourceFile, diagnostic.Range.End())
 		record.Findings = append(record.Findings, capture.Finding{
 			Line:        line + 1,
 			Column:      column + 1,

@@ -71,7 +71,7 @@
             }
         },
         "finding": {
-            "description": "One finding: a rule's, or a type error, whose rule is its TypeScript code (TS2322). It is at a line and column of a file, each counted from 1, or about the whole run, such as a formatter that could not start, with an empty path and 0 for both.",
+            "description": "One finding: a rule's, or a type error, whose rule is its TypeScript code (TS2322). It is at a line and column of a file, each counted from 1, the column in UTF-8 bytes in a Go or Swift file, as their compilers count, and in UTF-16 units in any other, as tsc and editors do, or about the whole run, such as a formatter that could not start, with an empty path and 0 for both.",
             "type": "object",
             "additionalProperties": false,
             "required": ["kind", "path", "line", "column", "severity", "rule", "message", "suggestions"],

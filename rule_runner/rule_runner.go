@@ -50,9 +50,9 @@ var allowed = map[string]rule.Bound{
 }
 
 // Finding is one finding, named as cohere's own `--json` output names it: the rule, the file, the 1-based
-// line and byte column of where it starts, and its message. Message is the rule's description as written,
-// so it may hold a newline where a rule writes a second paragraph; cohere's printers join those into one
-// line, and a caller printing one finding per line should too.
+// line and column of where it starts, the column in UTF-16 units, and its message. Message is the rule's
+// description as written, so it may hold a newline where a rule writes a second paragraph; cohere's
+// printers join those into one line, and a caller printing one finding per line should too.
 type Finding struct {
 	Rule    string
 	File    string

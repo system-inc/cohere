@@ -107,7 +107,7 @@ func compilerFinding(diagnostic *ast.Diagnostic, runtimes []string) runFinding {
 		Runtimes: runtimeNamesOf(runtimes),
 	}
 	if sourceFile := diagnostic.File(); sourceFile != nil {
-		line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Loc().Pos())
+		line, character := scanner.GetLineAndCharacterOfPosition(sourceFile, diagnostic.Loc().Pos())
 		finding.Path, finding.Line, finding.Column = sourceFile.FileName().AsString(), line+1, character+1
 	}
 	return finding

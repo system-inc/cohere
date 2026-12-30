@@ -1,8 +1,8 @@
 /*
  One thing wrong with one file, from the compiler, a rule, or the formatter.
 
- Positions are 1-based lines and 1-based columns counted in UTF-8 bytes, which is what the TypeScript
- printer already prints and what swift-syntax, sourcekitd and the compiler's serialized diagnostics all
+ Positions are 1-based lines and 1-based columns counted in UTF-8 bytes, which is what swiftc
+ prints and what swift-syntax, sourcekitd and the compiler's serialized diagnostics all
  use, so no position is converted anywhere between the parser and the reader's editor.
  */
 public struct FindingRecord: Codable, Equatable, Sendable {

@@ -251,7 +251,7 @@ func unreadDynamicImports(sourceFile *ast.SourceFile) []UnresolvedDynamicImport 
 
 // unresolvedDynamicImport names call, a dynamic import in sourceFile, with its argument's text.
 func unresolvedDynamicImport(sourceFile *ast.SourceFile, call *ast.Node, specifier string) UnresolvedDynamicImport {
-	line, character := scanner.GetECMALineAndByteOffsetOfPosition(
+	line, character := scanner.GetLineAndCharacterOfPosition(
 		sourceFile,
 		scanner.SkipTrivia(sourceFile.Text(), call.Pos()),
 	)

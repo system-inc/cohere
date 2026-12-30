@@ -8,7 +8,7 @@
                 "line": 2,
                 "column": 31,
                 "endLine": 2,
-                "endColumn": 35,
+                "endColumn": 34,
                 "messageId": "noAsyncClientComponent",
                 "message": "A client component declared as an async function is rendered on the client, where React cannot await it the way the server can. The promise it returns is not an element, so rendering fails or hydration diverges from what the server produced. Move the awaiting into an effect or an event handler and keep the component itself synchronous."
             }

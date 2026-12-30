@@ -99,6 +99,12 @@ var ignoreFindingCases = []ignoreFindingCase{
 		want:     []string{"WithoutReason 1:1", "OverFormattedNode 1:1"},
 	},
 	{
+		name:     "css, behind an emoji on its line, whose column counts UTF-16 units",
+		fileName: "probe.css",
+		source:   "/* 😀 */ /* cohere-format-ignore */\nb{color:RED;   margin:0 0 0 0}\n",
+		want:     []string{"WithoutReason 1:10"},
+	},
+	{
 		name:     "yaml, without a reason over a kept entry",
 		fileName: "probe.yaml",
 		source:   "a: [1, 2]\n# cohere-format-ignore\nb:   [1,  2]\n",

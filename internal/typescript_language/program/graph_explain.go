@@ -133,9 +133,7 @@ func (graph *Graph) Explain(
 		// wants to know which rule said what, not the union.
 		captured := &account
 		report := func(diagnostic rule.Diagnostic) {
-			// Byte offset rather than UTF-16 character: this is for a person reading a terminal and
-			// jumping to a line, and the byte form is what the rest of the tool prints.
-			line, column := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Range.Pos())
+			line, column := scanner.GetLineAndCharacterOfPosition(sourceFile, diagnostic.Range.Pos())
 			finding := Finding{
 				Line:      line + 1,
 				Column:    column + 1,

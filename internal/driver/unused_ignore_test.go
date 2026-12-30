@@ -201,6 +201,21 @@ func TestADeadEntryIsFoundWhereItIsWritten(test *testing.T) {
 	}
 }
 
+// The entry's column counts UTF-16 units, as an editor does: an accented letter before it is one, and an emoji two.
+func TestADeadEntrysColumnCountsUtf16Units(test *testing.T) {
+	test.Parallel()
+	for before, want := range map[string]int{"eeeee": 35, "ééééé": 35, "😀😀😀😀😀": 40} {
+		settings := filepath.Join(test.TempDir(), "Cohere.json")
+		contents := "{ \"ignorePatterns\": [ /* " + before + " */ \"dist/**\"] }\n"
+		if writeError := os.WriteFile(settings, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		if line, column := entryPosition(settings, "dist/**", 0); line != 1 || column != want {
+			test.Errorf("behind %q, the entry is at %d:%d, want 1:%d", before, line, column, want)
+		}
+	}
+}
+
 // The rule's name is our naming scheme's (policy/RuleNaming.json), so it reads like every rule cohere writes.
 func TestTheDeadIgnoreRuleIsNamedByTheScheme(test *testing.T) {
 	test.Parallel()

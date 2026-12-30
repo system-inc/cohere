@@ -32,7 +32,7 @@ func printCompilerDiagnostic(invocation *cohereInvocation, diagnostic *ast.Diagn
 		return
 	}
 
-	line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Loc().Pos())
+	line, character := scanner.GetLineAndCharacterOfPosition(sourceFile, diagnostic.Loc().Pos())
 	printFinding(invocation, invocation.streams.output, compilerFinding(diagnostic, runtimes), fmt.Sprintf(
 		"%s:%d:%d - error TS%d: %s%s\n",
 		sourceFile.FileName(), line+1, character+1, diagnostic.Code(), diagnosticMessage(diagnostic),
@@ -95,7 +95,7 @@ func printRuleDiagnostic(
 		return
 	}
 
-	line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Range.Pos())
+	line, character := scanner.GetLineAndCharacterOfPosition(sourceFile, diagnostic.Range.Pos())
 
 	// One finding is one line, whatever the message does internally.
 	//

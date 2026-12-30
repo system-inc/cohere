@@ -8,7 +8,7 @@
                 "line": 1,
                 "column": 3,
                 "endLine": 1,
-                "endColumn": 6,
+                "endColumn": 5,
                 "messageId": "combiningClass",
                 "message": "This character class holds a base character followed by a combining mark, which renders as one glyph and is two code points. The class matches the base or the mark separately, so `/[Á]/` accepts a bare `A` and accepts a stray accent, and rejects the accented letter it appears to name."
             }
