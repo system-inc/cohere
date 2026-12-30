@@ -36,11 +36,24 @@ type callerDataMutationHelpers struct {
 	changing  map[*ast.Node]bool
 	// drafts is what each parameter asked about so far was found to be. A long function may write to one many times.
 	drafts map[*ast.Node]bool
+	// givers is how each parameter asked about so far is come by. It's the same whoever asks, where whether a parameter
+	// is a draft rests on all that lead to it, so only the parameter that was asked about has its answer in drafts.
+	givers map[*ast.Node]callerDataMutationGivers
 	// walked are the changes whose callers have been judged, and findings what is to be reported.
 	walked   map[callerDataMutationChange]bool
 	findings callerDataMutationFindings
 	// mayHoldState says the file may hold React's state.
 	mayHoldState bool
+}
+
+// callerDataMutationGivers is how a function comes by a parameter, where that may be a draft: isHanded that a library
+// hands one over somewhere, and parameters those that calls in the file pass on. isOnly is false where it may be given
+// anything else: named in a place that no library hands a draft to, called with more or less than drafts, or reachable
+// from another file.
+type callerDataMutationGivers struct {
+	parameters []*ast.Node
+	isHanded   bool
+	isOnly     bool
 }
 
 // callerDataMutationChange is a change a function makes: to the parameter at a position, depth elements down in it and
@@ -74,6 +87,7 @@ func callerDataMutationHelpersOf(
 				doingMore:    map[*ast.Node]bool{},
 				changing:     map[*ast.Node]bool{},
 				drafts:       map[*ast.Node]bool{},
+				givers:       map[*ast.Node]callerDataMutationGivers{},
 				walked:       map[callerDataMutationChange]bool{},
 				findings:     findings,
 				mayHoldState: callerDataMutationMayHoldState(ruleContext),
@@ -199,13 +213,18 @@ func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, para
 	if !isKnown {
 		// A function may be called with what another was handed, `change((draft) => clear(draft))`, so that one is
 		// asked about as well, and so on. They're drafts together or the first isn't one, and only a library starts it.
-		asked, isStarted := []*ast.Node{parameter}, false
+		asked, isAsked, isStarted := []*ast.Node{parameter}, map[*ast.Node]bool{parameter: true}, false
 		isDraft = true
 		for index := 0; index < len(asked) && isDraft; index++ {
-			givers, isHanded, isOnly := helpers.draftGivers(ruleContext, asked[index])
-			isStarted, isDraft = isStarted || isHanded, isOnly
-			for _, giver := range givers {
-				if !slices.Contains(asked, giver) {
+			givers, isRead := helpers.givers[asked[index]]
+			if !isRead {
+				givers = helpers.giversOf(ruleContext, asked[index])
+				helpers.givers[asked[index]] = givers
+			}
+			isStarted, isDraft = isStarted || givers.isHanded, givers.isOnly
+			for _, giver := range givers.parameters {
+				if !isAsked[giver] {
+					isAsked[giver] = true
 					asked = append(asked, giver)
 				}
 			}
@@ -221,14 +240,13 @@ func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, para
 	return true
 }
 
-// draftGivers says how a function comes by a parameter, where that may be a draft: isHanded that a library hands one
-// over somewhere, and givers the parameters that calls in the file pass on. isOnly is false where it may be given
-// anything else: named in a place that no library hands a draft to, called with more or less than drafts, or reachable
-// from another file.
-func (helpers *callerDataMutationHelpers) draftGivers(
+// giversOf reads how a function comes by a parameter from every place in the file that names the function.
+func (helpers *callerDataMutationHelpers) giversOf(
 	ruleContext rule.Context,
 	parameter *ast.Node,
-) (givers []*ast.Node, isHanded bool, isOnly bool) {
+) callerDataMutationGivers {
+	anything := callerDataMutationGivers{}
+	givers := callerDataMutationGivers{isOnly: true}
 	function := parameter.Parent
 	var heldAt []*ast.Node
 	if holding := wanted_signature.VariableHolding(function); holding != nil &&
@@ -238,17 +256,17 @@ func (helpers *callerDataMutationHelpers) draftGivers(
 			ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(holding.Name()))
 	}
 	if callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, heldAt) {
-		return nil, true, true
+		return callerDataMutationGivers{isHanded: true, isOnly: true}
 	}
 	name := callerDataMutationNameOf(function)
 	if name == nil || !callerDataMutationIsReferenceName(name) || !helpers.graph.holds(function) ||
 		!helpers.graph.isKeptInFile(ruleContext, function) {
-		return nil, false, false
+		return anything
 	}
 	reader := callerDataMutationDraftReader{markers: helpers.markers, typeChecker: ruleContext.TypeChecker}
 	place, isRest := callerDataMutationPlaceOf(parameter)
 	if place < 0 || isRest {
-		return nil, false, false
+		return anything
 	}
 	whole := callerDataMutationChange{helper: function, position: slices.Index(function.Parameters(), parameter)}
 	mentions := callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(name))
@@ -262,26 +280,27 @@ func (helpers *callerDataMutationHelpers) draftGivers(
 			// `draft.kids.forEach(clear)`, whose method calls the function it's handed.
 			handedOver = callerDataMutationHandedByMethod(call, parameter, 0, "")
 		case reader.isHandedDraft(mention, place):
-			isHanded = true
+			givers.isHanded = true
 			continue
 		default:
-			return nil, false, false
+			return anything
 		}
 		var sources []callerDataMutationReached
 		for _, handed := range handedOver {
 			sources = append(sources, helpers.sourcesHanded(ruleContext, call, handed, true)...)
 		}
 		if len(sources) == 0 {
-			return nil, false, false
+			return anything
 		}
 		for _, reached := range sources {
 			if reached.state != nil || reached.isCopy {
-				return nil, false, false
+				return anything
 			}
-			givers = append(givers, correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter))
+			givers.parameters = append(givers.parameters,
+				correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter))
 		}
 	}
-	return givers, isHanded, true
+	return givers
 }
 
 // sourcesHanded is everything a value that a call hands over is reached from: React's state, where the file may hold
