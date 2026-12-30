@@ -5,6 +5,9 @@ import Foundation
  What a process and everything it started have done up to one moment: the processor time each has used, the bytes each
  has read from and written to a disk, and how much the tool has printed. Two of these a while apart say whether anything
  moved between them (`StillnessWatch`).
+
+ Each call into the system is one `unsafe` call and never a closure over a buffer: Swift 6.3, which releases are built
+ with, asks for a closure call to be marked unsafe, and 6.4 warns when it is.
  */
 struct ProcessActivity: Equatable, Sendable {
     /* One process of the tree. */
@@ -58,9 +61,8 @@ struct ProcessActivity: Equatable, Sendable {
     /* The processes this one started that still run, or nil when the system would not list them. */
     private static func children(of processIdentifier: Int32) -> [Int32]? {
         var identifiers = [Int32](repeating: 0, count: 256)
-        let count = identifiers.withUnsafeMutableBytes { buffer in
-            unsafe proc_listchildpids(processIdentifier, buffer.baseAddress, Int32(buffer.count))
-        }
+        let byteCount = Int32(identifiers.count * MemoryLayout<Int32>.stride)
+        let count = unsafe proc_listchildpids(processIdentifier, &identifiers, byteCount)
         /* A full list may have left some out. */
         guard count >= 0, Int(count) < identifiers.count else { return nil }
         return identifiers.prefix(Int(count)).filter { $0 > 0 }
@@ -68,13 +70,15 @@ struct ProcessActivity: Equatable, Sendable {
 
     /* The processor time a process has used, its own alone, and the bytes it moved to and from a disk. */
     private static func usage(of processIdentifier: Int32) -> (processorSeconds: Double, diskBytes: UInt64)? {
-        var usage = rusage_info_v2()
-        let status = withUnsafeMutablePointer(to: &usage) { pointer in
-            unsafe pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { rebound in
-                unsafe proc_pid_rusage(processIdentifier, RUSAGE_INFO_V2, rebound)
-            }
-        }
-        guard status == 0 else { return nil }
+        /* The call is declared to take a pointer to a pointer and fills the structure that is there, so it is handed one typed so. */
+        let memory = UnsafeMutableRawPointer.allocate(
+            byteCount: MemoryLayout<rusage_info_v2>.size,
+            alignment: MemoryLayout<rusage_info_v2>.alignment,
+        )
+        defer { unsafe memory.deallocate() }
+        let declared = unsafe memory.assumingMemoryBound(to: rusage_info_t?.self)
+        guard unsafe proc_pid_rusage(processIdentifier, RUSAGE_INFO_V2, declared) == 0 else { return nil }
+        let usage = unsafe memory.load(as: rusage_info_v2.self)
         return (
             Double(usage.ri_user_time + usage.ri_system_time) * secondsPerTick,
             usage.ri_diskio_bytesread + usage.ri_diskio_byteswritten,
@@ -90,9 +94,8 @@ struct ProcessActivity: Equatable, Sendable {
 
     private static func name(of processIdentifier: Int32) -> String {
         var name = [UInt8](repeating: 0, count: 256)
-        let count = name.withUnsafeMutableBytes { buffer in
-            unsafe proc_name(processIdentifier, buffer.baseAddress, UInt32(buffer.count))
-        }
+        let capacity = UInt32(name.count)
+        let count = unsafe proc_name(processIdentifier, &name, capacity)
         return count > 0 ? String(decoding: name.prefix(Int(count)), as: UTF8.self) : "a process with no name"
     }
 }
