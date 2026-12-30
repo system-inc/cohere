@@ -51,6 +51,12 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			"abbreviatedFileName",
 			`File name "posLabel.ts" abbreviates "pos". Spell it out as "position" or "positive", whichever it means.`,
 		},
+		// `db` is a database or decibels, and `DynamoDb.ts` below, a product's own name, reads clean (#km58hdb).
+		{
+			"/project/source/GainDb.ts",
+			"abbreviatedFileName",
+			`File name "GainDb.ts" abbreviates "db". Spell it out as "database" or "decibels", whichever it means.`,
+		},
 		{
 			"/project/source/fn.ts",
 			"abbreviatedFileNameAdvice",
@@ -175,6 +181,8 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 
 	cases := []string{
 		"/project/source/messagePrinter.ts",
+		// A database product keeps its name, as InnoDB does (#km58hdb).
+		"/project/source/DynamoDb.ts",
 		"/project/source/configuration.ts",
 		// Words that only hold `impl`'s letters, and `Implementation`, which is no abbreviation (#ftpcgxt).
 		"/project/source/OrmSimpleArrayTransformer.ts",

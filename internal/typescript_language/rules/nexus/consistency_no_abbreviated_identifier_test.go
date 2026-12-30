@@ -155,6 +155,10 @@ func TestConsistencyNoAbbreviatedIdentifierStaysSilent(test *testing.T) {
 		{"SMS is not Ms", "const sendSMS = 1;\n"},
 		{"LLMs is not Ms", "const availableLLMs = 1;\n"},
 		{"InnoDb is a proper noun", "const InnoDbMaximumIndexKeyBytes = 1;\n"},
+		{
+			"a database product is a proper noun",
+			"const mongoDb = 1;\nconst dynamoDbClient = 2;\nclass RocksDbStore {}\nconst openIndexedDb = 3;\n",
+		},
 		{"URLSearchParams is a Web API", "const parsed = new URLSearchParams();\n"},
 		// `auth` needs a word boundary after it, so the words it opens are no abbreviation (#3yv60pn).
 		{

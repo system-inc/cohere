@@ -8,7 +8,7 @@ func getMaxAgeInMilliseconds() http.Cookie { // want `Identifier "getMaxAgeInMil
 	return http.Cookie{MaxAge: max(60, 1)}
 }
 
-func minValueOf(values []int) int { // want `Identifier "minValueOf" should not be abbreviated\. Use "minimumValueOf"\.`
+func minValueOf(values []int) int { // want `Identifier "minValueOf" should not be abbreviated\. Use "minimumValueOf" or "minutesValueOf", whichever it means\.`
 	return min(values[0], 0)
 }
 

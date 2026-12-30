@@ -23,19 +23,35 @@ func TestASynchronizationWordNamesThreeMeaningsAndThePackageIsLeftAlone(test *te
 	}
 }
 
-// `max` and `min` are judged between two words as well as whole, as a prefix and as a suffix, each with its one
-// spelling, which the Go engine offers as a rename (#p8vappq). maxwords.go also builds net/http's Cookie with its
-// MaxAge and calls the built-in max and min, Go's spellings, and declares full words that open with the same letters,
-// none carrying a want, so a rule that judged them fails on a finding no want expects. Its TestMaxLinesOptions is a
-// product function, not a test, so it borrows no rule's name and is judged whole.
-func TestMaximumAndMinimumBetweenWordsAreRenamedAndGosSpellingsAreLeft(test *testing.T) {
+// `max` and `min` are judged between two words as well as whole, as a prefix and as a suffix (#p8vappq). `max` has
+// one spelling, which the Go engine offers as a rename, and `min` two, so it offers none (#km58hdb). maxwords.go also
+// builds net/http's Cookie with its MaxAge and calls the built-in max and min, Go's spellings, and declares full
+// words that open with the same letters, none carrying a want, so a rule that judged them fails on a finding no want
+// expects. Its TestMaxLinesOptions is a product function, not a test, so it borrows no rule's name and is judged
+// whole.
+func TestMaximumBetweenWordsIsRenamedMinimumIsAskedAndGosSpellingsAreLeft(test *testing.T) {
 	test.Parallel()
 	want := []string{
 		`Rename "getMaxAgeInMilliseconds" to "getMaximumAgeInMilliseconds" at its declaration and at every reference.`,
-		`Rename "minValueOf" to "minimumValueOf" at its declaration and at every reference.`,
 		`Rename "TestMaxLinesOptions" to "TestMaximumLinesOptions" at its declaration and at every reference.`,
 	}
 	if got := renames(test, "maxwords"); !slices.Equal(got, want) {
+		test.Errorf("renames %q, want %q", got, want)
+	}
+}
+
+// A word with a second common meaning names both and is never renamed (#km58hdb): a rename to the first would compile
+// and say the wrong thing, a decibel gain read as a database. secondmeanings.go declares each in its second sense, and
+// `levelDb`, which is a product and a level in decibels, beside the database products that are proper nouns and read
+// clean. The words that keep one meaning are there to prove the renames run: `tmpPath`, and `valLoss`, whose validation
+// is machine learning's own.
+func TestAWordWithASecondCommonMeaningIsAskedAndNeverRenamed(test *testing.T) {
+	test.Parallel()
+	want := []string{
+		`Rename "valLoss" to "valueLoss" at its declaration and at every reference.`,
+		`Rename "tmpPath" to "temporaryPath" at its declaration and at every reference.`,
+	}
+	if got := renames(test, "secondmeanings"); !slices.Equal(got, want) {
 		test.Errorf("renames %q, want %q", got, want)
 	}
 }

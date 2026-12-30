@@ -93,9 +93,29 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"orderDataSyncEnabled", []string{
 			"orderDataSynchronizeEnabled", "orderDataSynchronousEnabled", "orderDataSynchronizationEnabled",
 		}},
-		// `max` and `min` between two words name their one spelling (#p8vappq).
+		// `max` between two words names its one spelling (#p8vappq).
 		{"getMaxAgeInMilliseconds", []string{"getMaximumAgeInMilliseconds"}},
-		{"minValueOf", []string{"minimumValueOf"}},
+		// A word with a second common meaning names both, so the Go engine renames none of these (#km58hdb).
+		{"min", []string{"minimum", "minutes"}},
+		{"etaMin", []string{"etaMinimum", "etaMinutes"}},
+		{"minValueOf", []string{"minimumValueOf", "minutesValueOf"}},
+		{"gainDb", []string{"gainDatabase", "gainDecibels"}},
+		{"dbMeter", []string{"databaseMeter", "decibelsMeter"}},
+		{"txPower", []string{"transactionPower", "transmitPower"}},
+		{"uartTx", []string{"uartTransaction", "uartTransmit"}},
+		{"cur", []string{"current", "cursor"}},
+		{"curCode", []string{"currentCode", "cursorCode"}},
+		{"isDst", []string{"isDestination", "isDaylightSavingTime"}},
+		{"dstOffset", []string{"destinationOffset", "daylightSavingTimeOffset"}},
+		{"succ", []string{"successor", "success"}},
+		{"succRate", []string{"successorRate", "successRate"}},
+		// Their plural and three words whose second meaning is one field's own keep one spelling (#km58hdb).
+		{"succs", []string{"successors"}},
+		{"valLoss", []string{"valueLoss"}},
+		{"arrTime", []string{"arrayTime"}},
+		{"headRef", []string{"headReference"}},
+		// `levelDb` is a level in decibels as well as a product, so it asks where `mongoDb` reads clean.
+		{"levelDb", []string{"levelDatabase", "levelDecibels"}},
 		// `info` in every form names its one spelling (#p8vappq).
 		{"getPeriodInfo", []string{"getPeriodInformation"}},
 		{"userInfoPanel", []string{"userInformationPanel"}},
@@ -177,6 +197,11 @@ func TestFindStaysQuietOnFullWords(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{
 		"requestContext", "readError", "position", "URLSearchParams", "InnoDbIndex", "variables", "varsity",
+		// A database product spelled with `Db` is a proper noun, inside a name and as its first word (#km58hdb).
+		"innoDbLimit", "MongoDbStore", "mongoDb", "readDynamoDbTable", "dynamoDbClient", "RocksDb", "rocksDb",
+		"openMariaDb", "mariaDb", "CouchDb", "couchDbUrl", "DuckDb", "duckDb", "IndexedDbStore", "indexedDb",
+		// The words the second meanings spell out, and words that open with the same letters.
+		"decibels", "transmitPower", "cursorPosition", "daylightSavingTime", "minutes", "success", "succeeded",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %+v", name, finding)
@@ -206,7 +231,7 @@ func TestFindRendersAWordWithOneExpansionAsBefore(test *testing.T) {
 	test.Parallel()
 	cases := []struct{ name, want string }{
 		{"idx", `Identifier "idx" should not be abbreviated. Use "index" or a more descriptive name.`},
-		{"db", `Identifier "db" should not be abbreviated. Use "database".`},
+		{"pct", `Identifier "pct" should not be abbreviated. Use "percent".`},
 		{"idxStart", `Identifier "idxStart" should not be abbreviated. Use "indexStart".`},
 		{"rowProps", `Identifier "rowProps" should not end with "Props". Use "rowProperties".`},
 		{"buildEnvName", `Identifier "buildEnvName" abbreviates "Env". Use "buildEnvironmentName".`},
@@ -242,6 +267,10 @@ func TestFindNamesEveryMeaningOfAWordWithMore(test *testing.T) {
 		vocabulary *abbreviation.Vocabulary
 		want       string
 	}{
+		{"db", abbreviation.Policy, `Identifier "db" should not be abbreviated. ` +
+			`Use "database" or "decibels", whichever it means.`},
+		{"isDst", abbreviation.Policy, `Identifier "isDst" abbreviates "Dst". ` +
+			`Use "isDestination" or "isDaylightSavingTime", whichever it means.`},
 		{"pos", abbreviation.Policy, `Identifier "pos" should not be abbreviated. ` +
 			`Use "position" or "positive", whichever it means, or a more descriptive name.`},
 		{"posLabel", abbreviation.Policy, `Identifier "posLabel" should not be abbreviated. ` +
@@ -394,8 +423,10 @@ func TestFindJudgesMaximumAndMinimumBetweenWords(test *testing.T) {
 	cases := []struct{ name, want string }{
 		{"getMaxAgeInMilliseconds", `Identifier "getMaxAgeInMilliseconds" abbreviates "Max". ` +
 			`Use "getMaximumAgeInMilliseconds".`},
-		{"readMinValue", `Identifier "readMinValue" abbreviates "Min". Use "readMinimumValue".`},
-		{"minValueOf", `Identifier "minValueOf" should not be abbreviated. Use "minimumValueOf".`},
+		{"readMinValue", `Identifier "readMinValue" abbreviates "Min". ` +
+			`Use "readMinimumValue" or "readMinutesValue", whichever it means.`},
+		{"minValueOf", `Identifier "minValueOf" should not be abbreviated. ` +
+			`Use "minimumValueOf" or "minutesValueOf", whichever it means.`},
 		{"MaxLen", `Identifier "MaxLen" abbreviates "Len". Use "MaxLength".`},
 	}
 	for _, testCase := range cases {

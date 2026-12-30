@@ -359,6 +359,14 @@ var productDataFiles = []productDataFile{
 			"`go run ./policy/tools/generate`, is Go, and a Go and a Swift test fail while the two differ.",
 	},
 	{
+		path:             "policy/Abbreviations.json",
+		ceilingKilobytes: 60,
+		reason: "The shortened words every language's naming rules judge, embedded by policy/abbreviations.go and " +
+			"compiled into cohere-swift. It is written by hand, each word beside the reason for its meanings and " +
+			"forms, and its order decides which finding a name gets, so it stays one file and grows with every " +
+			"word it learns.",
+	},
+	{
 		path:             "swift_language/Sources/CohereSwift/Policy/PolicyAbbreviations.generated.swift",
 		ceilingKilobytes: 60,
 		reason: "Policy/Abbreviations.json byte for byte as a string, which the Swift build compiles in so a " +
