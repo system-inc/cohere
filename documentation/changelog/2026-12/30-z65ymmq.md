@@ -10,3 +10,7 @@ cohere's TypeScript is Microsoft's main of December 23, 78 changes past the one 
   implicitly `any` (TS7022).
 - A field that `declare` only gives a new type may be read by the fields after it, where it was refused as used before
   its initialization (TS2729).
+- A generic type that refers back to itself through others, as a table does through its columns, is checked more truly,
+  and its errors rarely depend on the order of files or declarations now. So an error may appear that was missed, or a
+  wrong one go. For one, with `interface Cell<T> { value: T; row: Row<T> }` and
+  `interface Row<T> { edit: (cell: Cell<T | null>) => void }`, a `Cell<string>` was refused as a `Cell<string | null>`.
