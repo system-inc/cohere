@@ -146,7 +146,7 @@ func callerDataMutationTakesData(ruleContext rule.Context, program rule.Program,
 	if name, isNamed := ast.TryGetTextOfPropertyName(taken); isNamed {
 		property := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, held, name)
 		if property != nil && len(property.Declarations()) > 0 {
-			return correctnessNoCallerDataMutationIsDataProperty(property)
+			return correctnessNoCallerDataMutationIsDataProperty(ruleContext.TypeChecker, property)
 		}
 	}
 	isInBrackets := taken.Kind != ast.KindIdentifier
