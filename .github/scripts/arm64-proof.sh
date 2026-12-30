@@ -105,10 +105,11 @@ ticket_answer() {
 }
 
 # notarization_of returns 0 for a binary that is signed and that this Mac takes as notarized, 1 for one that isn't
-# signed or that Apple holds no ticket for, and 3 when three tries couldn't tell. Only Gatekeeper's yes is a pass:
-# Apple's record says no more than whether its refusal means anything.
+# signed or that Apple still holds no ticket for at the third look, and 3 when three looks couldn't tell. Only
+# Gatekeeper's yes is a pass: Apple's record says no more than whether its refusal means anything. One look without a
+# ticket refuses nothing, since a package is proven within minutes of Apple accepting it, and its ticket can come after.
 notarization_of() {
-    local binary=$1 name attempt
+    local binary=$1 name attempt ticket
     name=$(basename "$binary")
     if ! signed_here "$binary"; then
         echo "FAIL $name is not signed by a Developer ID certificate"
@@ -120,11 +121,12 @@ notarization_of() {
             echo "PASS $name is signed, and notarized by Apple"
             return 0
         fi
-        if [[ "$(ticket_answer "$binary")" == *NOT_FOUND* ]]; then
-            echo "FAIL $name is signed, and Apple holds no notarization of it"
-            return 1
-        fi
+        ticket=$(ticket_answer "$binary")
     done
+    if [[ "$ticket" == *NOT_FOUND* ]]; then
+        echo "FAIL $name is signed, and Apple holds no notarization of it"
+        return 1
+    fi
     echo "UNKNOWN $name is signed, and this Mac couldn't learn from Apple whether it is notarized"
     return 3
 }
@@ -270,7 +272,9 @@ check() {
     }
     expect_notarization "a notarized binary" 0 true 1 yes
     expect_notarization "a binary with no signature of ours" 1 false 0 yes
-    expect_notarization "one Apple never notarized" 1 true 1 'no:"serverErrorCode" : "NOT_FOUND"'
+    expect_notarization "one Apple never notarized" 1 true 3 'no:"serverErrorCode" : "NOT_FOUND"'
+    expect_notarization "one whose ticket came after the first look" 0 true 2 'no:"serverErrorCode" : "NOT_FOUND"' yes
+    expect_notarization "one with no ticket yet when the line dropped" 3 true 3 'no:"serverErrorCode" : "NOT_FOUND"' no:
     expect_notarization "one Apple couldn't be asked about once" 0 true 2 no: yes
     expect_notarization "one Apple never could be asked about" 3 true 3 no:
     expect_notarization "one with a ticket this Mac never read" 3 true 3 'no:"recordType" : "DeveloperIDTicket"'
