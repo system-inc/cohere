@@ -36,13 +36,15 @@ type callerDataMutationDraftReader struct {
 }
 
 // callerDataMutationIsDraft says whether a parameter is a draft, by either of the two places. mentions are the places
-// its function is named at, where the file can show them all, and each has to be one that hands over a draft: a
+// its function is named at, where the file can show them all, and heldAt the places a `const` is named at that holds
+// the function in an object, `const reducers = { added(state) { ... } }`. Each has to be one that hands over a draft: a
 // function that's also called by hand may be given real data there.
 func callerDataMutationIsDraft(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
 	parameter *ast.Node,
 	mentions []*ast.Node,
+	heldAt []*ast.Node,
 ) bool {
 	reader := callerDataMutationDraftReader{markers: markers, typeChecker: ruleContext.TypeChecker}
 	place, isRest := callerDataMutationPlaceOf(parameter)
@@ -50,10 +52,38 @@ func callerDataMutationIsDraft(
 		return false
 	}
 	isElsewhere := func(node *ast.Node) bool {
-		return !reader.isDraftIn(wanted_signature.DeclarationsOf(ruleContext.TypeChecker, node), place)
+		wanted := callerDataMutationTelling(wanted_signature.DeclarationsOf(ruleContext.TypeChecker, node))
+		if len(wanted) == 0 {
+			wanted = callerDataMutationTelling(
+				wanted_signature.DeclarationsOfOverloads(ruleContext.TypeChecker, node))
+		}
+		return !reader.isDraftIn(wanted, place)
+	}
+	isHeldElsewhere := func(mention *ast.Node) bool {
+		return !reader.isDraftIn(
+			wanted_signature.DeclarationsThrough(ruleContext.TypeChecker, parameter.Parent, mention), place)
 	}
 	return reader.isDraftType(parameter.Type(), map[*ast.Node]bool{}) || !isElsewhere(parameter.Parent) ||
-		len(mentions) != 0 && !slices.ContainsFunc(mentions, isElsewhere)
+		len(mentions) != 0 && !slices.ContainsFunc(mentions, isElsewhere) ||
+		len(heldAt) != 0 && !slices.ContainsFunc(heldAt, isHeldElsewhere)
+}
+
+// callerDataMutationTelling is the signatures that say what they take, without those that are only a bound any function
+// meets, `(...given: any[]) => any`. Immer's `produce(rename)` is chosen from its overloads by one of these, and what
+// the recipe is handed is said by the others.
+func callerDataMutationTelling(signatures []*ast.Node) []*ast.Node {
+	var telling []*ast.Node
+	for _, signature := range signatures {
+		parameters := signature.Parameters()
+		if len(parameters) == 1 && parameters[0].AsParameterDeclaration().DotDotDotToken != nil {
+			if list := parameters[0].Type(); list != nil && list.Kind == ast.KindArrayType &&
+				list.AsArrayTypeNode().ElementType.Kind == ast.KindAnyKeyword {
+				continue
+			}
+		}
+		telling = append(telling, signature)
+	}
+	return telling
 }
 
 // isDraftIn says whether each of the signatures, one or more, takes a draft at a place.

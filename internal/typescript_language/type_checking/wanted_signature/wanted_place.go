@@ -32,6 +32,41 @@ func DeclarationsOf(typeChecker *checker.Checker, function *ast.Node) []*ast.Nod
 	return place.declarations()
 }
 
+// DeclarationsThrough are DeclarationsOf for a function that a variable holds (VariableHolding), where that is named:
+// for `added` in `const steps = { added(state) { ... } }`, what `run({ steps })` wants of it.
+func DeclarationsThrough(typeChecker *checker.Checker, function *ast.Node, mention *ast.Node) []*ast.Node {
+	place := wantedPlace{typeChecker: typeChecker, function: function, mention: mention}
+	return place.declarations()
+}
+
+// DeclarationsOfOverloads are what the other overloads want where a function stands in a call. The one that TypeScript
+// chose decides, so this is for a caller that found it to say nothing: `on<Run extends (...given: any[]) => any>(run: Run)`.
+func DeclarationsOfOverloads(typeChecker *checker.Checker, function *ast.Node) []*ast.Node {
+	place := wantedPlace{typeChecker: typeChecker, function: function, isOfOthers: true}
+	return place.declarations()
+}
+
+// VariableHolding is the `const` that has a function somewhere in what it starts as, `const steps = { added() {} }`,
+// where no type and no call on the way says what is wanted of it. It's nil for a function that is itself the value.
+func VariableHolding(function *ast.Node) *ast.Node {
+	place := wantedPlace{function: function}
+	for node := place.start(); node != nil && node.Parent != nil; node = place.stepOut(node) {
+		around := node.Parent
+		switch around.Kind {
+		case ast.KindVariableDeclaration:
+			if len(place.path) != 0 && around.Type() == nil && ast.IsIdentifier(around.Name()) && ast.IsVarConst(around) {
+				return around
+			}
+			return nil
+		case ast.KindAsExpression, ast.KindTypeAssertionExpression:
+			if !ast.IsConstAssertion(around) {
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
 // wantedPlace is the place a function stands in, followed outwards.
 type wantedPlace struct {
 	typeChecker *checker.Checker
@@ -42,6 +77,15 @@ type wantedPlace struct {
 
 	// isChecked is whether a `satisfies` was passed on the way.
 	isChecked bool
+
+	// mention is where a variable that holds the function is named, for the way to go on from there. Once it has, named
+	// is that place, and held the way in from what the variable starts as.
+	mention *ast.Node
+	named   *ast.Node
+	held    []wantedStep
+
+	// isOfOthers is whether the overloads that TypeScript didn't choose are asked for.
+	isOfOthers bool
 }
 
 // wantedStep is one step on the way in to a function.
@@ -61,11 +105,16 @@ const (
 	returnedStep wantedStepKind = "Returned"
 )
 
-func (place *wantedPlace) declarations() []*ast.Node {
-	node := place.function
-	if ast.IsObjectLiteralMethod(node) {
-		node = place.outOfMethod(node)
+// start is where the way out begins: at the function, or at the object that it's a method of.
+func (place *wantedPlace) start() *ast.Node {
+	if ast.IsObjectLiteralMethod(place.function) {
+		return place.outOfMethod(place.function)
 	}
+	return place.function
+}
+
+func (place *wantedPlace) declarations() []*ast.Node {
+	node := place.start()
 	for node.Parent != nil {
 		around := node.Parent
 		switch around.Kind {
@@ -82,6 +131,11 @@ func (place *wantedPlace) declarations() []*ast.Node {
 		case ast.KindVariableDeclaration, ast.KindParameter, ast.KindPropertyDeclaration:
 			if around.Type() != nil {
 				return place.wanted()
+			}
+			if place.mention != nil && node == around.Initializer() {
+				node, place.named, place.mention = place.mention, place.mention, nil
+				place.held, place.isChecked = place.path, false
+				continue
 			}
 			return place.orChecked(nil)
 		case ast.KindBinaryExpression:
@@ -208,6 +262,10 @@ func (place *wantedPlace) hasWrittenType(target *ast.Node) bool {
 
 // wanted are the declarations of what TypeScript says the place wants, asked only where a written type decides that.
 func (place *wantedPlace) wanted() []*ast.Node {
+	if place.named != nil {
+		wanted := checker.CheckerGetContextualType(place.typeChecker, place.named, checker.ContextFlagsNone)
+		return place.declarationsWithin(wanted, place.held)
+	}
 	if ast.IsObjectLiteralMethod(place.function) {
 		return place.signaturesOf(
 			place.typeChecker.GetContextualTypeForObjectLiteralElement(place.function, checker.ContextFlagsNone))
@@ -252,12 +310,30 @@ func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
 	if resolved == nil || resolved.Declaration() == nil {
 		return nil
 	}
+	if place.isOfOthers {
+		return place.takenByOthers(call, resolved, position)
+	}
 	declared := place.takenBy(
 		checker.CheckerGetSignatureFromDeclaration(place.typeChecker, resolved.Declaration()), position)
 	if len(declared) == 0 && len(call.TypeArguments()) != 0 {
 		return place.takenBy(resolved, position)
 	}
 	return declared
+}
+
+// takenByOthers is what the overloads of a call that weren't chosen want of the function in the argument at a position.
+func (place *wantedPlace) takenByOthers(call *ast.Node, chosen *checker.Signature, position int) []*ast.Node {
+	if !ast.IsCallExpression(call) {
+		return nil
+	}
+	var declarations []*ast.Node
+	called := place.typeChecker.GetTypeAtLocation(call.Expression())
+	for _, overload := range type_checking.GetCallSignatures(place.typeChecker, called) {
+		if declaration := overload.Declaration(); declaration != nil && declaration != chosen.Declaration() {
+			declarations = append(declarations, place.takenBy(overload, position)...)
+		}
+	}
+	return declarations
 }
 
 // isChosen is whether what is called is seen to be one of several, `(flag ? ours : theirs).run(mine)`. Where two of
@@ -318,7 +394,12 @@ func (place *wantedPlace) takenBy(called *checker.Signature, position int) []*as
 	if taking >= len(parameters) || !isTypeWritten(parameters[taking]) {
 		return nil
 	}
-	wanted := []*checker.Type{checker.CheckerGetTypeOfSymbol(place.typeChecker, parameters[taking])}
+	return place.declarationsWithin(checker.CheckerGetTypeOfSymbol(place.typeChecker, parameters[taking]), path)
+}
+
+// declarationsWithin are the declarations of the signatures wanted at the end of a way into a type.
+func (place *wantedPlace) declarationsWithin(whole *checker.Type, path []wantedStep) []*ast.Node {
+	wanted := []*checker.Type{whole}
 	for _, step := range slices.Backward(path) {
 		var within []*checker.Type
 		for _, holder := range wanted {

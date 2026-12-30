@@ -517,7 +517,9 @@ Each is a missed finding, never a false one.
     ```
 
     No library is known by its name. A draft's type says it by taking `readonly` off what the value holds,
-    `{ -readonly [Key in keyof State]: ... }`, in a declaration file. The rule reads the type as it's written,
+    `{ -readonly [Key in keyof State]: ... }`, in a declaration file. A library can also say it by what it takes back:
+    Redux Toolkit's `merge(current: Result, response: Result): Result | void` takes a new result or nothing, and nothing
+    means that `current` was changed. The rule reads the type as it's written,
     `state: Draft<State>`, since the finished one doesn't always show it: a draft of a list is a plain list. It reads the
     parameter's own annotation, a type somebody wrote where the function stands (`CaseReducer`, `Producer`), and the
     declaration of the call the function is handed to. A slice needs the last: TypeScript works out what `createSlice`
@@ -531,8 +533,9 @@ Each is a missed finding, never a false one.
     function, `getStore().change(...)`, isn't seen, and there the finding may still come and go with which of the two is
     declared first.
 
-    A function put in by its name, `reducers: { added }`, counts where its name stands nowhere but in such places. These
-    are reported all the same: one put in from a table of the project's own, `reducers: { ...kept }`, and one that a
+    A function put in by its name, `reducers: { added }` or `produce(board, rename)`, counts where its name stands nowhere
+    but in such places. So do the functions in an object under a `const`, `reducers` or `reducers: { ...kept }`, where the
+    object's name does. An exported one is reported, since another file may hand it real data, and so is one that a
     function gives back, `const toggles = (key) => (state) => { ... }` with
     `reducers: { toggled: toggles('isOpen') }`. Give the parameter the library's type, `state: Draft<BoardType>`. A type of
     the project's own that takes `readonly` off is no draft, since `MutatedType` says it there.
@@ -541,6 +544,11 @@ Each is a missed finding, never a false one.
     no library made a draft: `close(order: Writable<OrderType>)` says of its caller's order that it'll be written to, as
     `MutatedType` does. Only where the function is a helper are its calls still judged.
 
+- **A property that the project adds to a library's interface**, in `declare module 'fastify' { ... }` or
+  `declare global { ... }`: `request.user = user`. The object is the library's, which knows nothing of `user`, and the
+  property is there to pass something along in. What is put there is still its owner's: `user.roles.push('admin')`
+  beside it is reported. An interface of the project's own that extends the library's,
+  `interface OwnRequest extends Request { owner: UserType }`, is the project's data.
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
 - **A parameter the function gives another value** anywhere, `stops = stops ?? []`: a write may land in the new one. A

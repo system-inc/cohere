@@ -68,6 +68,21 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
     export function returned<S>(options: { state: S; step(state: S): S | number | undefined }): S;
     export function heard<S>(options: { state: S; step(state: S): number | void }): S;
     export function paged<S>(options: { state: S; step(states: S[]): S | S[] | number | void }): S;
+    export const curried: {
+        <F extends (...given: any[]) => any>(step: F): F;
+        <S>(step: (state: Draft<S>) => number): (state: S) => S;
+        <S>(state: S, step: (state: Draft<S>) => number): S;
+    };
+    export const plainly: {
+        <F extends (...given: any[]) => any>(step: F): F;
+        <S>(step: (state: S) => number): (state: S) => S;
+    };
+    export const mostly: {
+        <F extends (...given: any[]) => any>(step: F): F;
+        <S>(step: (state: Draft<S>) => number): (state: S) => S;
+        <S>(step: (state: S) => number, name?: string): (state: S) => S;
+    };
+    export function bounded<F extends (...given: any[]) => any>(step: F): F;
     export function either<S>(options: { state: S; step(state: S | Draft<S>): number }): S;
     export function eitherStep<S>(options: {
         state: S; step: { (state: Draft<S>): number } | { (state: S): number }
@@ -86,7 +101,7 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
 // callerDataMutationDraftImports are the names a row may use of the library, and the shapes of its state.
 const callerDataMutationDraftImports = `import { createSlice, inOrder, reducersOf, Slice, oneOf } from 'drafts';
 import { inSteps, named, mixed, Store } from 'drafts';
-import { merged, returned, heard, paged } from 'drafts';
+import { merged, returned, heard, paged, curried, plainly, mostly, bounded } from 'drafts';
 import { answers, beside, usually, begun, madeBy, bound, itself, untold } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Taking, Writable } from 'drafts';
@@ -452,10 +467,11 @@ func TestAReducerPutInByItsName(test *testing.T) {
 	const byHand = "\nexport function planned(plan: BoardType): BoardType { added(plan); return plan; }"
 	written := []string{"state.tasks.push"}
 	for name, source := range map[string]string{
-		"a function, by its name":                     added + "inSteps(board, [added]);",
-		"an arrow, by its name":                       arrow + "inSteps(board, [added]);",
-		"in options, by its name":                     added + "named('board', board, { step: added });",
-		"where a type parameter stands for the draft": added + "usually({ state: board, step: added });",
+		"a function, by its name":                             added + "inSteps(board, [added]);",
+		"an arrow, by its name":                               arrow + "inSteps(board, [added]);",
+		"in options, by its name":                             added + "named('board', board, { step: added });",
+		"where a type parameter stands for the draft":         added + "usually({ state: board, step: added });",
+		"where only another overload says what it hands over": added + "curried(added);",
 		"among reducers, under its name": reducer +
 			"createSlice({ name: 'board', initialState: board, reducers: { added } });",
 		"among reducers, under another one": "const added = " +
@@ -475,11 +491,82 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		"exported":                    "export " + added + "inSteps(board, [added]);",
 		"exported further down":       added + "inSteps(board, [added]); export { added };",
 		"in a plain table":            added + "export const steps = { added };",
-		"to a library that hands over the state itself": added + "answers({ state: board, step: added });",
+		"where another overload hands over the state itself": added + "plainly(added);",
+		"where one of two other overloads does":              added + "mostly(added);",
+		"where nothing says what it's handed":                added + "bounded(added);",
+		"to a library that hands over the state itself":      added + "answers({ state: board, step: added });",
 		"one that is wanted nowhere": "export default (state: BoardType): number => " +
 			"state.tasks.push(more);",
 	} {
 		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, source, written...)
+	}
+}
+
+// TestReducersKeptInAnObject: reducers written in an object of their own, under a `const`, are handed drafts where every
+// place that names the `const` hands them over (#90sahcq).
+func TestReducersKeptInAnObject(test *testing.T) {
+	test.Parallel()
+	const reducers = "const reducers = { added(state: BoardType) { state.tasks.push(more); } };\n"
+	const slice = "createSlice({ name: 'board', initialState: board, reducers });\n"
+	const spread = "createSlice({ name: 'board', initialState: board, reducers: { ...reducers } });\n"
+	written := []string{"state.tasks.push"}
+	for name, row := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"handed over by its name": {reducers + slice, nil},
+		"handed over above":       {slice + reducers, nil},
+		"spread in":               {reducers + spread, nil},
+		"handed over twice":       {reducers + slice + spread, nil},
+		"an arrow": {
+			"const reducers = { added: (state: BoardType) => { state.tasks.push(more); } };\n" + slice, nil,
+		},
+		"as const": {
+			"const reducers = { added(state: BoardType) { state.tasks.push(more); } } as const;\n" + slice, nil,
+		},
+		"beside its prepare": {
+			"const reducers = { added: { reducer(state: BoardType) { state.tasks.push(more); }, " +
+				"prepare: () => ({ payload: 1 }) } };\n" + slice, nil,
+		},
+		"the options whole": {
+			"const options = { name: 'board', initialState: board, reducers: { added(state: BoardType) { " +
+				"state.tasks.push(more); } } };\ncreateSlice(options);", nil,
+		},
+		"in a list": {
+			"const steps = [(state: BoardType) => state.tasks.push(more)];\ninSteps(board, steps);", nil,
+		},
+		"where a type says what it is": {
+			"const steps = { added(state: BoardType) { return state.tasks.push(more); } };\n" +
+				"export const typed: Record<string, Producer<BoardType>> = steps;", nil,
+		},
+		"where a type says that it's the state itself": {
+			"const steps = { added(state: BoardType) { return state.tasks.push(more); } };\n" +
+				"export const typed: Record<string, (state: BoardType) => number> = steps;", written,
+		},
+		"called by hand as well": {
+			reducers + slice + "export function planned(plan: BoardType) { reducers.added(plan); return plan; }", written,
+		},
+		"handed on elsewhere as well": {reducers + slice + "use(reducers);", written},
+		"exported":                    {"export " + reducers + slice, written},
+		"exported further down":       {reducers + slice + "export { reducers };", written},
+		"named nowhere": {
+			"const steps = { added(state: BoardType) { return state.tasks.push(more); } };", nil,
+		},
+		"in a `let`": {strings.Replace(reducers, "const", "let", 1) + slice, written},
+		"with a type of its own": {
+			"const reducers: { added(state: BoardType): void } = { added(state: BoardType) { " +
+				"state.tasks.push(more); } };\n" + slice, written,
+		},
+		"cast to a type of its own": {
+			"const reducers = { added(state: BoardType) { state.tasks.push(more); } } as " +
+				"{ added(state: BoardType): void };\n" + slice, written,
+		},
+		"what an action holds": {
+			"const reducers = { added(state: BoardType, { payload }: PayloadAction<TaskType>) { " +
+				"state.tasks.push(payload); payload.tags.push('new'); } };\n" + slice, []string{"payload.tags.push"},
+		},
+	} {
+		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, row.source, row.want...)
 	}
 }
 

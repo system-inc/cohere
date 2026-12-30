@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/wanted_signature"
 )
 
 // A helper is a function that only its own file calls: by its name, by a dot, by a `new`, or by a method of the
@@ -201,7 +202,13 @@ func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, para
 			callerDataMutationIsReferenceName(name) && helpers.graph.isKeptInFile(ruleContext, parameter.Parent) {
 			mentions = callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(name))
 		}
-		isDraft = callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, mentions)
+		var heldAt []*ast.Node
+		if holding := wanted_signature.VariableHolding(parameter.Parent); holding != nil &&
+			ast.GetCombinedModifierFlags(holding)&ast.ModifierFlagsExport == 0 &&
+			ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) {
+			heldAt = callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(holding.Name()))
+		}
+		isDraft = callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, mentions, heldAt)
 		helpers.drafts[parameter] = isDraft
 	}
 	if !isDraft {
