@@ -51,8 +51,7 @@
                 "no-this-before-super",
                 "no-unsafe-negation",
                 "no-with"
-            ],
-            "off": ["adamic/no-prototype-member-copy"]
+            ]
         },
         "options": {
             "@typescript-eslint/ban-ts-comment": [
@@ -411,7 +410,6 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
-                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
@@ -1004,7 +1002,6 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
-                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
@@ -1852,7 +1849,6 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
-                "adamic/no-prototype-member-copy",
                 "better-tailwindcss/enforce-canonical-classes",
                 "better-tailwindcss/enforce-consistent-class-order",
                 "better-tailwindcss/enforce-consistent-important-position",
@@ -2807,7 +2803,6 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
-                "adamic/no-prototype-member-copy",
                 "base/boundary-no-module-worker-import",
                 "base/consistency-no-bare-throw",
                 "base/consistency-no-console",
@@ -3519,7 +3514,6 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
-                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
@@ -4023,7 +4017,6 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
-                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
