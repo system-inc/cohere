@@ -170,7 +170,7 @@ var messageRelatedGetterSetterPairs = rule.Message{
 // # The checker
 //
 // Required. `isTypeAssignableTo` is not on the checker's exported surface, so it comes through the
-// shim's linkname at `shim/checker/shim.go:136`, the same way `no_unsafe_unary_minus` and the
+// shim's linkname at `shim/checker`, the same way `no_unsafe_unary_minus` and the
 // builtins shelf reach their own upstream helpers. `GetTypeAtLocation` on the getter node answers
 // the getter's return type and on a parameter node answers that parameter's type, which is what
 // upstream asks for through its parser services. Probed rather than assumed, on an interface, a

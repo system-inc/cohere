@@ -629,7 +629,7 @@ func TestReactHookAnyTypeJoinRendersEveryArity(test *testing.T) {
 // TestReactHookAnyTypeFlagReadAgreesWithTheCheckersOwnName guards the unsafe field read.
 //
 // The whole rule turns on `shimchecker.FlagsOfType`, which is not a method call: it casts a
-// `*checker.Type` to a hand-mirrored struct in `shim/checker/shim.go` and reads a field by offset.
+// `*checker.Type` to a hand-mirrored struct in `shim/checker` and reads a field by offset.
 // That is correct only while the mirror reproduces upstream's layout exactly, and it does not fail
 // loudly when it stops. `NumberTypeOfChecker` once returned the null type because a substituted
 // stand-in was 24 bytes short at field 99 of 319, and every package compiled and every test passed;
@@ -712,7 +712,7 @@ export function Widget() {
 			}
 			if gotAny != subject.wantAny {
 				test.Errorf("shimchecker.FlagsOfType says any=%v for a type the checker itself calls "+
-					"%q, want any=%v; the mirrored struct in shim/checker/shim.go is reading a "+
+					"%q, want any=%v; the mirrored struct in shim/checker is reading a "+
 					"field other than the one it names", gotAny, gotName, subject.wantAny)
 			}
 		})

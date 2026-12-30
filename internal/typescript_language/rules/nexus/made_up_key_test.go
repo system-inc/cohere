@@ -29,6 +29,29 @@ read({ extra: true }, { kind: 'tick' });
 new Holder({ extra: true });`,
 		},
 		{
+			name: "handed to a view of an unconstrained type parameter, as an equality check takes its two sides",
+			source: madeUpKeyCalls + `type ViewType<Value, Depth extends readonly 1[] = []> = Depth['length'] extends 8
+    ? Value
+    : Value extends Date
+      ? Value
+      : { readonly [Key in keyof Value]: ViewType<Value[Key], [...Depth, 1]> };
+declare function equal<Value>(actual: ViewType<Value>, expected: ViewType<Value>): void;
+declare function seal<Value>(value: Readonly<Value>): void;
+equal({ kind: 'tick', extra: guard.isValid(1) }, { kind: 'tick', extra: true });
+equal([{ extra: true }], [{ extra: true }]);
+seal({ extra: true });`,
+		},
+		{
+			name: "handed to a view of a constrained one, and to a type that holds the parameter in a member",
+			source: madeUpKeyCalls + `type ViewType<Value> = { readonly [Key in keyof Value]: Value[Key] };
+type BoxType<Value> = { value: Value };
+declare function sameFrame<Value extends FrameInterface>(actual: ViewType<Value>): void;
+declare function box<Value>(held: BoxType<Value>): void;
+sameFrame({ kind: 'tick', extra: true });
+box({ value: { stray: true } });`,
+			want: []string{"stateQuestion extra", "stateQuestion stray"},
+		},
+		{
 			name: "nested in the value, in a list and in parentheses",
 			source: madeUpKeyCalls + `guard.isValid({ settings: { extra: true } });
 guard.isValid([1, { extra: true }]);

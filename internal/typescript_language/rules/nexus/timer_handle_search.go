@@ -276,10 +276,9 @@ func (search *timerHandleSearch) valueOfKey(use *ast.Node, source *ast.Node) *as
 	if key == source || !isKeyOfLiteral(key) || key.Name() != use {
 		return nil
 	}
-	typeChecker := search.handles.ruleContext.TypeChecker
-	contextual := contextualTypeApartFrom(typeChecker, key.Parent)
-	for _, alternative := range type_checking.ContextualAlternatives(typeChecker, contextual) {
-		if !search.isOf(typeChecker.GetPropertyOfType(alternative, use.Text()), source) {
+	place := declaredPlaceOf(search.handles.ruleContext, key.Parent)
+	for _, given := range place.properties(search.handles.ruleContext.TypeChecker, use.Text()) {
+		if !search.isOf(given, source) {
 			continue
 		}
 		if key.Kind == ast.KindShorthandPropertyAssignment {

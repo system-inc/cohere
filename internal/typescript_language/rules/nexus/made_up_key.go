@@ -57,7 +57,8 @@ func isNamedAndHandedToUndeclared(ruleContext rule.Context, value *ast.Node) boo
 }
 
 // isHandedToUndeclared reports an expression that is an argument whose parameter, as the function it is handed to
-// writes it, is `unknown`, `any`, as the library writes JSON.stringify's, or a type parameter with no constraint.
+// writes it, is `unknown`, `any`, as the library writes JSON.stringify's, or a type parameter with no constraint, bare
+// or seen through a view of it.
 func isHandedToUndeclared(typeChecker *checker.Checker, value *ast.Node) bool {
 	call := value.Parent
 	if call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression {
@@ -87,10 +88,25 @@ func isHandedToUndeclared(typeChecker *checker.Checker, value *ast.Node) bool {
 		return false
 	}
 	declared := typeChecker.GetTypeFromTypeNode(annotation)
+	if viewed := viewedType(typeChecker, annotation, declared); viewed != nil {
+		declared = viewed
+	}
 	if declared.Flags()&checker.TypeFlagsTypeParameter == 0 {
 		return declared.Flags()&(checker.TypeFlagsUnknown|checker.TypeFlagsAny) != 0
 	}
 	return slices.ContainsFunc(declared.Symbol().Declarations(), func(declaration *ast.Node) bool {
 		return declaration.Kind == ast.KindTypeParameter && declaration.AsTypeParameterDeclaration().Constraint == nil
 	})
+}
+
+// viewedType is the type that an annotation views, `Readonly<Value>` or a conditional type of it, whose keys are the
+// viewed type's own, and nil for an annotation of any other type. It is read as it's written, since the checker steps
+// into an alias whose first condition it can settle.
+func viewedType(typeChecker *checker.Checker, annotation *ast.Node, declared *checker.Type) *checker.Type {
+	isView := declared.Flags()&checker.TypeFlagsConditional != 0 ||
+		declared.Flags()&checker.TypeFlagsObject != 0 && declared.ObjectFlags()&checker.ObjectFlagsMapped != 0
+	if !isView || annotation.Kind != ast.KindTypeReference || len(annotation.TypeArguments()) == 0 {
+		return nil
+	}
+	return typeChecker.GetTypeFromTypeNode(annotation.TypeArguments()[0])
 }
