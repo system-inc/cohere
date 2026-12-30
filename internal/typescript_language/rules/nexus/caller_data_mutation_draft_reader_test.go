@@ -62,7 +62,7 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
     export class Usual<S, D = Draft<S>> { constructor(options: { state: S; step(state: D): number }); state: S }
     export function silent<S>(options: { state: S; step(state: S) }): S;
     export function bare<S>(options: { state: S; step(state): S | number | void }): S;
-    export function paired<S>(
+    export function picked<S>(
         options: { state: S; step(state: Pick<S, keyof S>): Pick<S, keyof S> | number | void },
     ): S;
     export function begun<S, D = Draft<S>>(options: { state: D; step(state: D): number }): S;
@@ -108,7 +108,11 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
         <S>(step: (state: Draft<S>) => number): S;
     };
     export const shaped: {
-        <F extends (...given: { tasks: unknown[] }[]) => any>(step: F): F;
+        <F extends (...given: { title: string; tasks: any[] }[]) => any>(step: F): F;
+        <S>(step: (state: Draft<S>) => number): S;
+    };
+    export const paired: {
+        <F extends (...given: [{ title: string; tasks: any[] }]) => any>(step: F): F;
         <S>(step: (state: Draft<S>) => number): S;
     };
     export function change<S, D = Draft<S>>(state: S, step: (state: D) => void): S;
@@ -137,7 +141,7 @@ import { inSteps, named, mixed, Store } from 'drafts';
 import { merged, returned, heard, paged, curried, plainly, mostly, bounded, change, look, build, tied } from 'drafts';
 import * as bounds from 'drafts';
 import { answers, beside, usually, begun, madeBy, bound, itself, untold } from 'drafts';
-import { finished, Usual, silent, bare, paired } from 'drafts';
+import { finished, Usual, silent, bare, picked } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Taking, Writable } from 'drafts';
 interface TaskType { id: string; done: boolean; tags: string[] }
@@ -519,7 +523,7 @@ func TestWhatALibraryTakesBackOrNothing(test *testing.T) {
 		},
 		"where the library doesn't say what it takes back": {"silent(" + step + ");", []string{push}},
 		"where the library doesn't say what it hands over": {"bare(" + step + ");", []string{push}},
-		"more than a name, or nothing":                     {"paired(" + step + ");", []string{push}},
+		"more than a name, or nothing":                     {"picked(" + step + ");", []string{push}},
 		"a type of the project's own": {
 			"declare function own(options: { step(state: BoardType): BoardType | number | void }): void;\n" +
 				"own({ step(state: BoardType) { return state.tasks.push(more); } });", []string{push},
@@ -601,6 +605,7 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		"where nothing says what it's handed":                added + "bounded(added);",
 		"where another overload hands over nothing":          added + "bounds.orNothing(added);",
 		"where the overload takes functions of one shape":    added + "bounds.shaped(added);",
+		"where the overload takes a tuple":                   added + "bounds.paired(added);",
 		"where the overload doesn't say what it takes":       added + "bounds.untypedTaking(added);",
 		"to a library that hands over the state itself":      added + "answers({ state: board, step: added });",
 		"one that is wanted nowhere": "export default (state: BoardType): number => " +
