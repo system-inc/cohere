@@ -77,6 +77,13 @@ struct XcodeTypesPhase {
         scratchPath.appendingPathComponent("xcode-build", isDirectory: true)
     }
 
+    /*
+     How long an xcodebuild and everything it started may do nothing at all before it is ended (#0cqew22), in seconds.
+     Three minutes: some of a build's work is done by a service outside its own tree, an asset catalog's by the
+     simulator's, and that is over in less.
+     */
+    var stillnessLimit = 180.0
+
     var clonedPackages: URL {
         scratchPath.appendingPathComponent("xcode-packages", isDirectory: true)
     }
@@ -105,13 +112,19 @@ struct XcodeTypesPhase {
 
     /*
      Runs one xcodebuild, a build or the settings asked of it (`XcodeBuildSettings`), in the project's folder with
-     `xcodebuildEnvironment`, the home it names made first.
+     `xcodebuildEnvironment`, the home it names made first. One that stands still is ended (`stillnessLimit`).
      */
     func runXcodebuild(_ arguments: [String]) throws -> ProcessRunner.Result {
         if !installedResolvedSet.xcodebuildEnvironment(home: xcodebuildHome).isEmpty {
             try FileManager.default.createDirectory(at: xcodebuildHome, withIntermediateDirectories: true)
         }
-        return try runner.run("xcodebuild", arguments, in: package.root, adding: xcodebuildEnvironment)
+        return try runner.run(
+            "xcodebuild",
+            arguments,
+            in: package.root,
+            adding: xcodebuildEnvironment,
+            stillnessLimit: stillnessLimit,
+        )
     }
 
     /*
@@ -221,6 +234,10 @@ struct XcodeTypesPhase {
      One xcodebuild of a target's scheme in one configuration, everything but what it is asked to do: the build's
      action, or `-showBuildSettings` when `XcodeBuildSettings` asks what the build would compile with, which this
      shares so the settings read goes through the same project or workspace, scratch and resolution as the build.
+
+     The SDK's stat cache is off (#910srza). Xcode checks a kept one with `clang-stat-cache`, which asks the system's file
+     events service what changed in the SDK and waits for the answer with no limit, so a build stood still for minutes
+     whenever that service was behind. Set here it reaches package targets too, which read no setting of the project's.
      */
     func invocation(of build: Build, configuration: String) -> [String] {
         var arguments = buildsThroughWorkspace ? ["-workspace", workspace.path] : ["-project", project.bundle.path]
@@ -231,7 +248,8 @@ struct XcodeTypesPhase {
         if !resolutionAllowed && committedResolved != nil {
             arguments.append("-disableAutomaticPackageResolution")
         }
-        return arguments + ["CODE_SIGNING_ALLOWED=NO", "ENABLE_USER_SCRIPT_SANDBOXING=YES"]
+        return arguments
+            + ["CODE_SIGNING_ALLOWED=NO", "ENABLE_USER_SCRIPT_SANDBOXING=YES", "SDK_STAT_CACHE_ENABLE=NO"]
             + installedResolvedSet.xcodebuildSandboxOptions
     }
 
@@ -371,6 +389,8 @@ struct XcodeTypesPhase {
             if !result.succeeded {
                 failures.append((build, result))
             }
+            /* The next one would wait on the same thing for as long again. */
+            guard result.stoodStill == nil else { break }
         }
         removeFoldersMadeInLocalPackages(since: buildStart)
         if package.projectKind == .xcodeGen {
@@ -556,6 +576,10 @@ struct XcodeTypesPhase {
     static func ending(of result: ProcessRunner.Result) -> String {
         let tool = result.processIdentifier.map { "xcodebuild (pid \($0))" } ?? "xcodebuild"
         let after = result.elapsedSeconds.map { " after \(TypesPhase.CheckRun.seconds($0))" } ?? ""
+        if let stillness = result.stoodStill {
+            return
+                "\(tool) stood still for \(TypesPhase.CheckRun.seconds(stillness.seconds)), with no processor time used, no disk read or written and nothing printed, so cohere ended it\(after), while it waited on \(stillness.waitingOn.joined(separator: ", ")),"
+        }
         if let signal = result.terminatingSignal {
             let name = signalNames[signal].map { " (\($0))" } ?? ""
             return "\(tool) was ended by signal \(signal)\(name)\(after)"

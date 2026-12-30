@@ -1169,6 +1169,10 @@ struct XcodeProjectPipelineTests {
 
         let first = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
         #expect(first.typesBuild.hasPrefix("xcodebuild of 1 targets"), "\(first.typesBuild)")
+        let derivedData = XcodeTypesPhase.derivedData(scratchPath: Pipeline.scratchPath(for: fixture.root))
+        #expect(IgnoreRules.isDirectory(derivedData))
+        /* Off for the package's target as for the app's, or the one build would have kept a cache here (#910srza). */
+        #expect(!IgnoreRules.isDirectory(derivedData.appendingPathComponent("SDKStatCaches.noindex")))
         let recorded = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
         let inputs = try #require(recorded.of("inputs").first)
         let record = InputsRecord(
@@ -1206,6 +1210,59 @@ struct XcodeProjectPipelineTests {
             encoding: .utf8,
         )
         #expect(moved().holds(source), "an edit to the linked package's source moved nothing: \(moved().paths)")
+    }
+
+    /*
+     A real xcodebuild that stands still, on a build script that only sleeps, is ended when asked, and what it waited on
+     is named: `sleep`, which the build service started and not xcodebuild itself. Started here without a sandbox for the
+     script, since one cannot start inside a job's. Red when only the tool's own process is looked at, which names
+     xcodebuild, and when nothing ends it, which leaves the script's five minutes to run.
+     */
+    @Test(.timeLimit(.minutes(4))) func anXcodebuildThatStandsStillIsEndedAndSaysWhatItWaitedOn() async throws {
+        try Self.requireXcodegen()
+        let script = """
+                preBuildScripts:
+                  - name: Wait
+                    script: "exec sleep 300"
+                    basedOnDependencyAnalysis: false
+
+            """
+        let folder = TemporaryFolder.base.appendingPathComponent("cohere-swift-still-\(UUID().uuidString)")
+        defer { TemporaryFolder.remove(folder) }
+        try CheckFixture.write(
+            """
+            name: Still
+            targets:
+              Still:
+                type: framework
+                platform: macOS
+                deploymentTarget: "15.0"
+                sources: [Sources]
+            \(script)
+            """,
+            to: "project.yml",
+            in: folder,
+        )
+        try CheckFixture.write("public let one = 1\n", to: "Sources/One.swift", in: folder)
+        let generated = try ProcessRunner().run("xcodegen", ["generate"], in: folder)
+        try #require(generated.succeeded, "\(generated.standardError)")
+
+        let result = try ProcessRunner().run(
+            "xcodebuild",
+            [
+                "build", "-project", "Still.xcodeproj", "-scheme", "Still", "-destination", "generic/platform=macOS",
+                "-derivedDataPath", folder.appendingPathComponent("derived").path, "CODE_SIGNING_ALLOWED=NO",
+                "ENABLE_USER_SCRIPT_SANDBOXING=NO", "SDK_STAT_CACHE_ENABLE=NO",
+            ],
+            in: folder,
+            adding: ["CFFIXED_USER_HOME": folder.appendingPathComponent("home").path],
+            stillnessLimit: 20,
+        )
+
+        let stillness = try #require(result.stoodStill, "\(XcodeTypesPhase.failedStep(of: result, heldTo: nil))")
+        #expect(stillness.waitingOn.count == 1, "\(stillness.waitingOn)")
+        #expect(stillness.waitingOn.first?.hasPrefix("sleep (pid ") == true, "\(stillness.waitingOn)")
+        #expect(!result.succeeded)
     }
 
     /*

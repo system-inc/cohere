@@ -26,8 +26,10 @@ public struct ProcessRunner: Sendable {
          from outside is found by it in the system log, which names the pid a signal was sent to.
          */
         public var processIdentifier: Int32?
+        /* How the tool stood still, when that is why the run ended it (`StillnessWatch`), or nil when it ended by itself. */
+        public var stoodStill: Stillness?
 
-        public var succeeded: Bool { exitCode == 0 && terminatingSignal == nil }
+        public var succeeded: Bool { exitCode == 0 && terminatingSignal == nil && stoodStill == nil }
     }
 
     /* Why a tool could not be run at all, as distinct from running and failing. */
@@ -71,12 +73,16 @@ public struct ProcessRunner: Sendable {
      and never replaces it: a tool run without the `PATH` or `DEVELOPER_DIR` it was started with finds another
      toolchain, or none. Empty, and with no `temporaryDirectory`, the tool inherits this process's environment as it is.
      A `TMPDIR` in `environment` is taken over the runner's `temporaryDirectory`.
+
+     A tool given `stillnessLimit` is ended once it and everything it started have done nothing for that many seconds
+     (`StillnessWatch`), and the result says so. Without one it is waited for however long it takes.
      */
     public func run(
         _ executable: String,
         _ arguments: [String],
         in directory: URL,
         adding environment: [String: String] = [:],
+        stillnessLimit: Double? = nil,
     ) throws -> Result {
         let filesDirectory = temporaryDirectory ?? Self.processTemporaryDirectory
         let identifier = UUID().uuidString
@@ -108,7 +114,9 @@ public struct ProcessRunner: Sendable {
             throw LaunchFailure(command: ([executable] + arguments).joined(separator: " "), underlying: "\(error)")
         }
         let processIdentifier = process.processIdentifier
+        let watch = stillnessLimit.map { StillnessWatch(over: process, output: [outputFile, errorFile], limit: $0) }
         process.waitUntilExit()
+        let stoodStill = watch?.finish()
         let elapsedSeconds = Date().timeIntervalSince(launched)
 
         /*
@@ -124,6 +132,7 @@ public struct ProcessRunner: Sendable {
             terminatingSignal: process.terminationReason == .uncaughtSignal ? process.terminationStatus : nil,
             elapsedSeconds: elapsedSeconds,
             processIdentifier: processIdentifier,
+            stoodStill: stoodStill,
         )
     }
 
