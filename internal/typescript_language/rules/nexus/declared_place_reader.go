@@ -106,7 +106,7 @@ func (reader declaredPlaceReader) readCall(node *ast.Node) declaredCall {
 	}
 	result := func(wanted *checker.Type) declaredPart {
 		return declaredPart{
-			source:   wanted,
+			source:   reader.objectsOf(wanted),
 			target:   checker.CheckerGetReturnTypeOfSignature(reader.typeChecker, call.signature),
 			priority: checker.InferencePriorityReturnType,
 		}
@@ -262,13 +262,17 @@ func (reader declaredPlaceReader) inferredAlone(
 // joined is what in types an object may fill, as one union that keeps them all and never for nothing, with the plain
 // functions among them as one function. A union of functions with unlike parameters says nothing of what a callback
 // returns, so theirs returns what any of them does, and takes what the one with the most parameters does. A function
-// with properties stays as it is, since a key may be one of those.
+// with properties stays as it is, since a key may be one of those. `object` and an empty type aren't in it, since they
+// say that anything may stand there and nothing of its keys.
 func (reader declaredPlaceReader) joined(types []*checker.Type) *checker.Type {
 	var kept []*checker.Type
 	var returned []*checker.Type
 	var longest *checker.Signature
 	for _, each := range types {
 		for _, alternative := range type_checking.ContextualUnionAlternatives(reader.typeChecker, each) {
+			if reader.saysNothingOfKeys(alternative) {
+				continue
+			}
 			signatures := reader.typeChecker.GetSignaturesOfType(alternative, checker.SignatureKindCall)
 			if len(signatures) != 1 || len(reader.typeChecker.GetPropertiesOfType(alternative)) != 0 {
 				kept = append(kept, alternative)
@@ -287,6 +291,26 @@ func (reader declaredPlaceReader) joined(types []*checker.Type) *checker.Type {
 		)))
 	}
 	return reader.typeChecker.GetUnionTypeEx(kept, checker.UnionReductionNone)
+}
+
+// objectsOf is what in wanted an object may fill, never for nothing. A call's result is read through its declaration,
+// and through one like `Readonly<Value>` a null or a word beside an object comes out as an object with a word's own
+// methods.
+func (reader declaredPlaceReader) objectsOf(wanted *checker.Type) *checker.Type {
+	return reader.typeChecker.GetUnionTypeEx(
+		type_checking.ContextualUnionAlternatives(reader.typeChecker, wanted), checker.UnionReductionNone,
+	)
+}
+
+// saysNothingOfKeys reports `object`, and an object type with no property, index signature or call of its own.
+func (reader declaredPlaceReader) saysNothingOfKeys(wanted *checker.Type) bool {
+	if wanted.Flags()&checker.TypeFlagsNonPrimitive != 0 {
+		return true
+	}
+	return wanted.Flags()&checker.TypeFlagsObject != 0 &&
+		len(reader.typeChecker.GetPropertiesOfType(wanted)) == 0 &&
+		len(reader.typeChecker.GetIndexInfosOfType(wanted)) == 0 &&
+		len(reader.typeChecker.GetSignaturesOfType(wanted, checker.SignatureKindCall)) == 0
 }
 
 // inferredFrom is what parts say of each type parameter of a signature, worked out by the checker's own inference. For
@@ -309,7 +333,7 @@ func (reader declaredPlaceReader) inferredFrom(signature *checker.Signature, par
 	))
 }
 
-// partsOf are the declared parts of what a call is handed, each with its type.
+// partsOf are the declared parts of what a call is handed and of what it is made on, each with its type.
 func (reader declaredPlaceReader) partsOf(signature *checker.Signature, call *ast.Node) []declaredPart {
 	parts := &declaredParts{typeChecker: reader.typeChecker, nothing: reader.inferredFrom(signature, nil)[0]}
 	for _, argument := range argumentsOf(call) {
@@ -325,6 +349,12 @@ func (reader declaredPlaceReader) partsOf(signature *checker.Signature, call *as
 		}
 	}
 	var typed []declaredPart
+	if receiver := receiverOf(call); receiver != nil && signature.ThisParameter() != nil {
+		typed = append(typed, declaredPart{
+			source: reader.typeChecker.GetNonNullableType(reader.typeOfPart(receiver)),
+			target: reader.typeChecker.GetTypeOfSymbol(signature.ThisParameter()),
+		})
+	}
 	for _, part := range parts.found {
 		if part.node != nil {
 			part.source = reader.typeOfPart(part.node)
@@ -339,6 +369,23 @@ func (reader declaredPlaceReader) partsOf(signature *checker.Signature, call *as
 		typed = append(typed, part)
 	}
 	return typed
+}
+
+// receiverOf is what a method's call, or a template's tag, is made on, and nil for a function called by itself.
+func receiverOf(call *ast.Node) *ast.Node {
+	var callee *ast.Node
+	switch call.Kind {
+	case ast.KindCallExpression:
+		callee = call.Expression()
+	case ast.KindTaggedTemplateExpression:
+		callee = call.AsTaggedTemplateExpression().Tag
+	default:
+		return nil
+	}
+	if callee = ast.SkipParentheses(callee); ast.IsAccessExpression(callee) {
+		return callee.Expression()
+	}
+	return nil
 }
 
 // typeOfPart is a part's type. A generic call that is handed a literal answers a type inferred from it, so its declared

@@ -27,8 +27,8 @@ type declaredParts struct {
 	found   []declaredPart
 }
 
-// add walks an expression to the parts in it: into a literal, a list, a condition, a fallback and a function, none of
-// which is one, and no further than anything else, which is.
+// add walks an expression to the parts in it: into a literal, one written `as const`, a list, a condition, a fallback
+// and a function, none of which is one, and no further than anything else, which is.
 func (parts *declaredParts) add(node *ast.Node) {
 	switch node.Kind {
 	case ast.KindParenthesizedExpression:
@@ -44,6 +44,12 @@ func (parts *declaredParts) add(node *ast.Node) {
 		if operator == ast.KindQuestionQuestionToken || operator == ast.KindBarBarToken {
 			parts.add(sides.Left)
 			parts.add(sides.Right)
+			return
+		}
+	case ast.KindAsExpression, ast.KindTypeAssertionExpression:
+		// `as const` says how a literal is read and declares none of its keys.
+		if ast.IsConstAssertion(node) {
+			parts.add(node.Expression())
 			return
 		}
 	case ast.KindArrayLiteralExpression:

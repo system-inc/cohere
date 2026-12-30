@@ -626,6 +626,71 @@ func TestAKeyAConstraintDeclaresInAGenericCall(test *testing.T) {
 	})
 }
 
+// A method may take its types from what it is called on, by a `this` parameter, as an API's request takes its input's
+// from the function it is asked of. What that declares is given, and a key it lacks is judged.
+func TestAKeyWhatAMethodIsCalledOnDeclares(test *testing.T) {
+	test.Parallel()
+	const asked = "interface InputInterface extends DeviceInterface { metadata?: Record<string, unknown> } " +
+		"declare class Asked<Input> { readonly input: Input; " +
+		"ask<This extends { readonly input: unknown }>(this: This, input: This['input']): void; " +
+		"tag<This extends { readonly input: unknown }>(this: This, text: TemplateStringsArray, " +
+		"...inputs: This['input'][]): void } " +
+		"declare const shelf: Asked<InputInterface>; declare const missing: Asked<InputInterface> | undefined; " +
+		"declare function from<Input>(input: Input): Asked<Input>; "
+	claimed := []string{"claimed"}
+	runPlaceCases(test, []placeCase{
+		{"a declared key", asked + "shelf.ask({ claimed: true });", nil},
+		{"by a computed name", asked + "shelf['ask']({ claimed: true });", nil},
+		{"in parentheses", asked + "(shelf.ask)({ claimed: true });", nil},
+		{"on one that may be missing", asked + "missing?.ask({ claimed: true });", nil},
+		{"a tag of a template", asked + "shelf.tag`${{ claimed: true }}`;", nil},
+		{"an entry of a record it declares", asked + "shelf.ask({ claimed: true, metadata: { stopped: true } });", nil},
+		{"a key it lacks", asked + "shelf.ask({ claimed: true, ...{ stopped: true } });", []string{"stopped"}},
+		{"on one made from a literal", asked + "from({ claimed: true }).ask({ claimed: false });",
+			[]string{"claimed", "claimed"}},
+		{"with nothing it is called on", asked + "declare function alone<This, Input>(this: This, input: Input): void; " +
+			"alone({ claimed: true });", claimed},
+	})
+}
+
+// A key that only an index signature gives names an entry, so it is left alone however the object is written:
+// `as const` declares nothing, and an outer call that takes any object says nothing of a key. A key no signature gives
+// is judged.
+func TestAnEntryOfAnIndexSignatureInAGenericCall(test *testing.T) {
+	test.Parallel()
+	const record = "declare function record<Value extends Record<string, unknown>>(value: Value): Value; "
+	const anyObject = "declare function anyObject<Value extends object>(value: Value): Value; "
+	claimed := []string{"claimed"}
+	runPlaceCases(test, []placeCase{
+		{"a record's", record + "record({ claimed: true });", nil},
+		{"a record's, as const", record + "record({ claimed: true } as const);", nil},
+		{"a record's, by an angle bracket", record + "record(<const>{ claimed: true });", nil},
+		{"a record's, as const in parentheses", record + "record(({ claimed: true }) as const);", nil},
+		{"a record's, one level down as const", record + "record({ inner: { claimed: true } as const });", claimed},
+		{"frozen", "Object.freeze({ claimed: true });", nil},
+		{"frozen as const", "Object.freeze({ claimed: true } as const);", nil},
+		{"frozen inside a frozen one", "Object.freeze({ inner: Object.freeze({ claimed: true }) });", nil},
+		{
+			"frozen inside a frozen one, both as const",
+			"Object.freeze({ inner: Object.freeze({ claimed: true } as const) } as const);", nil,
+		},
+		{"a record's inside any object", record + anyObject + "anyObject(record({ claimed: true }));", nil},
+		{"any object's inside a record's", record + anyObject + "record(anyObject({ claimed: true }));", nil},
+		{
+			"a record's beside an empty value",
+			record + "declare const empty: {}; record(flag ? empty : { claimed: true });", nil,
+		},
+		{"any object's", anyObject + "anyObject({ claimed: true });", claimed},
+		{"any object's, as const", anyObject + "anyObject({ claimed: true } as const);", claimed},
+		{"any object's inside another", anyObject + "anyObject(anyObject({ claimed: true }));", claimed},
+		{"held as const", "hold({ claimed: true } as const);", claimed},
+		{"two returns as const", "run(() => { if(flag) { return { claimed: false } as const; } " +
+			"return { claimed: true } as const; });", []string{"claimed", "claimed"}},
+		{"as const beside a declared value", "combine(plain, { claimed: true } as const);", nil},
+		{"as a declared type", "combine({ claimed: true } as PlainInterface, { claimed: false });", nil},
+	})
+}
+
 // A function that stands for a type parameter is one part, and what the call goes into is another, and two functions
 // with unlike parameters say what a callback returns each by itself.
 func TestAKeyInACallbackHandedThroughAGenericCall(test *testing.T) {
@@ -664,7 +729,8 @@ func TestAKeyInACallbackHandedThroughAGenericCall(test *testing.T) {
 		{
 			"beside two declared functions, with the parameters of the longer",
 			"declare const kept: (name: string) => DeviceInterface; " +
-				"declare const other: (name: string, count: number) => PlainInterface; run(() => { if(flag) { return kept; } if(label) { return other; } " +
+				"declare const other: (name: string, count: number) => PlainInterface; " +
+				"run(() => { if(flag) { return kept; } if(label) { return other; } " +
 				"return (name: string, count: number) => ({ claimed: count > 1, synced: name === '' }); });",
 			nil,
 		},
