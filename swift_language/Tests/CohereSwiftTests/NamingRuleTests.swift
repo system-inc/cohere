@@ -60,8 +60,10 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedNames == ["URLSearchParams"])
         #expect(
             vocabulary.allowedSegments == [
-                "InnoDb", "oAuth", "BigInt", "bigInt", "Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt",
-                "ToInt32", "toInt32",
+                "InnoDb", "innoDb", "MongoDb", "mongoDb", "DynamoDb", "dynamoDb", "RocksDb", "rocksDb", "MariaDb",
+                "mariaDb", "CouchDb", "couchDb", "DuckDb", "duckDb", "IndexedDb", "indexedDb", "oAuth", "BigInt",
+                "bigInt",
+                "Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt", "ToInt32", "toInt32",
             ]
         )
     }
@@ -104,7 +106,7 @@ struct NamingRuleTests {
     @Test(arguments: [
         ("themeVarsVar", "abbreviatedWordSegment", #"abbreviates "Vars"."#),
         ("timeoutMsRef", "millisecondSuffix", #"Use "timeoutInMillisecondsRef""#),
-        ("dbVal", "abbreviatedIdentifier", #"Use "databaseVal"."#),
+        ("dbVal", "abbreviatedIdentifier", #"Use "databaseVal" or "decibelsVal", whichever it means."#),
     ])
     func orderIsObservableWhereItMatters(name: String, messageId: String, advice: String) throws {
         let finding = try #require(try Self.vocabulary().find(name))
@@ -119,7 +121,7 @@ struct NamingRuleTests {
     /* A word with one expansion renders every form byte for byte as it did when an entry held a single expansion: Go's `TestFindRendersAWordWithOneExpansionAsBefore`. */
     @Test(arguments: [
         ("idx", #"Identifier "idx" should not be abbreviated. Use "index" or a more descriptive name."#),
-        ("db", #"Identifier "db" should not be abbreviated. Use "database"."#),
+        ("pct", #"Identifier "pct" should not be abbreviated. Use "percent"."#),
         ("idxStart", #"Identifier "idxStart" should not be abbreviated. Use "indexStart"."#),
         ("rowProps", #"Identifier "rowProps" should not end with "Props". Use "rowProperties"."#),
         ("buildEnvName", #"Identifier "buildEnvName" abbreviates "Env". Use "buildEnvironmentName"."#),
@@ -293,18 +295,51 @@ struct NamingRuleTests {
         )
     }
 
-    /* `max` and `min` between two words name their one spelling, and `MaxLen` still reports `Len`: Go's `TestFindJudgesMaximumAndMinimumBetweenWords`. */
+    /* `max` between two words names its one spelling and `min` its two, and `MaxLen` still reports `Len`: Go's `TestFindJudgesMaximumAndMinimumBetweenWords`. */
     @Test(arguments: [
         (
             "getMaxAgeInMilliseconds",
             #"Identifier "getMaxAgeInMilliseconds" abbreviates "Max". Use "getMaximumAgeInMilliseconds"."#,
         ),
-        ("minValueOf", #"Identifier "minValueOf" should not be abbreviated. Use "minimumValueOf"."#),
+        (
+            "minValueOf",
+            #"Identifier "minValueOf" should not be abbreviated. Use "minimumValueOf" or "minutesValueOf", whichever it means."#,
+        ),
         ("MaxLen", #"Identifier "MaxLen" abbreviates "Len". Use "MaxLength"."#),
     ])
     func maximumAndMinimumBetweenWordsNameTheirSpelling(name: String, want: String) throws {
         let finding = try #require(try Self.vocabulary().find(name))
         #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /*
+     A word with a second common meaning names both and asks, and `levelDb`, a level in decibels as well as a product,
+     asks where `mongoDb` reads clean (#km58hdb): Go's `TestFindNamesTheSpellingsItsAdviceOffers`.
+     */
+    @Test(arguments: [
+        ("etaMin", #"Use "etaMinimum" or "etaMinutes", whichever it means."#),
+        ("gainDb", #"Use "gainDatabase" or "gainDecibels", whichever it means."#),
+        ("txPower", #"Use "transactionPower" or "transmitPower", whichever it means."#),
+        ("curCode", #"Use "currentCode" or "cursorCode", whichever it means."#),
+        ("isDst", #"Use "isDestination" or "isDaylightSavingTime", whichever it means."#),
+        ("succRate", #"Use "successorRate" or "successRate", whichever it means."#),
+        ("levelDb", #"Use "levelDatabase" or "levelDecibels", whichever it means."#),
+        ("valLoss", #"Use "valueLoss"."#),
+        ("arrTime", #"Use "arrayTime"."#),
+        ("headRef", #"Use "headReference"."#),
+    ])
+    func aWordWithASecondCommonMeaningNamesBoth(name: String, advice: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message.contains(advice), "\(finding.message)")
+    }
+
+    /* A database product spelled with `Db` is a proper noun, inside a name and as its first word (#km58hdb). */
+    @Test(arguments: [
+        "innoDbLimit", "MongoDbStore", "mongoDb", "readDynamoDbTable", "dynamoDbClient", "RocksDb", "rocksDb",
+        "openMariaDb", "mariaDb", "CouchDb", "couchDbUrl", "DuckDb", "duckDb", "IndexedDbStore", "indexedDb",
+    ])
+    func aDatabaseProductIsAProperNoun(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
     }
 
     /* Words that open with `max`'s or `min`'s letters are no abbreviation. */
@@ -815,7 +850,10 @@ struct NamingRuleTests {
             #"Identifier "Arg" should not be abbreviated. Use "argument", "commandArgument", or a more descriptive name."#,
         ),
         ("CfgLoader", "segment", "cfg", #"Identifier "CfgLoader" abbreviates "Cfg". Use "ConfigurationLoader"."#),
-        ("DbValue", "segment", "db", #"Identifier "DbValue" abbreviates "Db". Use "DatabaseValue"."#),
+        (
+            "DbValue", "segment", "db",
+            #"Identifier "DbValue" abbreviates "Db". Use "DatabaseValue" or "DecibelsValue", whichever it means."#,
+        ),
         (
             "CharProps", "suffix", "props",
             #"Identifier "CharProps" should not end with "Props". Use "CharProperties"."#,
