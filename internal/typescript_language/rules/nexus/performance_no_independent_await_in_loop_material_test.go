@@ -40,7 +40,7 @@ func TestPerformanceNoIndependentAwaitInLoopRefusesTheTagInTestMaterial(test *te
 	const path = "source/tests/Hooks.ts"
 	result := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, map[string]string{
 		path: "export interface Hook {\n    /** @runsInOrder each hook relies on the one before */\n" +
-			"    run(): Promise<void>;\n}\n",
+			"    run(): Promise<void>;\n}\nexport const hooks: Hook[] = [];\n",
 	}, path)
 	rule_testing.ExpectFindings(test, result, "contractTag")
 }
