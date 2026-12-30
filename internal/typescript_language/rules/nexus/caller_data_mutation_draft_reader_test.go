@@ -596,12 +596,12 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		"and called by a function that is handed a caller's own": added + step +
 			"function put(state: BoardType): number { return added(state); }\ninSteps(board, [put]);\n" +
 			planned + "put(plan); return plan; }",
-		"and called by one that is handed a caller's own, before one that isn't": added + step +
-			"function put(state: BoardType): number { return added(state); }\n" + planned +
-			"put(plan); return plan; }\ninSteps(board, [(state) => added(state)]);",
-		"and called by one that is handed a caller's own, after one that isn't": added + step +
+		"and called by an exported one, before one that is handed a draft": added + step +
+			"export function put(state: BoardType): number { return added(state); }\n" +
+			"inSteps(board, [(state) => added(state)]);",
+		"and called by an exported one, after one that is handed a draft": added + step +
 			"inSteps(board, [(state) => added(state)]);\n" +
-			"function put(state: BoardType): number { return added(state); }\n" + planned + "put(plan); return plan; }",
+			"export function put(state: BoardType): number { return added(state); }",
 		"and called with a copy of a caller's own": added + step + planned + "added({ ...plan }); return plan; }",
 		"and called with what a callback is handed that's no draft": added + step +
 			"look(board, (state) => { added(state); });",
