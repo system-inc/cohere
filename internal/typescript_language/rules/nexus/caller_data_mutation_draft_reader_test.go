@@ -663,6 +663,14 @@ func TestARecipeCalledWithinAnother(test *testing.T) {
 			tree + "function shut(node: TreeType): number { node.open = false; " +
 				"for(const kid of node.kids) shut(kid); return 1; }\nchange(tree, shut);", nil,
 		},
+		// `reset` is judged at its call, where a callback's parameter says nothing, and is then asked who hands it on, where
+		// that parameter is the answer. What `kid` holds is kept for each of the two by itself.
+		"through a helper that writes as well, by a name given twice": {
+			tree + "function reset(node: TreeType): number { node.open = false; return shut(node); }\n" +
+				"function shut(node: TreeType): number { node.open = false; return 1; }\nchange(tree, shut);\n" +
+				"change(tree, (draft) => { let kid = draft.kids[0]!; if(kid.open) kid = draft.kids[1]!; reset(kid); });",
+			nil,
+		},
 		"by one that it calls itself": {
 			tree + "function shut(node: TreeType): number { node.open = false; return flip(node); }\n" +
 				"function flip(node: TreeType): number { return node.kids.length ? shut(node) : 0; }\n" +
