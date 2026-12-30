@@ -37,13 +37,15 @@ func TestAMemberAddedToALibrarysObject(test *testing.T) {
 		source string
 		want   []string
 	}{
-		"in the library's module":    {head + "request.user = user; return 1; }", nil},
-		"in a global namespace":      {head + "request.startedAt = 1; return 1; }", nil},
-		"in brackets":                {head + "request['user'] = user; return 1; }", nil},
-		"taken away again":           {head + "delete request.user; return 1; }", nil},
-		"by Object.assign":           {head + "Object.assign(request, { user }); return 1; }", nil},
-		"what the slot holds":        {head + "request.session.cart.push(user.name); return 1; }", nil},
-		"what the slot holds, taken": {head + "const { cart } = request.session; cart.push(user.name); return 1; }", nil},
+		"in the library's module": {head + "request.user = user; return 1; }", nil},
+		"in a global namespace":   {head + "request.startedAt = 1; return 1; }", nil},
+		"in brackets":             {head + "request['user'] = user; return 1; }", nil},
+		"taken away again":        {head + "delete request.user; return 1; }", nil},
+		"by Object.assign":        {head + "Object.assign(request, { user }); return 1; }", nil},
+		"what the slot holds":     {head + "request.session.cart.push(user.name); return 1; }", nil},
+		"what the slot holds, taken": {
+			head + "const { cart } = request.session; cart.push(user.name); return 1; }", nil,
+		},
 		"what is put there, changed as well": {
 			head + "request.user = user; user.roles.push('admin'); return 1; }", []string{"user.roles.push"},
 		},

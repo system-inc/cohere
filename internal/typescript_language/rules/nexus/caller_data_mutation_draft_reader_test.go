@@ -486,7 +486,31 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		callerDataMutationRunDraftRow(test, name+", "+
 			"and called by hand", callerDataMutationDraftPackage, source+byHand, written...)
 	}
+	const step = "inSteps(board, [added]);\n"
 	for name, source := range map[string]string{
+		"and called with another's draft": added + step + "inSteps(board, [(state) => added(state)]);",
+		"and called with another's draft that is typed by hand": added + step +
+			"inSteps(board, [(state: BoardType) => added(state)]);",
+		"and called by a function that is only handed drafts": added + step +
+			"function put(state: BoardType): number { return added(state); }\ninSteps(board, [put]);",
+		"and called by itself": "function added(state: BoardType): number { state.tasks.push(more); " +
+			"return state.title ? 0 : added(state); }\n" + step,
+		"and called with a part of another's draft": "function added(tasks: TaskType[]): number { " +
+			"return tasks.push(more); }\ninSteps(board.tasks, [added]);\n" +
+			"inSteps(board, [(state) => added(state.tasks)]);",
+	} {
+		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, source)
+	}
+	const planned = "export function planned(plan: BoardType, isNew: boolean): BoardType { "
+	for name, source := range map[string]string{
+		"and called with a draft or a caller's own": added + step + planned +
+			"inSteps(board, [(state) => added(isNew ? state : plan)]); return plan; }",
+		"and called by a function that is handed a caller's own": added + step +
+			"function put(state: BoardType): number { return added(state); }\ninSteps(board, [put]);\n" +
+			planned + "put(plan); return plan; }",
+		"and called with a copy of a caller's own": added + step + planned + "added({ ...plan }); return plan; }",
+		"and called with something new": added + step +
+			"export function made(): number { return added({ title: '', tasks: board.tasks }); }",
 		"handed on elsewhere as well": added + "inSteps(board, [added]); use(added);",
 		"exported":                    "export " + added + "inSteps(board, [added]);",
 		"exported further down":       added + "inSteps(board, [added]); export { added };",

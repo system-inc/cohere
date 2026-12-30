@@ -534,10 +534,10 @@ Each is a missed finding, never a false one.
     declared first.
 
     A function put in by its name, `reducers: { added }` or `produce(board, rename)`, counts where its name stands nowhere
-    but in such places. So do the functions in an object under a `const`, `reducers` or `reducers: { ...kept }`, where the
-    object's name does. An exported one is reported, since another file may hand it real data, and so is one that a
-    function gives back, `const toggles = (key) => (state) => { ... }` with
-    `reducers: { toggled: toggles('isOpen') }`. Give the parameter the library's type, `state: Draft<BoardType>`. A type of
+    but in such places, or in calls that hand on another draft, `produce(board, (draft) => rename(draft))`. So do the
+    functions in an object under a `const`, `reducers` or `reducers: { ...kept }`, where the object's name does. An
+    exported one is reported, since another file may hand it real data, and so is one that a function gives back,
+    `const toggles = (key) => (state) => { ... }` with `reducers: { toggled: toggles('isOpen') }`. Give the parameter the library's type, `state: Draft<BoardType>`. A type of
     the project's own that takes `readonly` off is no draft, since `MutatedType` says it there.
 
     A package's helper type for this, `type Writable<T> = { -readonly [Key in keyof T]: T[Key] }`, counts as well, though
@@ -546,9 +546,10 @@ Each is a missed finding, never a false one.
 
 - **A property that the project adds to a library's interface**, in `declare module 'fastify' { ... }` or
   `declare global { ... }`: `request.user = user`. The object is the library's, which knows nothing of `user`, and the
-  property is there to pass something along in. What is put there is still its owner's: `user.roles.push('admin')`
-  beside it is reported. An interface of the project's own that extends the library's,
-  `interface OwnRequest extends Request { owner: UserType }`, is the project's data.
+  property is there to pass something along in. What it holds is quiet with it, `request.trace.push(step)`. That lets go
+  a change to something that others hold too, `request.user.roles.push('admin')` where every request of a user is given
+  the same one. By its own name, `user.roles.push('admin')`, it's reported. An interface of the project's own that
+  extends the library's, `interface OwnRequest extends Request { owner: UserType }`, is the project's data.
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
 - **A parameter the function gives another value** anywhere, `stops = stops ?? []`: a write may land in the new one. A

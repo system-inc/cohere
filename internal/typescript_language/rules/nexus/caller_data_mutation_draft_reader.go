@@ -35,15 +35,13 @@ type callerDataMutationDraftReader struct {
 	typeChecker *checker.Checker
 }
 
-// callerDataMutationIsDraft says whether a parameter is a draft, by either of the two places. mentions are the places
-// its function is named at, where the file can show them all, and heldAt the places a `const` is named at that holds
-// the function in an object, `const reducers = { added(state) { ... } }`. Each has to be one that hands over a draft: a
-// function that's also called by hand may be given real data there.
+// callerDataMutationIsDraft says whether a parameter is a draft, by either of the two places. heldAt are the places a
+// `const` is named at that holds the function in an object, `const reducers = { added(state) { ... } }`. Each has to be
+// one that hands over a draft: a function that's also called by hand may be given real data there.
 func callerDataMutationIsDraft(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
 	parameter *ast.Node,
-	mentions []*ast.Node,
 	heldAt []*ast.Node,
 ) bool {
 	reader := callerDataMutationDraftReader{markers: markers, typeChecker: ruleContext.TypeChecker}
@@ -51,21 +49,22 @@ func callerDataMutationIsDraft(
 	if place < 0 || isRest {
 		return false
 	}
-	isElsewhere := func(node *ast.Node) bool {
-		wanted := callerDataMutationTelling(wanted_signature.DeclarationsOf(ruleContext.TypeChecker, node))
-		if len(wanted) == 0 {
-			wanted = callerDataMutationTelling(
-				wanted_signature.DeclarationsOfOverloads(ruleContext.TypeChecker, node))
-		}
-		return !reader.isDraftIn(wanted, place)
-	}
 	isHeldElsewhere := func(mention *ast.Node) bool {
 		return !reader.isDraftIn(
 			wanted_signature.DeclarationsThrough(ruleContext.TypeChecker, parameter.Parent, mention), place)
 	}
-	return reader.isDraftType(parameter.Type(), map[*ast.Node]bool{}) || !isElsewhere(parameter.Parent) ||
-		len(mentions) != 0 && !slices.ContainsFunc(mentions, isElsewhere) ||
+	return reader.isDraftType(parameter.Type(), map[*ast.Node]bool{}) ||
+		reader.isHandedDraft(parameter.Parent, place) ||
 		len(heldAt) != 0 && !slices.ContainsFunc(heldAt, isHeldElsewhere)
+}
+
+// isHandedDraft says whether a function, or a name for one, stands where a library hands it a draft at a place.
+func (reader callerDataMutationDraftReader) isHandedDraft(function *ast.Node, place int) bool {
+	wanted := callerDataMutationTelling(wanted_signature.DeclarationsOf(reader.typeChecker, function))
+	if len(wanted) == 0 {
+		wanted = callerDataMutationTelling(wanted_signature.DeclarationsOfOverloads(reader.typeChecker, function))
+	}
+	return reader.isDraftIn(wanted, place)
 }
 
 // callerDataMutationTelling is the signatures that say what they take, without those that are only a bound any function

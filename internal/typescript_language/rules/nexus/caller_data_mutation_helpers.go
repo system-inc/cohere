@@ -197,19 +197,20 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, parameter *ast.Node) bool {
 	isDraft, isKnown := helpers.drafts[parameter]
 	if !isKnown {
-		var mentions []*ast.Node
-		if name := callerDataMutationNameOf(parameter.Parent); name != nil && helpers.graph.holds(parameter.Parent) &&
-			callerDataMutationIsReferenceName(name) && helpers.graph.isKeptInFile(ruleContext, parameter.Parent) {
-			mentions = callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(name))
+		// A function may be called with what another was handed, `change((draft) => clear(draft))`, so that one is
+		// asked about as well, and so on. They're drafts together or the first isn't one, and only a library starts it.
+		asked, isStarted := []*ast.Node{parameter}, false
+		isDraft = true
+		for index := 0; index < len(asked) && isDraft; index++ {
+			givers, isHanded, isOnly := helpers.draftGivers(ruleContext, asked[index])
+			isStarted, isDraft = isStarted || isHanded, isOnly
+			for _, giver := range givers {
+				if !slices.Contains(asked, giver) {
+					asked = append(asked, giver)
+				}
+			}
 		}
-		var heldAt []*ast.Node
-		if holding := wanted_signature.VariableHolding(parameter.Parent); holding != nil &&
-			ast.GetCombinedModifierFlags(holding)&ast.ModifierFlagsExport == 0 &&
-			ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) {
-			heldAt = callerDataMutationMentionsOf(
-				ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(holding.Name()))
-		}
-		isDraft = callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, mentions, heldAt)
+		isDraft = isDraft && isStarted
 		helpers.drafts[parameter] = isDraft
 	}
 	if !isDraft {
@@ -218,6 +219,62 @@ func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, para
 	ruleContext.Note("draft " + rule.TokenSpelling(parameter.Name()) + " in " +
 		ruleContext.SourceFile.FileName().AsString())
 	return true
+}
+
+// draftGivers says how a function comes by a parameter, where that may be a draft: isHanded that a library hands one
+// over somewhere, and givers the parameters that calls in the file pass on. isOnly is false where it may be given
+// anything else: named in a place that no library hands a draft to, called with more or less than drafts, or reachable
+// from another file.
+func (helpers *callerDataMutationHelpers) draftGivers(
+	ruleContext rule.Context,
+	parameter *ast.Node,
+) (givers []*ast.Node, isHanded bool, isOnly bool) {
+	function := parameter.Parent
+	var heldAt []*ast.Node
+	if holding := wanted_signature.VariableHolding(function); holding != nil &&
+		ast.GetCombinedModifierFlags(holding)&ast.ModifierFlagsExport == 0 &&
+		ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) {
+		heldAt = callerDataMutationMentionsOf(
+			ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(holding.Name()))
+	}
+	if callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, heldAt) {
+		return nil, true, true
+	}
+	name := callerDataMutationNameOf(function)
+	if name == nil || !callerDataMutationIsReferenceName(name) || !helpers.graph.holds(function) ||
+		!helpers.graph.isKeptInFile(ruleContext, function) {
+		return nil, false, false
+	}
+	reader := callerDataMutationDraftReader{markers: helpers.markers, typeChecker: ruleContext.TypeChecker}
+	place, isRest := callerDataMutationPlaceOf(parameter)
+	if place < 0 || isRest {
+		return nil, false, false
+	}
+	whole := callerDataMutationChange{helper: function, position: slices.Index(function.Parameters(), parameter)}
+	mentions := callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(name))
+	for _, mention := range mentions {
+		if call := mention.Parent; !ast.IsCallExpression(call) || call.Expression() != mention {
+			if !reader.isHandedDraft(mention, place) {
+				return nil, false, false
+			}
+			isHanded = true
+			continue
+		}
+		var sources []callerDataMutationReached
+		for _, handed := range callerDataMutationHandedOver(mention.Parent, whole) {
+			sources = append(sources, helpers.sourcesHanded(ruleContext, mention.Parent, handed)...)
+		}
+		if len(sources) == 0 {
+			return nil, false, false
+		}
+		for _, reached := range sources {
+			if reached.state != nil || reached.isCopy {
+				return nil, false, false
+			}
+			givers = append(givers, correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter))
+		}
+	}
+	return givers, isHanded, true
 }
 
 // sourcesHanded is everything a value that a call hands over is reached from: React's state, where the file may hold
