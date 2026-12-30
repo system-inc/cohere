@@ -1,5 +1,10 @@
 {
-    "ExtraFunctions": ["isExcessPropertyCheckTarget", "isNonDeferredTypeReference", "newTypeMapper"],
+    "ExtraFunctions": [
+        "isExcessPropertyCheckTarget",
+        "isNonDeferredTypeReference",
+        "newInferenceInfo",
+        "newTypeMapper"
+    ],
     "ExtraMethods": {
         "Checker": [
             "getBaseConstraintOfType",
@@ -55,7 +60,15 @@
             "isSignatureAssignableTo",
             "newSignature",
             "getFlowTypeOfReferenceEx",
-            "checkDeferredNode"
+            "checkDeferredNode",
+            "pushContextualType",
+            "popContextualType",
+            "newInferenceContextWorker",
+            "inferTypes",
+            "getInferredTypes",
+            "getEffectiveFirstArgumentForJsxSignature",
+            "createArrayType",
+            "getOrCreateTypeFromSignature"
         ]
     },
     "ExtraFields": {

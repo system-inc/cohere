@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -186,32 +188,18 @@ func nonNullableArgument(program rule.Program, typeChecker *checker.Checker, typ
 	return typeArguments[0]
 }
 
-// contextualTypeApartFrom is the type the surroundings of a literal, an object's or an array's, give it, with nothing
-// taken from the literal itself. Every rule that asks this asks it here, which a guard holds
-// (internal/testing/guard/contextual_type_questions_test.go).
-//
-// That question alone would resolve a call around the literal with the literal's part of its types unknown, and the
-// checker types a function's parameters only once. Asking the ordinary question first resolves that call whole, so a
-// function in it keeps the types the call really gives, whichever rule reads them later. The checker keeps the answer,
-// so a literal's later keys cost next to nothing.
-func contextualTypeApartFrom(typeChecker *checker.Checker, literal *ast.Node) *checker.Type {
-	typeChecker.GetContextualType(literal, checker.ContextFlagsNone)
-	return typeChecker.GetContextualType(literal, checker.ContextFlagsIgnoreNodeInferences)
-}
-
 // keyFollowsContextualType reports a key, member's name, whose literal's contextual type has a property of that name,
 // so the type fixes the name and the literal only fills it. The ownership judgment already leaves a key a named
 // declaration gives; this reaches a mapped type's keys too, which have none: an entity's columns in a `where`, the
-// relations a load names, a selection over a schema's fields, each spelled where the schema is. Inferences from the
-// literal itself are left out, so a generic call's own argument is typed by its parameter's constraint, never by
-// itself. A key a contextual type gives only through an index signature is no repeat of a declaration, and is
-// namesRecordEntry's. A key the alternatives declaring it give two owners, an outside contract and the project, is
-// no repeat either: which declaration it repeats is the question, so it fails closed and is judged here
-// (abbreviatedContextOwnersDisagree).
+// relations a load names, a selection over a schema's fields, each spelled where the schema is. A generic call gives
+// only what somebody declared, never what it infers from a literal (declaredPlace). A key a contextual type gives
+// only through an index signature is no repeat of a declaration, and is namesRecordEntry's. A key the alternatives
+// declaring it give two owners, an outside contract and the project, is no repeat either: which declaration it
+// repeats is the question, so it fails closed and is judged here (abbreviatedContextOwnersDisagree).
 func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *ast.Node) bool {
-	contextual := contextualTypeApartFrom(ruleContext.TypeChecker, member.Parent)
-	return contextHasProperty(ruleContext, contextual, declaredNameText(name)) &&
-		!abbreviatedContextOwnersDisagree(ruleContext, contextual, declaredNameText(name), member.Parent)
+	place := declaredPlaceOf(ruleContext, member.Parent)
+	return len(place.properties(ruleContext.TypeChecker, declaredNameText(name))) != 0 &&
+		!abbreviatedContextOwnersDisagree(ruleContext, place, declaredNameText(name))
 }
 
 // namesRecordEntry reports a key, node, of an object literal whose contextual type, or an alternative of it, gives it
@@ -227,9 +215,11 @@ func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
 	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment {
 		return false
 	}
-	contextual := contextualTypeApartFrom(ruleContext.TypeChecker, member.Parent)
-	return !contextHasProperty(ruleContext, contextual, declaredNameText(node)) &&
-		contextIndexGives(ruleContext, contextual, declaredNameText(node))
+	place := declaredPlaceOf(ruleContext, member.Parent)
+	return len(place.properties(ruleContext.TypeChecker, declaredNameText(node))) == 0 &&
+		slices.ContainsFunc(place.types, func(contextual *checker.Type) bool {
+			return contextIndexGives(ruleContext, contextual, declaredNameText(node))
+		})
 }
 
 // contextIndexGives reports whether any alternative of contextualType (type_checking.ContextualAlternatives) has an
@@ -242,20 +232,6 @@ func contextIndexGives(ruleContext rule.Context, contextualType *checker.Type, n
 			alternative,
 			ruleContext.TypeChecker.GetStringLiteralType(name),
 		) != nil {
-			return true
-		}
-	}
-	return false
-}
-
-// contextHasProperty reports whether any alternative of contextualType (type_checking.ContextualAlternatives) has a
-// property named name: a member of a union's or an intersection's member, of a type parameter's constraint, or of
-// what a `NoInfer` wraps, as Assert.has's shape is typed. A contextual type the checker couldn't resolve never
-// reaches here: the ownership judgment already leaves its keys, since its declaration may give the name once it
-// exists (abbreviatedContextDeclaresProperty).
-func contextHasProperty(ruleContext rule.Context, contextualType *checker.Type, name string) bool {
-	for _, alternative := range type_checking.ContextualAlternatives(ruleContext.TypeChecker, contextualType) {
-		if ruleContext.TypeChecker.GetPropertyOfType(alternative, name) != nil {
 			return true
 		}
 	}

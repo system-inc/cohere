@@ -186,7 +186,10 @@ const (
 // chose the name. A contextual type that is a type parameter is read as its constraint, and a `NoInfer` as what it
 // wraps, split into its alternatives (type_checking.ContextualAlternatives), so a key a constraint declares follows
 // that member, a key of Assert.has's shape follows the member the asserted value's type declares, and one under
-// `unknown`, a constraint without it, or a mapped type over unknown's keys is the literal's own. Alternatives that
+// `unknown`, a constraint without it, or a mapped type over unknown's keys is the literal's own. So is one that a
+// generic call only infers, from the literal or from another beside it, as each key of `run(() => isLate ? { open:
+// false } : { open: true })` is: a call gives a key somebody declared, through a constraint, an annotation, a class or
+// a value handed to it, or what its own result goes into (declaredPlace). Alternatives that
 // declare a key but disagree about its owner, an External type's and ours, leave it the literal's own and judged. A
 // member typed by reference, `Source['key']`, keeps its source's verdict (booleanReferenceOf). A key only an index
 // signature gives, `Record<string, boolean>`, GraphQL variables typed `Record<string, unknown>`, a table of topics or
