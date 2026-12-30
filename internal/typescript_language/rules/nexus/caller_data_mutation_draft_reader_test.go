@@ -58,6 +58,13 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
     export function answers<S>(options: { state: S; step(state: S): Draft<S> | number }): S;
     export function beside<S>(options: { state: S; step(state: S, draft: Draft<S>): number }): S;
     export function usually<S, D = Draft<S>>(options: { state: S; step(state: D): number }): S;
+    export function finished<S, D = Draft<S>>(options: { state: S; step(state: D): number }): D;
+    export class Usual<S, D = Draft<S>> { constructor(options: { state: S; step(state: D): number }); state: S }
+    export function silent<S>(options: { state: S; step(state: S) }): S;
+    export function bare<S>(options: { state: S; step(state): S | number | void }): S;
+    export function paired<S>(
+        options: { state: S; step(state: Pick<S, keyof S>): Pick<S, keyof S> | number | void },
+    ): S;
     export function begun<S, D = Draft<S>>(options: { state: D; step(state: D): number }): S;
     export function madeBy<S, D = Draft<S>>(options: { make(): D; step(state: D): number }): S;
     export function bound<D = Draft<object>, E extends D = D>(options: { state: E; step(state: D): number }): E;
@@ -130,6 +137,7 @@ import { inSteps, named, mixed, Store } from 'drafts';
 import { merged, returned, heard, paged, curried, plainly, mostly, bounded, change, look, build, tied } from 'drafts';
 import * as bounds from 'drafts';
 import { answers, beside, usually, begun, madeBy, bound, itself, untold } from 'drafts';
+import { finished, Usual, silent, bare, paired } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Taking, Writable } from 'drafts';
 interface TaskType { id: string; done: boolean; tags: string[] }
@@ -269,6 +277,10 @@ func TestALibrarysDraftMayBeWrittenTo(test *testing.T) {
 			"export const next = usually({ state: board, step(state: BoardType) { return state.tasks.push(more); } });",
 			push,
 		},
+		"a draft that a type parameter stands for, given back": {
+			"export const next = finished({ state: board, step(state: BoardType) { " +
+				"return state.tasks.push(more); } });", push,
+		},
 		"options handed to a class": {
 			"export const store = new Store({ state: board, step: (state: BoardType) => " +
 				"state.tasks.push(more) });", push,
@@ -343,6 +355,14 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 		},
 		"a type parameter that stands for itself":  {"itself(" + step + ");", []string{push}},
 		"a type parameter that stands for nothing": {"untold(" + step + ");", []string{push}},
+		"a type parameter of a class": {
+			"export const usual = new Usual({ state: board, step(state: BoardType) { return state.tasks.push(more); " +
+				"} });", []string{push},
+		},
+		"a type parameter of the project's own function": {
+			"declare function own<S, D = Draft<S>>(options: { state: S; step(state: D): number }): S;\n" +
+				"own(" + step + ");", []string{push},
+		},
 		"a type parameter that whoever calls the function picks": {
 			"export const take: Taking = (state: { tasks: unknown[] }) => state.tasks.push(more);", []string{push},
 		},
@@ -497,6 +517,9 @@ func TestWhatALibraryTakesBackOrNothing(test *testing.T) {
 			"paged({ state: board, step(states: BoardType[]) { return states.push(board); } });",
 			[]string{"states.push"},
 		},
+		"where the library doesn't say what it takes back": {"silent(" + step + ");", []string{push}},
+		"where the library doesn't say what it hands over": {"bare(" + step + ");", []string{push}},
+		"more than a name, or nothing":                     {"paired(" + step + ");", []string{push}},
 		"a type of the project's own": {
 			"declare function own(options: { step(state: BoardType): BoardType | number | void }): void;\n" +
 				"own({ step(state: BoardType) { return state.tasks.push(more); } });", []string{push},

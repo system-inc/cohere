@@ -185,7 +185,7 @@ func (reader callerDataMutationDraftReader) meaningOf(written *ast.Node) (named 
 	}
 	parameter := symbol.Declarations()[0]
 	signature, taker := parameter.Parent, ast.GetContainingFunction(written)
-	if !ast.IsFunctionLike(signature) || taker == signature || !ast.GetSourceFileOfNode(parameter).IsDeclarationFile {
+	if !ast.IsFunctionLike(signature) || !ast.GetSourceFileOfNode(parameter).IsDeclarationFile {
 		return nil, nil
 	}
 	var isNamedIn func(node *ast.Node) bool
