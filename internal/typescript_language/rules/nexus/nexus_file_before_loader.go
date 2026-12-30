@@ -26,8 +26,8 @@ var nodeResolvedExtensions = []string{".ts", ".mts", ".cts"}
 //     finds with no loader. A small module that imports nothing is loaded by whoever asks for it, usually long after
 //     the loader is there, so having no alias alone says nothing of when a file runs.
 //
-// Only nexus's own files are asked: a project's code runs under nexus, whatever its imports look like. A caller declares
-// ReadsCompilerOptions and ReadsModuleResolution.
+// Only nexus's own files are asked: a project's code runs under nexus, whatever its imports look like. A caller
+// declares ReadsCompilerOptions and ReadsModuleResolution.
 func isNexusFileBeforeLoader(program rule.Program, file *ast.SourceFile) bool {
 	if program == nil || file == nil {
 		return false

@@ -31,8 +31,8 @@ const structureTailwindSettings = `{"entryPoint":["./source/theme/styles/theme.c
 	`"themes":[{"declaredType":".*ThemeInterface$","name":".*Theme$"}]}`
 
 // structureOptionalWideningOptions is the option element the set gives adamic/no-optional-widening, compacted:
-// @types/react's FunctionComponent.propTypes and displayName, and the status React writes on a promise it tracks, at the
-// version Structure installs (#7eb8tyg, #84516d5).
+// @types/react's FunctionComponent.propTypes and displayName, and the status React writes on a promise it tracks, at
+// the version Structure installs (#7eb8tyg, #84516d5).
 const structureOptionalWideningOptions = `{"uncheckedMembers":[` +
 	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.propTypes"},` +
 	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.displayName"},` +

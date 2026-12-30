@@ -23,7 +23,8 @@ func TestNoOptionalWideningPassesOverAMemberNoValueCanBe(test *testing.T) {
 			source: "export function seen(failed: AskType & { outcome: 'Failure' }): Failure { return failed; }\n",
 		},
 		"the same where the failure hides the key": {
-			source:     "export function seen(failed: HidingType & { outcome: 'Failure' }): Failure { return failed; }\n",
+			source: "export function seen(failed: HidingType & { outcome: 'Failure' }): Failure " +
+				"{ return failed; }\n",
 			isReported: true,
 		},
 		"the same inside a property": {

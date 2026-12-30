@@ -618,13 +618,14 @@ func TestStructureAndItsProjectsNameTheSameReactMembers(test *testing.T) {
 		}
 		set := loadedSet{configuration: configuration, directory: directory}
 		var compacted bytes.Buffer
-		if compactError := json.Compact(&compacted, set.onlyOption(test, rule, "source/Thing.tsx")); compactError != nil {
+		compactError := json.Compact(&compacted, set.onlyOption(test, rule, "source/Thing.tsx"))
+		if compactError != nil {
 			test.Fatal(compactError)
 		}
 		read[name] = compacted.String()
 	}
-	if own, project := read["cohere:system-inc/structure-library"], read["cohere:system-inc/structure"]; own != project ||
-		strings.Count(own, `"declaration"`) != 3 {
+	own, project := read["cohere:system-inc/structure-library"], read["cohere:system-inc/structure"]
+	if own != project || strings.Count(own, `"declaration"`) != 3 {
 		test.Errorf("Structure's own set gives %s and its projects' %s, want the same three members", own, project)
 	}
 }

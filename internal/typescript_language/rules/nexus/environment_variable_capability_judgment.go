@@ -77,8 +77,8 @@ type environmentVariableCapabilityJudgment struct {
 }
 
 // checkPropertyAccess reports a use of `process.env`: one variable read, assigned or deleted through it, or the whole
-// object used. In a file loaded before nexus can be it reports nothing, asked here, before any reach is judged, so a declined
-// file records none of the notes a reach's missing fix would.
+// object used. In a file loaded before nexus can be it reports nothing, asked here, before any reach is judged, so a
+// declined file records none of the notes a reach's missing fix would.
 func (judgment *environmentVariableCapabilityJudgment) checkPropertyAccess(node *ast.Node) {
 	name := node.Name()
 	if name == nil || name.Kind != ast.KindIdentifier || name.Text() != "env" {

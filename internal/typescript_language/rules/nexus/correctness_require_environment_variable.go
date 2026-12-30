@@ -173,7 +173,8 @@ var (
 // its members' paths join the program fingerprint.
 //
 // Nor is a file of nexus's own that Node loads before the loader that resolves aliases (isNexusFileBeforeLoader), as
-// the runtime that installs that loader is: nexus's EnvironmentVariables is reached through an alias, so it can't be imported there.
+// the runtime that installs that loader is: nexus's EnvironmentVariables is reached through an alias, so it can't be
+// imported there.
 var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironmentVariableOptions]{
 	Name: "nexus/correctness-require-environment-variable",
 
