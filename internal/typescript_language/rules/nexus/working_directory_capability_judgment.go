@@ -3,14 +3,16 @@ package nexus
 import "github.com/microsoft/TypeScript/tsc/shim/ast"
 
 // workingDirectoryCapabilityJudgment is one file's state: nexus's Process, read of the program on the first call of a
-// `process`-shaped name, since most files have none, and whether next.config loads the file, asked on its first reach.
+// `process`-shaped name, since most files have none, and whether the file is loaded before nexus can be, asked on its
+// first reach.
 type workingDirectoryCapabilityJudgment struct {
 	capability *capabilityJudgment
-	// isLoadedByConfiguration asks whether next.config loads the file, the rule's own read of its program, and
-	// configurationRead and loadedByConfiguration are whether it was asked yet and its answer.
-	isLoadedByConfiguration func() bool
-	configurationRead       bool
-	loadedByConfiguration   bool
+	// isLoadedBeforeNexus asks whether the file is loaded where nothing of nexus's can be imported yet, by next.config
+	// or before the loader that resolves aliases, the rule's own read of its program, and loadedBeforeRead and
+	// loadedBeforeNexus are whether it was asked yet and its answer.
+	isLoadedBeforeNexus func() bool
+	loadedBeforeRead    bool
+	loadedBeforeNexus   bool
 }
 
 // checkCall reports `process.cwd()` and `process.chdir(directory)`.
@@ -40,11 +42,11 @@ func (judgment *workingDirectoryCapabilityJudgment) report(
 	replaced *ast.Node,
 	reach workingDirectoryReach,
 ) {
-	if !judgment.configurationRead {
-		judgment.loadedByConfiguration = judgment.isLoadedByConfiguration()
-		judgment.configurationRead = true
+	if !judgment.loadedBeforeRead {
+		judgment.loadedBeforeNexus = judgment.isLoadedBeforeNexus()
+		judgment.loadedBeforeRead = true
 	}
-	if judgment.loadedByConfiguration {
+	if judgment.loadedBeforeNexus {
 		return
 	}
 	judgment.capability.report(node, capabilityFinding{

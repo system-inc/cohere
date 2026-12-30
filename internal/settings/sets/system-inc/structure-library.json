@@ -131,6 +131,8 @@
         }
     ],
     "departures": {
+        "@typescript-eslint/no-deprecated": "Generated as the strictest reading of the one consumer chain that judges the code of Structure, the Structure chain (#c8hbhd2): a LibraryOptions row gives it these options over that reading, at error: Safari marks the key that ends a word written with an input method by keyCode 229 alone, sent after the composition has ended, so isComposing is false and nothing newer says it. Structure reads it in one place for every project built on it, so only Structure's own code may (#84516d5).",
+        "adamic/no-optional-widening": "Generated as the strictest reading of the one consumer chain that judges the code of Structure, the Structure chain (#c8hbhd2): a LibraryOptions row gives it these options over that reading, at error: Structure hands its components and promises to the same React its consumers do, so it leaves the members of @types/react 19.3.4 unjudged that cohere:system-inc/structure does, and for the reasons it gives, at the version installed, so the next release reports until someone reads it again (#84516d5).",
         "no-control-regex": "Generated as the strictest reading of the one consumer chain that judges the code of Structure, the Structure chain (#c8hbhd2): it turns it on as written here, and this keeps that form over cohere:typescript's, at error: terminal parsing matches those two bytes, ESC and BEL, and spelling them through `String.fromCharCode` would only hide them.",
         "no-restricted-globals": "Generated as the strictest reading of the one consumer chain that judges the code of Structure, the Structure chain (#c8hbhd2): it turns it on, and this keeps every restriction any of them or cohere:typescript names, at error."
     },
@@ -157,6 +159,39 @@
         "@next/next/no-title-in-document-head": "error",
         "@next/next/no-typos": "error",
         "@next/next/no-unwanted-polyfillio": "error",
+        "@typescript-eslint/no-deprecated": [
+            "error",
+            {
+                "allow": [
+                    {
+                        "from": "lib",
+                        "name": "keyCode"
+                    }
+                ]
+            }
+        ],
+        "adamic/no-optional-widening": [
+            "error",
+            {
+                "uncheckedMembers": [
+                    {
+                        "package": "@types/react",
+                        "version": "19.3.4",
+                        "declaration": "React.FunctionComponent.propTypes"
+                    },
+                    {
+                        "package": "@types/react",
+                        "version": "19.3.4",
+                        "declaration": "React.FunctionComponent.displayName"
+                    },
+                    {
+                        "package": "@types/react",
+                        "version": "19.3.4",
+                        "declaration": "React.UntrackedReactPromise.status"
+                    }
+                ]
+            }
+        ],
         "better-tailwindcss/enforce-canonical-classes": "error",
         "better-tailwindcss/enforce-consistent-class-order": "error",
         "better-tailwindcss/enforce-consistent-important-position": "error",
