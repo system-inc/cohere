@@ -8,28 +8,27 @@ package rule
 // sync.Once or cache fill it is inside of. A worker blocked on one never reaches the end of its file.
 //
 // Without a walk (a test harness, --explain) every file is read through this file's checker. The rule must declare
-// NeedsTypeChecker. A rule asked about a file before its walk holds no checker, and may still call this.
+// NeedsTypeChecker.
 func (ruleContext Context) ReadEachFile(reads *FileReads) {
 	defer reads.requireWhole()
 	if reads.Ended() {
 		return
 	}
-	if ruleContext.ReadFiles != nil {
-		ruleContext.ReadFiles(reads)
-		return
-	}
 	if ruleContext.TypeChecker == nil {
-		// Invariant: a rule that reads through checkers declares NeedsTypeChecker, and only then does the walk hand it
-		// a checker or a ReadFiles.
+		// Invariant: a rule that reads through checkers declares NeedsTypeChecker, so it always holds one.
 		panic("ReadEachFile was called by a rule with no checker; declare NeedsTypeChecker")
 	}
-	reads.alone.Do(func() {
-		var failure any
-		defer func() { reads.Finish(failure) }()
-		defer func() { failure = recover() }()
-		read := reads.NewReader(ruleContext.TypeChecker)
-		for _, sourceFile := range reads.Files {
-			read(sourceFile)
-		}
-	})
+	if ruleContext.ReadFiles != nil {
+		ruleContext.ReadFiles(reads)
+	} else {
+		reads.alone.Do(func() {
+			var failure any
+			defer func() { reads.Finish(failure) }()
+			defer func() { failure = recover() }()
+			read := reads.NewReader(ruleContext.TypeChecker)
+			for _, sourceFile := range reads.Files {
+				read(sourceFile)
+			}
+		})
+	}
 }

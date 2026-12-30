@@ -78,11 +78,6 @@ type LintCache struct {
 	// was recorded. See DesignSystemKey.
 	DesignSystem *DesignSystemKey
 
-	// PartsKeys is, for each rule that keeps parts, the hash of every project file's path and key that every entry's
-	// Answers were given under, one for each value its options decoded to, so a run where none moved knows they all
-	// hold and opens no part. One is left out when the run that recorded this didn't have every part (keptRecord).
-	PartsKeys map[string][][sha256.Size]byte
-
 	// index maps path to position in Entries, built lazily on the first Lookup. Not serialized:
 	// it is derived from Entries and rebuilding it costs less than storing it.
 	index map[string]int
@@ -143,11 +138,6 @@ type LintCacheEntry struct {
 	// were when its findings were produced. A rule that reads types needs TypeFingerprint to match beside it. Zero
 	// for a rule that had no fingerprint that run, which no lookup matches.
 	DerivedFingerprints [][sha256.Size]byte
-
-	// Answers is the digest of what each of DerivedRules that keeps parts was answered as it judged this file
-	// (rule.KeptParts.WhenJudged), by rule, a rule that never said left out. The rule replays only while its answers
-	// hold, beside its key (keptRuleParts.holds).
-	Answers []LintCacheAnswer
 
 	// Listening is the subset of Rules and TypedRules that registered a listener on this file. A replay
 	// counts them as listening, which is what keeps the coverage line identical to a walked run's.
@@ -510,7 +500,6 @@ func (cache *LintCache) wire() *lintCacheWire {
 		Key:          cache.Key,
 		KeyParts:     cache.KeyParts,
 		DesignSystem: cache.DesignSystem,
-		PartsKeys:    cache.PartsKeys,
 	}
 	// Interned by a cheap key, the length and the two ends, and confirmed by comparing names, never by joining
 	// a list into one string: a large project's entries hold about 18,000 lists of up to ~250 names, and joining each
@@ -582,8 +571,6 @@ func (cache *LintCache) wire() *lintCacheWire {
 			Withheld:   entry.Withheld,
 
 			Adamic: entry.Adamic,
-
-			Answers: entry.Answers,
 		})
 	}
 	return wire

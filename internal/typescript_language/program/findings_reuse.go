@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -63,20 +62,13 @@ type FindingsReuse struct {
 	// readiness is whether this run measures Adamic readiness. See MeasureReadiness.
 	readiness bool
 
-	// loadParts reads what rules kept of each file last time, nil for a caller that keeps none, and parts is what this
-	// run's walks of partsGraph have of them. walkedGraphs is how many graphs were walked: a graph rebuilt after a fix
-	// has other keys, and the entries of the one before were decided under its own. See keptPartsFor.
-	loadParts    func() *KeptPartsSection
-	parts        *walkKeptParts
-	walkedGraphs int
-
 	// isRefused is whether this run keeps nothing. See refuse.
 	isRefused bool
 }
 
-// refuse has this run leave nothing for the next, neither findings nor parts, since a checker it judged files on gave
-// up on a question (Graph.GaveUp). The run says so where it was first asked, but the next one may not judge that file,
-// and what the made-up answer hid from another would replay there as clean, or stand in a part as a type that is `any`.
+// refuse has this run leave no findings for the next, since a checker it judged files on gave up on a question
+// (Graph.GaveUp). The run says so where it was first asked, but the next one may not judge that file, and what the
+// made-up answer hid from another would replay there as clean.
 // What was judged before the checker gave up can't be told from what was judged after, in any order of files, so all of
 // it goes, and a fix hands none of it to the walks after (After). What the last run left stays as it is, each entry
 // under keys of its own.
@@ -89,119 +81,6 @@ func (reuse *FindingsReuse) refuse() {
 // IsRefused is whether this run leaves nothing for the next (refuse). Asked once every walk is over.
 func (reuse *FindingsReuse) IsRefused() bool {
 	return reuse.isRefused
-}
-
-// KeepParts has rules that keep parts (rule.Rule.AnswerKept) keep them through this run, with load reading what the
-// last one kept. It is called at most once, and only on a run that needs a part. Called before any worker runs.
-func (reuse *FindingsReuse) KeepParts(load func() *KeptPartsSection) {
-	reuse.loadParts = sync.OnceValue(load)
-}
-
-// keptPartsFor is graph's kept parts, made for its first walk and shared by the rest. Nil when nothing is kept. Walks
-// run one after another, so nothing guards it.
-func (reuse *FindingsReuse) keptPartsFor(graph *Graph) *walkKeptParts {
-	if reuse.loadParts == nil {
-		return nil
-	}
-	if reuse.parts == nil || reuse.parts.graph != graph {
-		reuse.parts = newWalkKeptParts(reuse, graph)
-		reuse.walkedGraphs++
-	}
-	return reuse.parts
-}
-
-// askedLast says which files have questions on record, which the walk may ask before it replays them, so it leaves them
-// for the end (Graph.askedLast). Nil when none has.
-func (reuse *FindingsReuse) askedLast() func(sourceFile *ast.SourceFile) bool {
-	if reuse.loadParts == nil || reuse.previous == nil {
-		return nil
-	}
-	asked := map[string]bool{}
-	for _, entry := range reuse.previous.Entries {
-		for _, answer := range entry.Answers {
-			if answer.Digest != askedNothing {
-				asked[entry.Path] = true
-			}
-		}
-	}
-	if len(asked) == 0 {
-		return nil
-	}
-	return func(sourceFile *ast.SourceFile) bool { return asked[sourceFile.FileName().AsString()] }
-}
-
-// previousParts is what the last run kept for the rule called name under key, empty when there is none.
-func (reuse *FindingsReuse) previousParts(name string, key [sha256.Size]byte) KeptRuleParts {
-	if section := reuse.loadParts(); section != nil {
-		for _, kept := range section.Rules {
-			if kept.Rule == name && kept.Key == key {
-				return kept
-			}
-		}
-	}
-	return KeptRuleParts{}
-}
-
-// RecordedParts is what this run leaves of rules' parts for the next, nil when nothing on disk need change. Called once
-// the walks are done.
-//
-// A rule that didn't run this time has what it kept carried over, each part under its own key still, and so has one
-// value of a rule's options when another's parts changed.
-func (reuse *FindingsReuse) RecordedParts() *KeptPartsSection {
-	if reuse == nil || reuse.parts == nil || reuse.isRefused {
-		return nil
-	}
-	recorded := &KeptPartsSection{}
-	isChanged := false
-	for _, name := range slices.Sorted(maps.Keys(reuse.parts.rules)) {
-		for _, kept := range reuse.parts.rules[name] {
-			isChanged = isChanged || kept.recorded().isChanged
-		}
-	}
-	if !isChanged {
-		return nil
-	}
-	// What the last run kept is in hand here: a walk with a change ends by reading it (walkKeptParts.settle).
-	for _, name := range slices.Sorted(maps.Keys(reuse.parts.rules)) {
-		for _, kept := range reuse.parts.rules[name] {
-			record := kept.recorded()
-			if !record.isChanged {
-				record.parts = kept.previous()
-			}
-			if record.parts.Rule != "" {
-				recorded.Rules = append(recorded.Rules, record.parts)
-			}
-		}
-	}
-	if previous := reuse.loadParts(); previous != nil {
-		recorded.Packs = previous.Packs
-		for _, kept := range previous.Rules {
-			if len(reuse.parts.rules[kept.Rule]) == 0 {
-				recorded.Rules = append(recorded.Rules, kept)
-			}
-		}
-	}
-	return recorded
-}
-
-// partsKeys is LintCache.PartsKeys for this run: the rules whose every entry was decided with every part in hand. None
-// when more than one graph was walked.
-func (reuse *FindingsReuse) partsKeys() map[string][][sha256.Size]byte {
-	if reuse.parts == nil || reuse.walkedGraphs > 1 {
-		return nil
-	}
-	var keys map[string][][sha256.Size]byte
-	for name, values := range reuse.parts.rules {
-		for _, kept := range values {
-			if kept.recorded().isWhole {
-				if keys == nil {
-					keys = map[string][][sha256.Size]byte{}
-				}
-				keys[name] = append(keys[name], kept.every)
-			}
-		}
-	}
-	return keys
 }
 
 // untoldDesignSystem is the DesignFingerprint of an entry whose design-system findings were made under a design system
@@ -258,7 +137,6 @@ func (reuse *FindingsReuse) After(key [sha256.Size]byte, saved *LintCache) *Find
 	var after *FindingsReuse
 	if key == reuse.key && !reuse.isRefused {
 		after = NewFindingsReuse(key, reuse.gathered(func(string) bool { return true }), reuse.anchor)
-		after.previous.PartsKeys = nil
 		after.previousGrounds, after.reached = maps.Clone(reuse.previousGrounds), maps.Clone(reuse.reached)
 		after.saved = reuse.saved
 		if after.previousGrounds == nil {
@@ -268,16 +146,9 @@ func (reuse *FindingsReuse) After(key [sha256.Size]byte, saved *LintCache) *Find
 		for path := range reuse.next {
 			after.previousGrounds[path], after.reached[path] = reuse.grounds[path], true
 		}
-		for index, entry := range after.previous.Entries {
-			if after.previousGrounds[entry.Path] != groundOfAnEarlierRun {
-				// The questions these answer were kept by a walk of this run, and those read are the last run's.
-				after.previous.Entries[index].Answers = nil
-			}
-		}
 	} else {
 		after = NewFindingsReuse(key, saved, reuse.anchor)
 	}
-	after.loadParts, after.walkedGraphs = reuse.loadParts, reuse.walkedGraphs
 	after.readiness, after.missed, after.isRefused = reuse.readiness, reuse.missed, reuse.isRefused
 	return after
 }
@@ -376,10 +247,6 @@ func (reuse *FindingsReuse) gathered(holds func(path string) bool) *LintCache {
 		Key:          reuse.key,
 		Entries:      make([]LintCacheEntry, 0, len(entries)),
 		DesignSystem: design,
-	}
-	if len(entries) == len(reuse.next) {
-		// An older entry's answers weren't given under this program's keys.
-		cache.PartsKeys = reuse.partsKeys()
 	}
 	for _, entry := range entries {
 		switch {
@@ -497,14 +364,8 @@ func (reuse *FindingsReuse) lookup(
 				keys.designTypes.typesHold(entry, keys)),
 		isThisRuns: ground != groundOfAnEarlierRun,
 	}.withDerived(entry, keys)
-	// Kept as it is in case the file's rules run again and leave nothing to record (refreshClasses), but for the
-	// answers that don't hold: under PartsKeys an entry's answers are all this run's, and these aren't. Its own answers
-	// are asked, never what the file was answered this run, which its old findings weren't made under.
-	kept := entry
-	kept.Answers = slices.DeleteFunc(slices.Clone(entry.Answers), func(answer LintCacheAnswer) bool {
-		return !slices.Contains(hits.derivedReplays, answer.Rule)
-	})
-	reuse.keep(kept, ground)
+	// Kept as it is in case the file's rules run again and leave nothing to record (refreshClasses).
+	reuse.keep(entry, ground)
 	return entry, hits
 }
 
@@ -740,7 +601,6 @@ func recordableEntry(
 		DesignRules:         keys.design,
 		DerivedRules:        keys.derived,
 		DerivedFingerprints: keys.derivedFingerprints,
-		Answers:             answersOf(keys.keptParts, sourceFile.FileName().AsString()),
 		VisitedNodes:        visited,
 		Notes:               notesOf(fileNotes, isCacheable),
 		Directives:          silenced.directives,
@@ -843,7 +703,6 @@ func refreshClasses(
 		DesignRules:         keys.design,
 		DerivedRules:        keys.derived,
 		DerivedFingerprints: keys.derivedFingerprints,
-		Answers:             answersOf(keys.keptParts, old.Path),
 		VisitedNodes:        old.VisitedNodes,
 		Notes:               mergeNotes(notesOf(old.Notes, kept), notesOf(fileNotes, ran)),
 		Directives:          old.Directives,

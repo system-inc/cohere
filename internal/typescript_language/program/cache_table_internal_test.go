@@ -326,7 +326,7 @@ func TestAFileFromAnotherCohereCommitIsDiscardedAlone(test *testing.T) {
 }
 
 // A file the table no longer has is removed on sight and never read, whatever it holds: the single file it was before
-// format 8, and the one of declaration signatures it had until format 20.
+// format 8, the one of declaration signatures it had until format 20, and the one of kept parts it had until format 29.
 func TestARetiredFileOfTheTableIsRemovedUnread(test *testing.T) {
 	test.Parallel()
 	for _, retired := range retiredCacheTableFiles {
@@ -375,6 +375,7 @@ var pinnedCacheTableShapes = map[int]string{
 	26: "d6153399da787bcbcbe6d40e1d8f5bae3fdd44e9d4463a6cf1cbcc29c9f3fa10",
 	27: "6c10d09df0caa5c7677db38fd3d3d7f28461da6adaeb0b60ada7b02066c16658",
 	28: "86f43b5f14bbddcacf3e084f5e25c0d2e118e95aa8a4393174d9d0c156445ffc",
+	29: "1b5003d8c9aabd4ba9c94d2e9b02053d6ace6a87e85e34f9b8eac691a4c713d6",
 }
 
 func TestCacheTableShapeIsPinnedToItsVersion(test *testing.T) {

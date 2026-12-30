@@ -1,7 +1,6 @@
 package rule
 
 import (
-	"fmt"
 	"reflect"
 	"sync/atomic"
 )
@@ -61,9 +60,4 @@ func (options Given[Options]) ForDisplay() (Options, bool) {
 // nothing, itself included, so options that hold one never are.
 func (options Given[Options]) equals(other boundOptions) bool {
 	return reflect.DeepEqual(options, other)
-}
-
-// text spells options whole, its type and every field's name with its value, strings quoted.
-func (options Given[Options]) text() string {
-	return fmt.Sprintf("%#v", options)
 }
