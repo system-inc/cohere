@@ -11,14 +11,19 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
-// allowanceTypes is how many types each file of the allowance project names. The checker works each out in about two
-// million steps of the five million it allows one statement, so two fit one question and three don't. With five, what a
-// file's types still cost once two are known doesn't fit one either.
+// allowanceTypes is how many costly types each file of the allowance project has. The checker works each out in about
+// two million steps of the five million it allows one statement, so two fit one question and three don't. With five,
+// what a file's types still cost once two are known doesn't fit one either.
 const allowanceTypes = 5
 
-// allowanceProject is two files of costly types on one checker, which a check with no rules finds clean. No type names
-// a literal, since working one out has the checker start its count again. A rule is judged once there, since a check of
-// the files works the costly types out a statement at a time, and a rule asked after it is never stopped.
+// costlySuffix ends the name of the declaration file that holds a file's costly types.
+const costlySuffix = "-costly.d.ts"
+
+// allowanceProject is two files on one checker, each with costly types in a declaration file beside it, which a check
+// with no rules finds clean. The types stand there because a file is checked before a rule asks about it, a statement
+// at a time, and a rule asked after that is never stopped. Nothing checks a declaration file first. No type names a
+// literal, since working one out has the checker start its count again. A rule is judged once there, for the reason
+// the types stand apart: a judgment in order checks every file.
 func allowanceProject(test *testing.T) *program.Graph {
 	test.Helper()
 	files := map[string]string{
@@ -37,14 +42,17 @@ func allowanceProject(test *testing.T) *program.Graph {
 			"export type Size = 700;\n",
 	}
 	for _, name := range []string{"first", "second"} {
+		var costly strings.Builder
 		var text strings.Builder
-		text.WriteString("import type { Grown, Size } from './grown';\n")
+		costly.WriteString("import type { Grown, Size } from './grown';\n")
+		text.WriteString("import type {} from './grown';\n")
 		for index := range allowanceTypes {
-			fmt.Fprintf(&text, "export interface Tag%d { readonly %s: string }\n", index, name)
-			fmt.Fprintf(&text, "export type Costly%d = Grown<Size, Tag%d>;\n", index, index)
+			fmt.Fprintf(&costly, "export interface Tag%d { readonly %s: string }\n", index, name)
+			fmt.Fprintf(&costly, "export type Costly%d = Grown<Size, Tag%d>;\n", index, index)
+			fmt.Fprintf(&text, "export type Beside%d = string;\n", index)
 		}
 		text.WriteString("export const plain = 1 + 1;\n")
-		files[name+".ts"] = text.String()
+		files[name+costlySuffix], files[name+".ts"] = costly.String(), text.String()
 	}
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: "tsconfig.json", CurrentDirectory: writeProject(test, files), Checkers: 1,
@@ -79,8 +87,20 @@ func askForAnExpression(typeChecker *checker.Checker, sourceFile *ast.SourceFile
 	}
 }
 
-// costlyTypes is a file's costly types' nodes, none for grown.ts.
-func costlyTypes(sourceFile *ast.SourceFile) []*ast.Node {
+// costlyTypes is the nodes of a file's costly types, none for a file that has none beside it.
+func costlyTypes(graph *program.Graph, sourceFile *ast.SourceFile) []*ast.Node {
+	beside := strings.TrimSuffix(sourceFile.FileName().AsString(), ".ts") + costlySuffix
+	var nodes []*ast.Node
+	for _, candidate := range graph.Program.GetSourceFiles() {
+		if candidate.FileName().AsString() == beside {
+			nodes = costlyTypesIn(candidate)
+		}
+	}
+	return nodes
+}
+
+// costlyTypesIn is the nodes of the costly types a declaration file holds.
+func costlyTypesIn(sourceFile *ast.SourceFile) []*ast.Node {
 	var nodes []*ast.Node
 	for _, statement := range sourceFile.Statements.Nodes {
 		if ast.IsTypeAliasDeclaration(statement) && strings.HasPrefix(statement.Name().Text(), "Costly") {

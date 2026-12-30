@@ -147,6 +147,7 @@ func NewThrough(reads *disk_reads.Reads, repositoryRoot string) (*Matcher, error
 		information.IsDir())
 
 	if excludePath, excludeName := excludeFileOf(reads, marker, information.IsDir()); excludePath != "" {
+		matcher.excludeFile = excludePath
 		// info/exclude lives outside the tree, so a symbolic link to it is followed, as git follows it.
 		contents, readError := readIgnoreFile(reads, excludePath, true)
 		if readError != nil {

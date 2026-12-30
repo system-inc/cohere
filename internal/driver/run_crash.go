@@ -31,6 +31,9 @@ type runCrash struct {
 	// InChecker is whether it was TypeScript's checker that crashed on the file, ahead of the rules
 	// (program.FileCrash.InChecker). Rule is then empty. Kept out of `--json`, as Language is.
 	InChecker bool `json:"-"`
+	// IsHidden is whether nothing crashed and the file has a type error the run's saved types hid
+	// (program.FileCrash.IsHidden). Rule is then empty, and Cause the error. Kept out of `--json`, as Language is.
+	IsHidden bool `json:"-"`
 	// Formatting is whether it was the formatter that failed on the file, not a rule. Rule is then formatterRuleName.
 	// Kept out of `--json`, as Language is.
 	Formatting bool `json:"-"`
@@ -64,6 +67,12 @@ func (crash runCrash) message() string {
 		what = fmt.Sprintf("TypeScript's checker crashed on this file (%s). This is a bug in the checker, not in your "+
 			"code: what it told the rules of any type after that can't be trusted, in this file or another, so a "+
 			"finding may be missing.", crash.Cause)
+	}
+	if crash.IsHidden {
+		return fmt.Sprintf("the types cohere saved said this file has no type error, and it has one (%s). That is a "+
+			"bug in cohere, not in your code. The saved types are thrown away, so run cohere again for a verdict you "+
+			"can trust, and please report it at %s with the output of `cohere --version`, the last edit you made, and "+
+			"this message.", crash.Cause, reportBugsAt)
 	}
 	if crash.Formatting {
 		return fmt.Sprintf("cohere's formatter failed on this file (%s). This is a bug in cohere, not in your code: "+

@@ -758,11 +758,11 @@ func isNonReactFunctionArgument(function *ast.Node) bool {
 	return false
 }
 
-// isMemoOrForwardRefCallback reports whether any enclosing call is `memo` or `forwardRef`.
+// isMemoOrForwardReferenceCallback reports whether any enclosing call is `memo` or `forwardRef`.
 //
 // Bare and namespaced spellings both count, and unlike isNonReactFunctionArgument this looks all the
 // way up rather than at the immediate parent, matching oxc's `is_memo_or_forward_ref_callback`.
-func isMemoOrForwardRefCallback(function *ast.Node) bool {
+func isMemoOrForwardReferenceCallback(function *ast.Node) bool {
 	for current := function.Parent; current != nil; current = current.Parent {
 		if current.Kind != ast.KindCallExpression {
 			continue
@@ -804,7 +804,7 @@ func isDirectlyInsideComponentOrHook(function *ast.Node) bool {
 	} else if name, named := declarationIdentifierOf(function); named && isComponentOrHookName(name) {
 		return true
 	}
-	return isMemoOrForwardRefCallback(function)
+	return isMemoOrForwardReferenceCallback(function)
 }
 
 // isSomewhereInsideComponentOrHook asks whether this function or any function enclosing it is a

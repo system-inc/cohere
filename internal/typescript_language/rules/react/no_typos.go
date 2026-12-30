@@ -42,7 +42,7 @@ var noTyposInstanceLifecycleMethods = []string{
 // any other. A method spelled `getderivedstatefromprops` without `static` reports both.
 var noTyposStaticLifecycleMethods = []string{"getDerivedStateFromProps"}
 
-// noTyposPropTypeNames is `Object.keys(require('prop-types'))`, verbatim from version 15.8.1.
+// noTyposPropertyTypeNames is `Object.keys(require('prop-types'))`, verbatim from version 15.8.1.
 //
 // Three of these are not prop types at all. `checkPropTypes` and `resetWarningCache` are module
 // helpers and `PropTypes` is the package's own self-reference, and they are accepted here because
@@ -50,7 +50,7 @@ var noTyposStaticLifecycleMethods = []string{"getDerivedStateFromProps"}
 // `PropTypes.checkPropTypes` in a propTypes object is silent upstream, which is an accident rather
 // than a decision, and it is reproduced because widening or narrowing the set would change verdicts
 // upstream does not change. Measured against the installed build.
-var noTyposPropTypeNames = []string{
+var noTyposPropertyTypeNames = []string{
 	"array", "bigint", "bool", "func", "number", "object", "string", "symbol",
 	"any", "arrayOf", "element", "elementType", "instanceOf", "node", "objectOf",
 	"oneOf", "oneOfType", "shape", "exact",

@@ -131,7 +131,8 @@ func TestASaveWaitsForNoCheckOfTheProjectInOrder(test *testing.T) {
 }
 
 // A rule that was stopped is named and fails the run, one that lints and one that only fixes, since a type this deep is
-// past the checker on any machine. With the types worked out neither fails (#yrws4jw).
+// past the checker on any machine. Every rule that reads types is stopped on the file, whether or not it asks about
+// that one, since its check gave up before any of them ran. With the types worked out neither fails (#yrws4jw).
 func TestAStoppedRuleIsNamedAndFailsTheRun(test *testing.T) {
 	test.Parallel()
 	for depth, isStopped := range map[string]bool{"5000": true, "20": false} {
@@ -145,7 +146,7 @@ func TestAStoppedRuleIsNamedAndFailsTheRun(test *testing.T) {
 			})
 			output, exitCode := runCohereInProcess(test, root, arguments...)
 			isNamed := strings.Contains(output, "source/First.ts: adamic/no-value-class-key, since ")
-			isCounted := strings.Contains(output, "⚠ 1 rule stopped on a file")
+			isCounted := strings.Contains(output, " rules stopped on a file")
 			if (exitCode == 1) != isStopped || strings.Contains(output, "✗") != isStopped ||
 				isNamed != isStopped || isCounted != isStopped ||
 				strings.Contains(output, "crash left") {

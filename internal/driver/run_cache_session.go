@@ -94,14 +94,24 @@ type runCacheSession struct {
 // declareIgnoreFiles adds ignoreFiles, those a walk read or looked for, to the run's inputs, each there or not as the
 // walk found it and never as the disk has it by now: one read and deleted since would be on record as absent beside
 // answers that used it. One that was there and is gone, or has come since, refuses the record instead
-// (program.RecordRunCacheWithin).
+// (program.RecordRunCacheWithin). One nobody can say that of keeps the run from being recorded at all.
 func (session *runCacheSession) declareIgnoreFiles(ignoreFiles []gitignore.LookedFor) {
 	for _, ignoreFile := range ignoreFiles {
-		if ignoreFile.WasThere {
+		switch {
+		case ignoreFile.NeverAsked:
+			session.decline("git's rules were read without " + ignoreFile.Path)
+		case ignoreFile.WasThere:
 			session.extraFiles = append(session.extraFiles, ignoreFile.Path)
-		} else {
+		default:
 			session.extraAbsent = append(session.extraAbsent, ignoreFile.Path)
 		}
+	}
+}
+
+// decline keeps the run from being recorded, for reason. The first reason stands.
+func (session *runCacheSession) decline(reason string) {
+	if session.declined == "" {
+		session.declined = reason
 	}
 }
 

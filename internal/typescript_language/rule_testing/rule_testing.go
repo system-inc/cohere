@@ -167,9 +167,11 @@ func runParsed(
 	if isSwept(sourceText) {
 		return judged
 	}
-	sweepComments(test, judged, func(source string) Result {
+	again := func(source string) Result {
 		return runParsed(test, subject, fileName, source, nil, ruleSettings, program)
-	})
+	}
+	sweepComments(test, judged, again)
+	sweepSilencedCode(test, judged, again)
 	expectEachFixParses(test, sourceFile, diagnostics)
 	expectTheGuardIsRight(test, sourceFile, reported, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)

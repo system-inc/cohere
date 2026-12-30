@@ -8,12 +8,12 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// forbidForeignPropTypesFile is where the fixtures pretend to live.
+// forbidForeignPropertyTypesFile is where the fixtures pretend to live.
 //
 // A .tsx extension because several cases hold JSX. The rule has no suffix gate, which a case below
 // pins by writing reporting source to a plain `.ts` file: most of what this rule catches needs no
 // JSX at all.
-const forbidForeignPropTypesFile = "/repository/source/ForbidForeignPropTypes.tsx"
+const forbidForeignPropertyTypesFile = "/repository/source/ForbidForeignPropTypes.tsx"
 
 // The corpus is upstream's, extracted mechanically rather than retyped.
 //
@@ -34,17 +34,17 @@ const forbidForeignPropTypesFile = "/repository/source/ForbidForeignPropTypes.ts
 // parser that can read them. Their marker is a `TODO` in upstream's file rather than a statement
 // about the rule.
 
-// forbidForeignPropTypesOptions decodes a raw option body the way the config layer does.
+// forbidForeignPropertyTypesOptions decodes a raw option body the way the config layer does.
 //
 // Fixtures route through the registered decoder rather than building the struct, so the decode path
 // is under test rather than assumed. An empty body is the unconfigured case: the decoder errors on it, so
 // a rule configured as a bare severity is handed no options, and the rule reads its zero struct.
-func forbidForeignPropTypesOptions(test *testing.T, raw string) rule.Given[ForbidForeignPropTypesOptions] {
+func forbidForeignPropertyTypesOptions(test *testing.T, raw string) rule.Given[ForbidForeignPropertyTypesOptions] {
 	test.Helper()
 	if raw == "" {
-		return rule.Given[ForbidForeignPropTypesOptions]{}
+		return rule.Given[ForbidForeignPropertyTypesOptions]{}
 	}
-	decoded, decodeOptionsError := rule.DecodeOptionsInto[ForbidForeignPropTypesOptions]()([]byte(raw))
+	decoded, decodeOptionsError := rule.DecodeOptionsInto[ForbidForeignPropertyTypesOptions]()([]byte(raw))
 	if decodeOptionsError != nil {
 		test.Fatalf("decoding %q: %v", raw, decodeOptionsError)
 	}
@@ -136,10 +136,10 @@ func TestForbidForeignPropTypesFires(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunGiven(
 				test,
-				ForbidForeignPropTypes,
-				forbidForeignPropTypesFile,
+				ForbidForeignPropertyTypes,
+				forbidForeignPropertyTypesFile,
 				testCase.sourceText,
-				forbidForeignPropTypesOptions(test, testCase.rawOptions),
+				forbidForeignPropertyTypesOptions(test, testCase.rawOptions),
 			)
 			rule_testing.ExpectFindings(test, result, "forbiddenPropType")
 		})
@@ -193,10 +193,10 @@ func TestForbidForeignPropTypesStaysSilent(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunGiven(
 				test,
-				ForbidForeignPropTypes,
-				forbidForeignPropTypesFile,
+				ForbidForeignPropertyTypes,
+				forbidForeignPropertyTypesFile,
 				testCase.sourceText,
-				forbidForeignPropTypesOptions(test, testCase.rawOptions),
+				forbidForeignPropertyTypesOptions(test, testCase.rawOptions),
 			)
 			rule_testing.ExpectClean(test, result)
 		})
@@ -222,7 +222,7 @@ func TestForbidForeignPropTypesHasNoFileSuffixGate(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.Run(
 				test,
-				ForbidForeignPropTypes,
+				ForbidForeignPropertyTypes,
 				"/repository/source/SuffixProbe"+suffix,
 				`const x = Foo.propTypes;`,
 			)
@@ -262,7 +262,12 @@ func TestForbidForeignPropTypesAnchorsOnTheProperty(test *testing.T) {
 			// The untyped harness does not trim, so the literal and the bytes on disk agree. The
 			// transform is applied anyway so the slice cannot drift if that ever changes.
 			onDisk := testCase.sourceText
-			result := rule_testing.Run(test, ForbidForeignPropTypes, forbidForeignPropTypesFile, testCase.sourceText)
+			result := rule_testing.Run(
+				test,
+				ForbidForeignPropertyTypes,
+				forbidForeignPropertyTypesFile,
+				testCase.sourceText,
+			)
 			rule_testing.ExpectFindings(test, result, "forbiddenPropType")
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("want 1 finding, got %d", len(result.Diagnostics))
@@ -303,7 +308,12 @@ func TestForbidForeignPropTypesExemptsOnlyAssignmentTargets(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, ForbidForeignPropTypes, forbidForeignPropTypesFile, testCase.sourceText)
+			result := rule_testing.Run(
+				test,
+				ForbidForeignPropertyTypes,
+				forbidForeignPropertyTypesFile,
+				testCase.sourceText,
+			)
 			if len(testCase.wantIds) == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -344,7 +354,12 @@ func TestForbidForeignPropTypesUnwrapsParentheses(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, ForbidForeignPropTypes, forbidForeignPropTypesFile, testCase.sourceText)
+			result := rule_testing.Run(
+				test,
+				ForbidForeignPropertyTypes,
+				forbidForeignPropertyTypesFile,
+				testCase.sourceText,
+			)
 			if len(testCase.wantIds) == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -394,7 +409,12 @@ func TestForbidForeignPropTypesReadsOnlyLiteralKeys(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, ForbidForeignPropTypes, forbidForeignPropTypesFile, testCase.sourceText)
+			result := rule_testing.Run(
+				test,
+				ForbidForeignPropertyTypes,
+				forbidForeignPropertyTypesFile,
+				testCase.sourceText,
+			)
 			if len(testCase.wantIds) == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -404,12 +424,12 @@ func TestForbidForeignPropTypesReadsOnlyLiteralKeys(test *testing.T) {
 	}
 }
 
-// TestForbidForeignPropTypesAllowInPropTypesReachesUpward covers the option's two walks.
+// TestForbidForeignPropertyTypesAllowInPropertyTypesReachesUpward covers the option's two walks.
 //
 // Both are unbounded up to the file, which is what lets the exemption reach through nesting and
 // through a closure. The corpus writes one case per walk at one level of nesting, so the depth, the
 // negative case, and the two key-shape declines are all measured rather than imported.
-func TestForbidForeignPropTypesAllowInPropTypesReachesUpward(test *testing.T) {
+func TestForbidForeignPropertyTypesAllowInPropertyTypesReachesUpward(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
@@ -441,10 +461,10 @@ func TestForbidForeignPropTypesAllowInPropTypesReachesUpward(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunGiven(
 				test,
-				ForbidForeignPropTypes,
-				forbidForeignPropTypesFile,
+				ForbidForeignPropertyTypes,
+				forbidForeignPropertyTypesFile,
 				testCase.sourceText,
-				forbidForeignPropTypesOptions(test, `{"allowInPropTypes":true}`),
+				forbidForeignPropertyTypesOptions(test, `{"allowInPropTypes":true}`),
 			)
 			if len(testCase.wantIds) == 0 {
 				rule_testing.ExpectClean(test, result)
@@ -468,10 +488,10 @@ func TestForbidForeignPropTypesDoesNotApplyTheOptionToPatterns(test *testing.T) 
 	source := `Foo.propTypes = (function () { const { propTypes } = Bar; return propTypes; })();`
 	result := rule_testing.RunGiven(
 		test,
-		ForbidForeignPropTypes,
-		forbidForeignPropTypesFile,
+		ForbidForeignPropertyTypes,
+		forbidForeignPropertyTypesFile,
 		source,
-		forbidForeignPropTypesOptions(test, `{"allowInPropTypes":true}`),
+		forbidForeignPropertyTypesOptions(test, `{"allowInPropTypes":true}`),
 	)
 	rule_testing.ExpectFindings(test, result, "forbiddenPropType")
 }
@@ -487,15 +507,15 @@ func TestForbidForeignPropTypesDefaultsWithoutADecoder(test *testing.T) {
 
 	source := `Foo.propTypes = { a: Bar.propTypes.b };`
 
-	withoutOptions := rule_testing.Run(test, ForbidForeignPropTypes, forbidForeignPropTypesFile, source)
+	withoutOptions := rule_testing.Run(test, ForbidForeignPropertyTypes, forbidForeignPropertyTypesFile, source)
 	rule_testing.ExpectFindings(test, withoutOptions, "forbiddenPropType")
 
 	withExplicitFalse := rule_testing.RunGiven(
 		test,
-		ForbidForeignPropTypes,
-		forbidForeignPropTypesFile,
+		ForbidForeignPropertyTypes,
+		forbidForeignPropertyTypesFile,
 		source,
-		forbidForeignPropTypesOptions(test, `{"allowInPropTypes":false}`),
+		forbidForeignPropertyTypesOptions(test, `{"allowInPropTypes":false}`),
 	)
 	rule_testing.ExpectFindings(test, withExplicitFalse, "forbiddenPropType")
 
@@ -503,10 +523,10 @@ func TestForbidForeignPropTypesDefaultsWithoutADecoder(test *testing.T) {
 	// than a coincidence.
 	withTrue := rule_testing.RunGiven(
 		test,
-		ForbidForeignPropTypes,
-		forbidForeignPropTypesFile,
+		ForbidForeignPropertyTypes,
+		forbidForeignPropertyTypesFile,
 		source,
-		forbidForeignPropTypesOptions(test, `{"allowInPropTypes":true}`),
+		forbidForeignPropertyTypesOptions(test, `{"allowInPropTypes":true}`),
 	)
 	rule_testing.ExpectClean(test, withTrue)
 }
@@ -521,7 +541,12 @@ func TestForbidForeignPropTypesDefaultsWithoutADecoder(test *testing.T) {
 func TestForbidForeignPropTypesMessageNamesTheProductionFailure(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(test, ForbidForeignPropTypes, forbidForeignPropTypesFile, `const x = Foo.propTypes;`)
+	result := rule_testing.Run(
+		test,
+		ForbidForeignPropertyTypes,
+		forbidForeignPropertyTypesFile,
+		`const x = Foo.propTypes;`,
+	)
 	rule_testing.ExpectFindings(test, result, "forbiddenPropType")
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("want 1 finding, got %d", len(result.Diagnostics))

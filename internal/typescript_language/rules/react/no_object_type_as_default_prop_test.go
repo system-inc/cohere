@@ -9,7 +9,7 @@ import (
 // The corpus is upstream's, extracted by stubbing its RuleTester and capturing what the test file
 // hands it, so no case was retyped and no escape was typed by hand. All 12 cases were replayed
 // against the installed build first and every one reproduced, so the counts here are measured.
-const noObjectTypeAsDefaultPropFile = "/repository/source/NoObjectTypeAsDefaultProp.tsx"
+const noObjectTypeAsDefaultPropertyFile = "/repository/source/NoObjectTypeAsDefaultProp.tsx"
 
 func TestNoObjectTypeAsDefaultPropStaysSilent(test *testing.T) {
 	test.Parallel()
@@ -43,7 +43,7 @@ func TestNoObjectTypeAsDefaultPropStaysSilent(test *testing.T) {
 			result := rule_testing.RunTyped(
 				test,
 				NoObjectTypeAsDefaultProperty,
-				noObjectTypeAsDefaultPropFile,
+				noObjectTypeAsDefaultPropertyFile,
 				testCase.sourceText,
 			)
 			rule_testing.ExpectClean(test, result)
@@ -115,7 +115,7 @@ func TestNoObjectTypeAsDefaultPropFires(test *testing.T) {
 			result := rule_testing.RunTyped(
 				test,
 				NoObjectTypeAsDefaultProperty,
-				noObjectTypeAsDefaultPropFile,
+				noObjectTypeAsDefaultPropertyFile,
 				testCase.sourceText,
 			)
 			if len(result.Diagnostics) != len(testCase.wantMessages) {
@@ -254,7 +254,7 @@ func TestNoObjectTypeAsDefaultPropMatchesTheInstalledRuleOnInputsTheCorpusDoesNo
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTyped(test, NoObjectTypeAsDefaultProperty,
-				noObjectTypeAsDefaultPropFile, testCase.sourceText)
+				noObjectTypeAsDefaultPropertyFile, testCase.sourceText)
 			if len(result.Diagnostics) != len(testCase.wantMessages) {
 				test.Fatalf("installed build reports %d findings, this rule reports %d",
 					len(testCase.wantMessages), len(result.Diagnostics))
@@ -280,7 +280,7 @@ func TestNoObjectTypeAsDefaultPropAnchorsOnTheWholeAssignment(test *testing.T) {
 	sourceText := "function C({a = {}, b = []}) { return <div/>; }"
 	wantSpans := []string{"a = {}", "b = []"}
 
-	result := rule_testing.RunTyped(test, NoObjectTypeAsDefaultProperty, noObjectTypeAsDefaultPropFile,
+	result := rule_testing.RunTyped(test, NoObjectTypeAsDefaultProperty, noObjectTypeAsDefaultPropertyFile,
 		sourceText)
 	if len(result.Diagnostics) != len(wantSpans) {
 		test.Fatalf("want %d findings, got %d", len(wantSpans), len(result.Diagnostics))
@@ -306,11 +306,11 @@ func TestNoObjectTypeAsDefaultPropRequiresTheTypedHarness(test *testing.T) {
 
 	// The control. On the typed harness this reports, so the zero below means the guard fired
 	// rather than that the input was uninteresting.
-	typed := rule_testing.RunTyped(test, NoObjectTypeAsDefaultProperty, noObjectTypeAsDefaultPropFile,
+	typed := rule_testing.RunTyped(test, NoObjectTypeAsDefaultProperty, noObjectTypeAsDefaultPropertyFile,
 		sourceText)
 	rule_testing.ExpectFindings(test, typed, "forbiddenTypeDefaultParam")
 
-	untyped := rule_testing.Run(test, NoObjectTypeAsDefaultProperty, noObjectTypeAsDefaultPropFile,
+	untyped := rule_testing.Run(test, NoObjectTypeAsDefaultProperty, noObjectTypeAsDefaultPropertyFile,
 		sourceText)
 	rule_testing.ExpectClean(test, untyped)
 }
@@ -421,7 +421,7 @@ func TestNoObjectTypeAsDefaultPropRendersRealKeyNamesWhereUpstreamSaysUndefined(
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTyped(test, NoObjectTypeAsDefaultProperty,
-				noObjectTypeAsDefaultPropFile, testCase.sourceText)
+				noObjectTypeAsDefaultPropertyFile, testCase.sourceText)
 
 			// Every row reports, including the two that diverge. That is the half with no
 			// divergence and it is asserted first, because it is the half that matters.

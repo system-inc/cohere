@@ -13,10 +13,13 @@ const testCheckersVariable = "COHERE_TEST_CHECKERS"
 // testForeignCheckersVariable has a run walk every file on a checker other than its own (program.walkQueue).
 const testForeignCheckersVariable = "COHERE_TEST_FOREIGN_CHECKERS"
 
+// testCheckedFirstVariable has a run say how many files its walks checked for their rules alone
+// (program.Result.FilesCheckedFirst).
+const testCheckedFirstVariable = "COHERE_TEST_CHECKED_FIRST"
+
 // testCheckerCount is how many checkers the run's graphs are built with under the COHERE_TEST_CHECKERS instrument,
-// read from the run's own environment, and zero, the build's default of one per core, without it or for a value that
-// is no count. The foreign checker test compares one checker against several, which a process's `GOMAXPROCS` decided
-// for a run as a binary and cannot for several runs in one process at once.
+// read from the run's own environment, and zero, the build's default, without it or for a value that is no count. The
+// foreign checker test compares one checker against several.
 func testCheckerCount(invocation *cohereInvocation) int {
 	// Ignored: a value that is no number is no count, which the build reads as its default.
 	count, _ := strconv.Atoi(invocation.environmentValue(testCheckersVariable))
@@ -35,7 +38,14 @@ func reportTestCheckers(invocation *cohereInvocation, graph *program.Graph) {
 
 // reportForeignCheckers says, under the COHERE_TEST_FOREIGN_CHECKERS instrument, how many files a walk put on
 // a checker other than their own, so a test comparing the two runs can tell the instrument took effect.
+//
+// Under COHERE_TEST_CHECKED_FIRST it also says how many files the walk checked for its rules alone.
 func reportForeignCheckers(invocation *cohereInvocation, graph *program.Graph, walked program.Result, files int) {
+	if invocation.environmentValue(testCheckedFirstVariable) != "" {
+		fmt.Fprintf(invocation.streams.errors, "checked first: %d of %d files, for the rules\n",
+			walked.FilesCheckedFirst, files)
+		showWarning(invocation)
+	}
 	if graph.WalkOnForeignCheckers {
 		fmt.Fprintf(
 			invocation.streams.errors,

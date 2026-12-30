@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-var messageJsxPropsNoSpreadMultiIdentifier = rule.Message{
+var messageJsxPropertiesNoSpreadMultiIdentifier = rule.Message{
 	Id: "jsxPropsNoSpreadMultiIdentifier",
 	Description: "This value is spread into the same element more than once. React builds the " +
 		"props object by applying each spread in order, so any prop written between the two " +
@@ -16,7 +16,7 @@ var messageJsxPropsNoSpreadMultiIdentifier = rule.Message{
 		"Remove all but one spread.",
 }
 
-var messageJsxPropsNoSpreadMultiMemberExpression = rule.Message{
+var messageJsxPropertiesNoSpreadMultiMemberExpression = rule.Message{
 	Id: "jsxPropsNoSpreadMultiMemberExpression",
 	Description: "This property is spread into the same element more than once. React builds the " +
 		"props object by applying each spread in order, so any prop written between the two " +
@@ -25,7 +25,7 @@ var messageJsxPropsNoSpreadMultiMemberExpression = rule.Message{
 		"Remove all but one spread.",
 }
 
-// JsxPropsNoSpreadMulti flags a JSX element that spreads the same expression more than once.
+// JsxPropertiesNoSpreadMulti flags a JSX element that spreads the same expression more than once.
 //
 //	valid:   <App {...a} />
 //	valid:   <App {...a} {...b} />
@@ -181,7 +181,7 @@ var messageJsxPropsNoSpreadMultiMemberExpression = rule.Message{
 // literal translation of oxc's node would make this rule silent on every fail fixture upstream
 // ships: all five are self-closing. Both kinds are listened on, which `jsx_no_duplicate_props.go`
 // established here first.
-var JsxPropsNoSpreadMulti = rule.Rule[rule.NoOptions]{
+var JsxPropertiesNoSpreadMulti = rule.Rule[rule.NoOptions]{
 	// No namespace prefix. The config writes `react/jsx-props-no-spread-multi` and the parity guard
 	// strips the namespace on a `/` boundary, so a rule named `react-jsx-props-no-spread-multi`
 	// would match no inventory entry, lint no files, and still pass every fixture in this package.
@@ -237,7 +237,7 @@ var JsxPropsNoSpreadMulti = rule.Rule[rule.NoOptions]{
 						// `<div {...props} {...props} {...props} />` a single finding.
 						if !reportedIdentifiers[name] {
 							reportedIdentifiers[name] = true
-							ruleContext.ReportNode(earlier, messageJsxPropsNoSpreadMultiIdentifier)
+							ruleContext.ReportNode(earlier, messageJsxPropertiesNoSpreadMultiIdentifier)
 						}
 						continue
 					}
@@ -258,7 +258,10 @@ var JsxPropsNoSpreadMulti = rule.Rule[rule.NoOptions]{
 			for leftIndex := 0; leftIndex < len(memberExpressions); leftIndex++ {
 				for rightIndex := leftIndex + 1; rightIndex < len(memberExpressions); rightIndex++ {
 					if isSameMemberExpression(memberExpressions[leftIndex], memberExpressions[rightIndex]) {
-						ruleContext.ReportNode(memberSpreads[leftIndex], messageJsxPropsNoSpreadMultiMemberExpression)
+						ruleContext.ReportNode(
+							memberSpreads[leftIndex],
+							messageJsxPropertiesNoSpreadMultiMemberExpression,
+						)
 					}
 				}
 			}

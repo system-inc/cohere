@@ -15,7 +15,7 @@ import (
 // A zero-config project below its repository's root, a tsconfig with no Cohere.ts anywhere, takes the sets of the
 // library its own tsconfig reaches (#v0bpjbt): the repository's root, whose Cohere.ts would govern the project, holds
 // no tsconfig to recognize anything through, so recognition reads the project's own directory (#r1wsj43).
-func TestAZeroConfigProjectBelowItsRepositorysRootIsRecognizedByItsOwnTsconfig(test *testing.T) {
+func TestAZeroConfigurationProjectBelowItsRepositorysRootIsRecognizedByItsOwnTsconfig(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	if writeError := written_repository.Write(root); writeError != nil {

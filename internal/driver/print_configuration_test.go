@@ -13,7 +13,7 @@ import (
 
 // A reader not known to the command must work just like today's readers, without registering global
 // test state. Its split also supplies an off rule's key, which must not leak into this file's settings.
-func TestPrintConfigSettingsReaders(test *testing.T) {
+func TestPrintConfigurationSettingsReaders(test *testing.T) {
 	test.Parallel()
 	base := rule.OptionsBase{Settings: map[string]json.RawMessage{
 		"future-plugin": json.RawMessage(`{"read":"yes","off":"no"}`),
@@ -53,7 +53,7 @@ func TestPrintConfigSettingsReaders(test *testing.T) {
 // `--print-configuration` names the project's runtimes and whether the file asked about is one of each one's roots:
 // by a glob, by the directive its prologue opens with, or by neither. A string that is no prologue directive, sitting
 // below code, roots nothing (#zbed9xx).
-func TestPrintConfigNamesTheRuntimesAFileRoots(test *testing.T) {
+func TestPrintConfigurationNamesTheRuntimesAFileRoots(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	settings := `{"extends":"cohere:adamic","runtimes":{` +

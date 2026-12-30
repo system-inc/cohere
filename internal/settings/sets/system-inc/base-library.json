@@ -30,6 +30,7 @@
         "base/consistency-no-bare-throw": "error",
         "base/consistency-no-console": "error",
         "base/consistency-no-hand-built-declared-error": "error",
+        "base/consistency-no-hand-compared-caller": "error",
         "base/consistency-require-pagination-argument-name": "error",
         "base/correctness-require-graphql-nullable-parity": "error",
         "base/correctness-require-matching-inject-type": "error",

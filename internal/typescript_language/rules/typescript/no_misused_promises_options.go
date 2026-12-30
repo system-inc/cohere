@@ -18,7 +18,7 @@ type NoMisusedPromisesOptions struct {
 	ChecksConditionalsFlagUnions string                                    `json:"-"`
 	ChecksSpreads                *bool                                     `json:"checksSpreads"`
 	ChecksVoidReturn             *bool                                     `json:"checksVoidReturn"`
-	ChecksVoidReturnOpts         *NoMisusedPromisesChecksVoidReturnOptions `json:"-"`
+	ChecksVoidReturnOptions      *NoMisusedPromisesChecksVoidReturnOptions `json:"-"`
 }
 
 // checkedVoidPlaces is which kinds of place no-misused-promises looks at for a function that gives back a promise,
@@ -38,7 +38,7 @@ func (options NoMisusedPromisesOptions) checkedVoidPlaces() checkedVoidPlaces {
 	if !isOn(options.ChecksVoidReturn) {
 		return checkedVoidPlaces{}
 	}
-	each := cmp.Or(options.ChecksVoidReturnOpts, &NoMisusedPromisesChecksVoidReturnOptions{})
+	each := cmp.Or(options.ChecksVoidReturnOptions, &NoMisusedPromisesChecksVoidReturnOptions{})
 	return checkedVoidPlaces{
 		arguments:        isOn(each.Arguments),
 		attributes:       isOn(each.Attributes),
@@ -116,7 +116,7 @@ func (options *NoMisusedPromisesOptions) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("checksVoidReturn: %w", unmarshalOptionsError)
 		}
 		options.ChecksVoidReturn = type_checking.Reference(true)
-		options.ChecksVoidReturnOpts = &each
+		options.ChecksVoidReturnOptions = &each
 		return nil
 	}
 	return fmt.Errorf("checksVoidReturn takes a boolean or an object of booleans, got %s", trimmed)

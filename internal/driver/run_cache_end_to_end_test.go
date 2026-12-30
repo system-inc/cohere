@@ -200,12 +200,12 @@ func (fixture *runCacheFixture) write(name, contents string) {
 	}
 }
 
-// requireConfigReadAhead fails the scenario unless the fixture's lint config is one startLintConfigAhead reads
-// beside the build. A config that names no set is zero config, read after the build as it always was, so a
+// requireConfigurationReadAhead fails the scenario unless the fixture's lint config is one startLintConfigurationAhead
+// reads beside the build. A config that names no set is zero config, read after the build as it always was, so a
 // scenario meant for the ahead path would pass on the other one and prove nothing about it.
-func (fixture *runCacheFixture) requireConfigReadAhead() {
+func (fixture *runCacheFixture) requireConfigurationReadAhead() {
 	fixture.test.Helper()
-	if usesDetectedSets(projectLocation{LintConfigFileName: filepath.Join(fixture.root, "Cohere.ts")}) {
+	if usesDetectedSets(projectLocation{LintConfigurationFileName: filepath.Join(fixture.root, "Cohere.ts")}) {
 		fixture.test.Fatal("the fixture's lint config is zero config, so it is read after the build, not ahead of it")
 	}
 }

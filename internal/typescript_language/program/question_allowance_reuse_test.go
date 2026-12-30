@@ -209,8 +209,8 @@ func TestAPartReadOnSpentTypesIsNotKept(test *testing.T) {
 func TestAnOutsidePartOfATypeAlreadyGivenUpIsNotKept(test *testing.T) {
 	test.Parallel()
 	project := newKeptProject(test, map[string]string{
-		"Asks.ts": "import type { color } from 'shelf';\nexport type Painted = typeof color;\n" +
-			"export const ask = 'color';\n",
+		// It imports the type and doesn't use it, so its own check, which comes first, leaves it to the rules.
+		"Asks.ts":                         "import type { color } from 'shelf';\nexport const ask = 'color';\n",
 		"node_modules/shelf/package.json": "{ \"name\": \"shelf\", \"types\": \"index.d.ts\" }\n",
 		"node_modules/shelf/index.d.ts":   deepType + "export declare const color: Deep<5000>;\n",
 	})

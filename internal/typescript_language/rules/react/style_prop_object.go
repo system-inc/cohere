@@ -8,16 +8,16 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// stylePropObjectMessage is the single finding this rule produces.
+// stylePropertyObjectMessage is the single finding this rule produces.
 //
 // One message id, no interpolation, so the text is a constant and there is nothing to render.
-var stylePropObjectMessage = rule.Message{
+var stylePropertyObjectMessage = rule.Message{
 	Id:          "stylePropNotObject",
 	Description: "Style prop value must be an object",
 }
 
-// StylePropObjectOptions is the decoded option object.
-type StylePropObjectOptions struct {
+// StylePropertyObjectOptions is the decoded option object.
+type StylePropertyObjectOptions struct {
 	// Allow names components whose style prop is not examined.
 	//
 	// Upstream matches the name exactly against a set. An empty or absent list allows nothing,
@@ -25,26 +25,26 @@ type StylePropObjectOptions struct {
 	Allow []string
 }
 
-// stylePropObjectWireOptions is the JSON shape.
-type stylePropObjectWireOptions struct {
+// stylePropertyObjectWireOptions is the JSON shape.
+type stylePropertyObjectWireOptions struct {
 	Allow []string `json:"allow"`
 }
 
-// DecodeStylePropObjectOptions turns the configured JSON into the struct the rule reads.
+// DecodeStylePropertyObjectOptions turns the configured JSON into the struct the rule reads.
 //
 // Exported so fixtures drive the same path the config drives. A rule configured as a bare severity
 // is handed nil options, and the empty body has to produce an empty allow list rather than an
 // error. An empty list is the fully-enforcing state here, which is the opposite direction from the
 // two sibling forbid rules where the empty list means the rule declines everything: upstream reads
 // `context.options[0].allow || []` and an empty set exempts nothing.
-func DecodeStylePropObjectOptions(raw []byte) (StylePropObjectOptions, error) {
-	options := StylePropObjectOptions{}
+func DecodeStylePropertyObjectOptions(raw []byte) (StylePropertyObjectOptions, error) {
+	options := StylePropertyObjectOptions{}
 	if len(raw) == 0 {
 		return options, nil
 	}
 	// Lenient on purpose: eslint-plugin-react 7.37.5's schema leaves this object open (no
 	// `additionalProperties`), so ESLint loads an extra key and so must this.
-	var wire stylePropObjectWireOptions
+	var wire stylePropertyObjectWireOptions
 	if decodeError := json.Unmarshal(raw, &wire); decodeError != nil {
 		return options, decodeError
 	}
@@ -52,7 +52,7 @@ func DecodeStylePropObjectOptions(raw []byte) (StylePropObjectOptions, error) {
 	return options, nil
 }
 
-// stylePropObjectUnwrapParentheses removes every layer of parentheses from an expression.
+// stylePropertyObjectUnwrapParentheses removes every layer of parentheses from an expression.
 //
 // Our parser keeps `KindParenthesizedExpression` and upstream's folds it away, so without this the
 // rule would go silent on inputs upstream reports. Measured on the installed build, in both the
@@ -66,7 +66,7 @@ func DecodeStylePropObjectOptions(raw []byte) (StylePropObjectOptions, error) {
 // A loop rather than a single step, because the nesting is unbounded. Written with its own nil
 // check rather than `ast.SkipParentheses`, which dereferences its argument: every caller here is
 // handed an optional expression, and an empty container is one of the shapes the parser produces.
-func stylePropObjectUnwrapParentheses(expression *ast.Node) *ast.Node {
+func stylePropertyObjectUnwrapParentheses(expression *ast.Node) *ast.Node {
 	unwrapped := expression
 	for unwrapped != nil && unwrapped.Kind == ast.KindParenthesizedExpression {
 		unwrapped = unwrapped.AsParenthesizedExpression().Expression
@@ -74,7 +74,7 @@ func stylePropObjectUnwrapParentheses(expression *ast.Node) *ast.Node {
 	return unwrapped
 }
 
-// stylePropObjectIsNonNullLiteral reports whether an expression is a literal other than `null`.
+// stylePropertyObjectIsNonNullLiteral reports whether an expression is a literal other than `null`.
 //
 // This is upstream's `expression.type === 'Literal' && expression.value !== null`, and the set of
 // nodes its parser calls a Literal is not obvious from here. Each of these was measured against the
@@ -95,7 +95,7 @@ func stylePropObjectUnwrapParentheses(expression *ast.Node) *ast.Node {
 // The regular-expression and bigint answers are the two a port is most likely to get wrong, since
 // neither is written anywhere in upstream's corpus and neither reads as a "literal" in the informal
 // sense the rule's name suggests.
-func stylePropObjectIsNonNullLiteral(expression *ast.Node) bool {
+func stylePropertyObjectIsNonNullLiteral(expression *ast.Node) bool {
 	if expression == nil {
 		return false
 	}
@@ -114,7 +114,7 @@ func stylePropObjectIsNonNullLiteral(expression *ast.Node) bool {
 	return false
 }
 
-// StylePropObject flags a style prop whose value is a literal rather than an object.
+// StylePropertyObject flags a style prop whose value is a literal rather than an object.
 //
 //	valid:   <div style={{ color: "red" }} />
 //	valid:   <div style={null} />              a null literal is excluded
@@ -168,7 +168,7 @@ func stylePropObjectIsNonNullLiteral(expression *ast.Node) bool {
 // Three siblings in this package gate on `.tsx` and `.jsx`, which is oxc residue rather than
 // upstream behaviour. The createElement arm needs no JSX at all, which a fixture uses to pin the
 // absence of a gate on a plain `.ts` file.
-var StylePropObject = rule.Rule[StylePropObjectOptions]{
+var StylePropertyObject = rule.Rule[StylePropertyObjectOptions]{
 	Name: "react/style-prop-object",
 
 	// Declared for two reasons. The identifier arm resolves a name to its declaration through
@@ -177,7 +177,7 @@ var StylePropObject = rule.Rule[StylePropObjectOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	Run: func(ruleContext rule.Context, options rule.Given[StylePropObjectOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[StylePropertyObjectOptions]) rule.Listeners {
 		settings, _ := options.Read()
 		allowed := make(map[string]bool, len(settings.Allow))
 		for _, name := range settings.Allow {
@@ -216,9 +216,9 @@ var StylePropObject = rule.Rule[StylePropObjectOptions]{
 			if declaration.Kind != ast.KindVariableDeclaration {
 				return
 			}
-			initializer := stylePropObjectUnwrapParentheses(declaration.AsVariableDeclaration().Initializer)
-			if stylePropObjectIsNonNullLiteral(initializer) {
-				ruleContext.ReportNode(node, stylePropObjectMessage)
+			initializer := stylePropertyObjectUnwrapParentheses(declaration.AsVariableDeclaration().Initializer)
+			if stylePropertyObjectIsNonNullLiteral(initializer) {
+				ruleContext.ReportNode(node, stylePropertyObjectMessage)
 			}
 		}
 
@@ -251,17 +251,17 @@ var StylePropObject = rule.Rule[StylePropObjectOptions]{
 				// A value that is not an expression container is a plain string attribute, which
 				// upstream reports directly. The finding is on the whole attribute in that branch.
 				if attribute.Initializer.Kind != ast.KindJsxExpression {
-					ruleContext.ReportNode(node, stylePropObjectMessage)
+					ruleContext.ReportNode(node, stylePropertyObjectMessage)
 					return
 				}
 
-				expression := stylePropObjectUnwrapParentheses(attribute.Initializer.AsJsxExpression().Expression)
+				expression := stylePropertyObjectUnwrapParentheses(attribute.Initializer.AsJsxExpression().Expression)
 				// An empty container, `<div style={} />`, reports. Upstream reaches its literal
 				// test with an undefined expression, which fails, and then falls into the report
 				// branch because the container test already passed. Measured; no corpus case
 				// writes it. The nil here is that same undefined.
-				if stylePropObjectIsNonNullLiteral(expression) || expression == nil {
-					ruleContext.ReportNode(node, stylePropObjectMessage)
+				if stylePropertyObjectIsNonNullLiteral(expression) || expression == nil {
+					ruleContext.ReportNode(node, stylePropertyObjectMessage)
 					return
 				}
 				if expression.Kind == ast.KindIdentifier {
@@ -325,7 +325,7 @@ var StylePropObject = rule.Rule[StylePropObjectOptions]{
 						continue
 					}
 
-					value = stylePropObjectUnwrapParentheses(value)
+					value = stylePropertyObjectUnwrapParentheses(value)
 					if value == nil {
 						continue
 					}
@@ -333,11 +333,11 @@ var StylePropObject = rule.Rule[StylePropObjectOptions]{
 						checkIdentifier(value, shorthand)
 						return
 					}
-					if stylePropObjectIsNonNullLiteral(value) {
+					if stylePropertyObjectIsNonNullLiteral(value) {
 						// Upstream reports on the value here, not on the property and not on the
 						// call, which is a different anchor from the JSX arm above. A span fixture
 						// pins both.
-						ruleContext.ReportNode(value, stylePropObjectMessage)
+						ruleContext.ReportNode(value, stylePropertyObjectMessage)
 					}
 					return
 				}

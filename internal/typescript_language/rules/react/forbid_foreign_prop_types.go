@@ -5,7 +5,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-var messageForbidForeignPropTypes = rule.Message{
+var messageForbidForeignPropertyTypes = rule.Message{
 	Id: "forbiddenPropType",
 	Description: "Reading another component's `propTypes` breaks in production. The React " +
 		"production build strips `propTypes` off components to save bytes, so this expression is " +
@@ -14,20 +14,20 @@ var messageForbidForeignPropTypes = rule.Message{
 		"where it is used, or export the plain object both components can import.",
 }
 
-// ForbidForeignPropTypesOptions is the decoded option object.
+// ForbidForeignPropertyTypesOptions is the decoded option object.
 //
 // One field, matching `meta.schema`'s one property. It defaults to false, which is Go's zero value,
 // so the generic decoder is safe here and no hand-rolled wire type is needed.
-type ForbidForeignPropTypesOptions struct {
-	// AllowInPropTypes exempts a read that is itself building a `propTypes` declaration.
+type ForbidForeignPropertyTypesOptions struct {
+	// AllowInPropertyTypes exempts a read that is itself building a `propTypes` declaration.
 	//
 	// False by default. It is the whole option surface, and it is what separates borrowing another
 	// component's shape as a value (always wrong) from re-declaring one field of it inside your own
 	// `propTypes` (arguably fine, since both disappear together in production).
-	AllowInPropTypes bool `json:"allowInPropTypes"`
+	AllowInPropertyTypes bool `json:"allowInPropTypes"`
 }
 
-// ForbidForeignPropTypes flags a read of another component's `propTypes`.
+// ForbidForeignPropertyTypes flags a read of another component's `propTypes`.
 //
 //	valid:   import { propTypes } from "SomeComponent"
 //	valid:   const foo = propTypes
@@ -134,10 +134,10 @@ type ForbidForeignPropTypesOptions struct {
 // All measured. `allowInPropTypes` is not consulted on this arm, upstream, which is visible in the
 // source rather than measured: the `ObjectPattern` handler calls neither `isAllowedAssignment` nor
 // anything like it. Reproduced.
-var ForbidForeignPropTypes = rule.Rule[ForbidForeignPropTypesOptions]{
+var ForbidForeignPropertyTypes = rule.Rule[ForbidForeignPropertyTypesOptions]{
 	Name: "react/forbid-foreign-prop-types",
 
-	Run: func(ruleContext rule.Context, options rule.Given[ForbidForeignPropTypesOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[ForbidForeignPropertyTypesOptions]) rule.Listeners {
 		settings, _ := options.Read()
 
 		// unwrapParentheses walks up past the parentheses our parser keeps and upstream's folds
@@ -173,7 +173,7 @@ var ForbidForeignPropTypes = rule.Rule[ForbidForeignPropTypesOptions]{
 		// isAllowedAssignment reproduces upstream's two upward walks, which run only under the
 		// option and stop at the file rather than at any smaller boundary.
 		isAllowedAssignment := func(node *ast.Node) bool {
-			if !settings.AllowInPropTypes {
+			if !settings.AllowInPropertyTypes {
 				return false
 			}
 
@@ -221,7 +221,7 @@ var ForbidForeignPropTypes = rule.Rule[ForbidForeignPropTypesOptions]{
 			if isAssignmentTarget(access) || isAllowedAssignment(access) {
 				return
 			}
-			ruleContext.ReportNode(property, messageForbidForeignPropTypes)
+			ruleContext.ReportNode(property, messageForbidForeignPropertyTypes)
 		}
 
 		return rule.Listeners{
@@ -267,7 +267,7 @@ var ForbidForeignPropTypes = rule.Rule[ForbidForeignPropTypesOptions]{
 					}
 					// Anchored on the whole element, not on its key, which is what makes
 					// `{propTypes: p}` span both halves. Measured against upstream's own spans.
-					ruleContext.ReportNode(element, messageForbidForeignPropTypes)
+					ruleContext.ReportNode(element, messageForbidForeignPropertyTypes)
 					return
 				}
 			},

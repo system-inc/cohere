@@ -85,7 +85,7 @@ var refsCorpus = []refsFixture{
 	{
 		Name:   "error.capture-ref-for-mutation",
 		Source: "import {useRef} from 'react';\nimport {addOne} from 'shared-runtime';\n\nfunction useKeyCommand() {\n  const currentPosition = useRef(0);\n  const handleKey = direction => () => {\n    const position = currentPosition.current;\n    const nextPosition = direction === 'left' ? addOne(position) : position;\n    currentPosition.current = nextPosition;\n  };\n  const moveLeft = {\n    handler: handleKey('left')(),\n  };\n  const moveRight = {\n    handler: handleKey('right')(),\n  };\n  return [moveLeft, moveRight];\n}\n\nexport const FIXTURE_ENTRYPOINT = {\n  fn: useKeyCommand,\n  params: [],\n};\n",
-		Want:   []string{messageRefsFunctionAccessesRefId, messageRefsFunctionAccessesRefId},
+		Want:   []string{messageRefsFunctionAccessesReferenceId, messageRefsFunctionAccessesReferenceId},
 	},
 	{
 		Name:   "error.fault-tolerance-reports-multiple-errors",
@@ -115,7 +115,7 @@ var refsCorpus = []refsFixture{
 	{
 		Name:   "error.invalid-access-ref-in-render-mutate-object-with-ref-function",
 		Source: "import {useRef} from 'react';\n\nfunction Component() {\n  const ref = useRef(null);\n  const object = {};\n  object.foo = () => ref.current;\n  const refValue = object.foo();\n  return <div>{refValue}</div>;\n}\n",
-		Want:   []string{messageRefsFunctionAccessesRefId},
+		Want:   []string{messageRefsFunctionAccessesReferenceId},
 	},
 	{
 		Name:   "error.invalid-access-ref-in-state-initializer",
@@ -135,7 +135,7 @@ var refsCorpus = []refsFixture{
 	{
 		Name:   "error.invalid-disallow-mutating-refs-in-render-transitive",
 		Source: "// @validateRefAccessDuringRender\nfunction Component() {\n  const ref = useRef(null);\n\n  const setRef = () => {\n    ref.current = false;\n  };\n  const changeRef = setRef;\n  changeRef();\n\n  return <button ref={ref} />;\n}\n",
-		Want:   []string{messageRefsFunctionAccessesRefId},
+		Want:   []string{messageRefsFunctionAccessesReferenceId},
 	},
 	{
 		Name:   "error.invalid-pass-ref-to-function",
@@ -200,7 +200,7 @@ var refsCorpus = []refsFixture{
 	{
 		Name:   "error.useCallback-accesses-ref-mutated-later-via-function-preserve-memoization",
 		Source: "// @enablePreserveExistingMemoizationGuarantees @validateRefAccessDuringRender\nimport {useCallback, useRef} from 'react';\n\nfunction Component(props) {\n  const ref = useRef({inner: null});\n\n  const onChange = useCallback(event => {\n    // The ref should still be mutable here even though function deps are frozen in\n    // @enablePreserveExistingMemoizationGuarantees mode\n    ref.current.inner = event.target.value;\n  });\n\n  // The ref is modified later, extending its range and preventing memoization of onChange\n  const reset = () => {\n    ref.current.inner = null;\n  };\n  reset();\n\n  return <input onChange={onChange} />;\n}\n\nexport const FIXTURE_ENTRYPOINT = {\n  fn: Component,\n  params: [{}],\n};\n",
-		Want:   []string{messageRefsFunctionAccessesRefId},
+		Want:   []string{messageRefsFunctionAccessesReferenceId},
 	},
 	{
 		Name:   "error.useCallback-set-ref-nested-property-dont-preserve-memoization",
@@ -475,7 +475,7 @@ func TestRefsMessagesReadCorrectly(test *testing.T) {
 	}
 }
 
-// TestRefsConvergenceEqualityIgnoresRefIdentity pins the hand-written equality.
+// TestRefsConvergenceEqualityIgnoresReferenceIdentity pins the hand-written equality.
 //
 // This is the test that protects the single subtlety upstream bothers to document, and it is worth
 // stating why an ordinary equality test would not: the hazard is not that the comparison is wrong
@@ -485,7 +485,7 @@ func TestRefsMessagesReadCorrectly(test *testing.T) {
 //
 // So `ref` must compare equal across different ids, `refValue` must compare equal when only its
 // origin differs, and `guard` must not, because a guard is sound only for the ref it guards.
-func TestRefsConvergenceEqualityIgnoresRefIdentity(test *testing.T) {
+func TestRefsConvergenceEqualityIgnoresReferenceIdentity(test *testing.T) {
 	test.Parallel()
 
 	for _, testCase := range []struct {
@@ -497,36 +497,48 @@ func TestRefsConvergenceEqualityIgnoresRefIdentity(test *testing.T) {
 	}{
 		{
 			Name:  "two refs with different identities are equal",
-			A:     &refsAccessType{Kind: refsReference, ReferenceId: 1, HasRefId: true},
-			B:     &refsAccessType{Kind: refsReference, ReferenceId: 999, HasRefId: true},
+			A:     &refsAccessType{Kind: refsReference, ReferenceId: 1, HasReferenceId: true},
+			B:     &refsAccessType{Kind: refsReference, ReferenceId: 999, HasReferenceId: true},
 			Equal: true,
 			Why:   "a join mints a fresh id, so comparing ids would prevent the fixpoint settling",
 		},
 		{
-			Name:  "two ref values differing only in origin are equal",
-			A:     &refsAccessType{Kind: refsRefValue, Span: 4, HasSpan: true, ReferenceId: 1, HasRefId: true},
-			B:     &refsAccessType{Kind: refsRefValue, Span: 4, HasSpan: true, ReferenceId: 7, HasRefId: true},
+			Name: "two ref values differing only in origin are equal",
+			A: &refsAccessType{
+				Kind:           refsReferenceValue,
+				Span:           4,
+				HasSpan:        true,
+				ReferenceId:    1,
+				HasReferenceId: true,
+			},
+			B: &refsAccessType{
+				Kind:           refsReferenceValue,
+				Span:           4,
+				HasSpan:        true,
+				ReferenceId:    7,
+				HasReferenceId: true,
+			},
 			Equal: true,
 			Why:   "refValue compares its access span and deliberately ignores ref origin",
 		},
 		{
 			Name:  "two ref values with different access spans are not equal",
-			A:     &refsAccessType{Kind: refsRefValue, Span: 4, HasSpan: true},
-			B:     &refsAccessType{Kind: refsRefValue, Span: 5, HasSpan: true},
+			A:     &refsAccessType{Kind: refsReferenceValue, Span: 4, HasSpan: true},
+			B:     &refsAccessType{Kind: refsReferenceValue, Span: 5, HasSpan: true},
 			Equal: false,
 			Why:   "the access span is the one field refValue does compare",
 		},
 		{
 			Name:  "two guards for different refs are not equal",
-			A:     &refsAccessType{Kind: refsGuard, ReferenceId: 1, HasRefId: true},
-			B:     &refsAccessType{Kind: refsGuard, ReferenceId: 2, HasRefId: true},
+			A:     &refsAccessType{Kind: refsGuard, ReferenceId: 1, HasReferenceId: true},
+			B:     &refsAccessType{Kind: refsGuard, ReferenceId: 2, HasReferenceId: true},
 			Equal: false,
 			Why:   "a guard authorizes a write to ONE ref; conflating two would authorize the wrong write",
 		},
 		{
 			Name:  "different kinds are never equal",
 			A:     &refsAccessType{Kind: refsReference},
-			B:     &refsAccessType{Kind: refsRefValue},
+			B:     &refsAccessType{Kind: refsReferenceValue},
 			Equal: false,
 			Why:   "the kinds are the lattice; a ref and a ref value are different findings",
 		},
@@ -549,10 +561,10 @@ func TestRefsJoinMintsAFreshIdentityForDifferentRefs(test *testing.T) {
 	// The operands take identities the environment's counter has already issued, so a freshly
 	// minted id cannot coincide with one of them by accident. Without this the test can pass or
 	// fail on the counter's starting value rather than on the join's behaviour.
-	first := &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true}
-	second := &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true}
+	first := &refsAccessType{Kind: refsReference, ReferenceId: env.nextReferenceId(), HasReferenceId: true}
+	second := &refsAccessType{Kind: refsReference, ReferenceId: env.nextReferenceId(), HasReferenceId: true}
 
-	joined := refsJoin(first, second, env.nextRefId)
+	joined := refsJoin(first, second, env.nextReferenceId)
 	if joined.Kind != refsReference {
 		test.Fatalf("joining two refs gave kind %d, want a ref", joined.Kind)
 	}
@@ -816,7 +828,7 @@ func TestRefsAdmitsNamespacedHookCalls(test *testing.T) {
 	rule_testing.ExpectClean(test, notAHook)
 }
 
-// TestRefsCannotHaveRefTypeAgreesWithTheChecker is the proof behind refsCannotHaveRefType.
+// TestRefsCannotHaveReferenceTypeAgreesWithTheChecker is the proof behind refsCannotHaveRefType.
 //
 // That function answers "no ref" without asking the checker, so it is safe exactly when the checker
 // would also say no. This walks every node of a source written to tempt it (refs inside object and
@@ -824,7 +836,7 @@ func TestRefsAdmitsNamespacedHookCalls(test *testing.T) {
 // template) and asks the checker about each node the exclusion declines. The tempting shapes the
 // exclusion keeps asking about must answer yes, which is what shows the checker half can see a ref
 // here at all.
-func TestRefsCannotHaveRefTypeAgreesWithTheChecker(test *testing.T) {
+func TestRefsCannotHaveReferenceTypeAgreesWithTheChecker(test *testing.T) {
 	test.Parallel()
 
 	const source = `import {useRef, type RefObject} from "./react";
@@ -860,9 +872,9 @@ export function Component({label}: {label: string}) {
 				ast.KindSourceFile: func(root *ast.Node) {
 					var visit func(node *ast.Node) bool
 					visit = func(node *ast.Node) bool {
-						if refsCannotHaveRefType(node) {
+						if refsCannotHaveReferenceType(node) {
 							declined[node.Kind]++
-							if refsNodeHasRefType(ruleContext, node) {
+							if refsNodeHasReferenceType(ruleContext, node) {
 								test.Errorf(
 									"declined %s at %d, which the checker types as a ref",
 									node.Kind,
@@ -875,7 +887,7 @@ export function Component({label}: {label: string}) {
 							text := ruleContext.SourceFile.Text()[node.Pos():node.End()]
 							asked[strings.TrimSpace(
 								text,
-							)] = !refsCannotHaveRefType(node) && refsNodeHasRefType(ruleContext, node)
+							)] = !refsCannotHaveReferenceType(node) && refsNodeHasReferenceType(ruleContext, node)
 						}
 						return node.ForEachChild(visit)
 					}

@@ -20,7 +20,7 @@ func composeDoc(options Options, directives *Directives, token *cst.Token, onErr
 	if next == nil && len(end) > 0 {
 		next = end[0]
 	}
-	properties := resolveProperties(start, resolvePropsOptions{
+	properties := resolveProperties(start, resolvePropertiesOptions{
 		indicator:      "doc-start",
 		next:           next,
 		offset:         offset,

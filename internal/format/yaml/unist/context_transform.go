@@ -171,7 +171,7 @@ func parseHeader(header string) (chomping string, indent *int) {
 // transformPlain is upstream's transformPlain.
 func (context *context) transformPlain(plain *compose.Node, properties []*cst.Token) *Node {
 	if plain.Range[0] == plain.Range[1] {
-		index := findLastCharIndex(context.text, plain.Range[0]-1, isNotWhitespace) + 1
+		index := findLastCharacterIndex(context.text, plain.Range[0]-1, isNotWhitespace) + 1
 		return context.createPlain(
 			context.transformRange(index, index),
 			context.transformContentProperties(plain, properties),
@@ -292,8 +292,8 @@ func isNotWhitespace(unit int) bool {
 	return !ecmascripttext.IsWhitespace(rune(unit))
 }
 
-// findCharIndex is utils/find-char-index.mjs; -1 is its null.
-func findCharIndex(text []uint16, from int, test func(unit int) bool) int {
+// findCharacterIndex is utils/find-char-index.mjs; -1 is its null.
+func findCharacterIndex(text []uint16, from int, test func(unit int) bool) int {
 	for index := max(from, 0); index < len(text); index++ {
 		if test(int(text[index])) {
 			return index
@@ -302,9 +302,9 @@ func findCharIndex(text []uint16, from int, test func(unit int) bool) int {
 	return -1
 }
 
-// findLastCharIndex is utils/find-last-char-index.mjs. Past the end of the text, text[i] is undefined,
+// findLastCharacterIndex is utils/find-last-char-index.mjs. Past the end of the text, text[i] is undefined,
 // and /\S/ tests the string "undefined", which matches.
-func findLastCharIndex(text []uint16, from int, test func(unit int) bool) int {
+func findLastCharacterIndex(text []uint16, from int, test func(unit int) bool) int {
 	for index := from; index >= 0; index-- {
 		if index >= len(text) {
 			return index

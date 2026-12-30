@@ -156,7 +156,7 @@ func (state *noTyposState) checkMemberAssignment(node *ast.Node) {
 	// reports and the two mutants prove no fixture would have noticed.
 	//
 	// The `Right` value passed on is upstream's `node.parent.right` whichever side the member sits
-	// on, so for the right-hand row it is the member itself, and `checkPropObject` declines it for
+	// on, so for the right-hand row it is the member itself, and `checkPropertyObject` declines it for
 	// not being an object literal.
 	//
 	// The nil test on `Right` is equivalent rather than discriminating, measured rather than argued
@@ -259,7 +259,7 @@ func (state *noTyposState) reportCasingTypo(value *ast.Node, key *ast.Node, isCl
 	}
 
 	if name == "propTypes" || name == "contextTypes" || name == "childContextTypes" {
-		state.checkPropObject(value)
+		state.checkPropertyObject(value)
 	}
 
 	for _, canonical := range noTyposStaticClassProperties {
@@ -320,8 +320,8 @@ func (state *noTyposState) reportLifecycleCasingTypo(node *ast.Node, key *ast.No
 	}
 }
 
-// checkPropObject walks a propTypes object looking for prop-type typos.
-func (state *noTyposState) checkPropObject(node *ast.Node) {
+// checkPropertyObject walks a propTypes object looking for prop-type typos.
+func (state *noTyposState) checkPropertyObject(node *ast.Node) {
 	if node == nil || node.Kind != ast.KindObjectLiteralExpression {
 		return
 	}
@@ -357,40 +357,40 @@ func (state *noTyposState) checkProperty(node *ast.Node) {
 
 		if object.Kind == ast.KindPropertyAccessExpression {
 			inner := object.AsPropertyAccessExpression()
-			if state.isPropTypesPackage(inner.Expression) {
+			if state.isPropertyTypesPackage(inner.Expression) {
 				// `PropTypes.myProp.isRequired`
-				state.checkPropTypeName(inner.Name())
-				state.checkPropTypeQualifier(property)
+				state.checkPropertyTypeName(inner.Name())
+				state.checkPropertyTypeQualifier(property)
 				return
 			}
 		}
 
-		if state.isPropTypesPackage(object) {
+		if state.isPropertyTypesPackage(object) {
 			// `PropTypes.myProp`, unless the property is itself the qualifier.
 			if property.Kind == ast.KindIdentifier && property.Text() == "isRequired" {
 				return
 			}
-			state.checkPropTypeName(property)
+			state.checkPropertyTypeName(property)
 			return
 		}
 
 		if object.Kind == ast.KindCallExpression {
-			state.checkPropTypeQualifier(property)
-			state.checkPropCall(object)
+			state.checkPropertyTypeQualifier(property)
+			state.checkPropertyCall(object)
 		}
 		return
 	}
 
 	if node.Kind == ast.KindCallExpression {
-		state.checkPropCall(node)
+		state.checkPropertyCall(node)
 	}
 }
 
-// checkPropCall answers upstream's `checkValidCallExpression`.
+// checkPropertyCall answers upstream's `checkValidCallExpression`.
 //
 // `shape(...)` recurses into the object literal, `oneOfType([...])` recurses into each element, and
 // every other call is left alone.
-func (state *noTyposState) checkPropCall(node *ast.Node) {
+func (state *noTyposState) checkPropertyCall(node *ast.Node) {
 	call := node.AsCallExpression()
 	callee := call.Expression
 	if callee == nil || callee.Kind != ast.KindPropertyAccessExpression {
@@ -407,7 +407,7 @@ func (state *noTyposState) checkPropCall(node *ast.Node) {
 
 	switch name.Text() {
 	case "shape":
-		state.checkPropObject(first)
+		state.checkPropertyObject(first)
 
 	case "oneOfType":
 		if first.Kind != ast.KindArrayLiteralExpression {
@@ -423,10 +423,10 @@ func (state *noTyposState) checkPropCall(node *ast.Node) {
 	}
 }
 
-// isPropTypesPackage reports whether an expression names the prop-types package.
+// isPropertyTypesPackage reports whether an expression names the prop-types package.
 //
 // Either the bare local binding, or `<react binding>.PropTypes`, which is the pre-15.5 spelling.
-func (state *noTyposState) isPropTypesPackage(node *ast.Node) bool {
+func (state *noTyposState) isPropertyTypesPackage(node *ast.Node) bool {
 	if node == nil {
 		return false
 	}
@@ -444,8 +444,8 @@ func (state *noTyposState) isPropTypesPackage(node *ast.Node) bool {
 	return false
 }
 
-// checkPropTypeName reports a prop type the package does not export.
-func (state *noTyposState) checkPropTypeName(node *ast.Node) {
+// checkPropertyTypeName reports a prop type the package does not export.
+func (state *noTyposState) checkPropertyTypeName(node *ast.Node) {
 	if node == nil || node.Kind != ast.KindIdentifier {
 		return
 	}
@@ -453,7 +453,7 @@ func (state *noTyposState) checkPropTypeName(node *ast.Node) {
 	if name == "" {
 		return
 	}
-	for _, known := range noTyposPropTypeNames {
+	for _, known := range noTyposPropertyTypeNames {
 		if known == name {
 			return
 		}
@@ -466,8 +466,8 @@ func (state *noTyposState) checkPropTypeName(node *ast.Node) {
 	})
 }
 
-// checkPropTypeQualifier reports a chain qualifier that is not `isRequired`.
-func (state *noTyposState) checkPropTypeQualifier(node *ast.Node) {
+// checkPropertyTypeQualifier reports a chain qualifier that is not `isRequired`.
+func (state *noTyposState) checkPropertyTypeQualifier(node *ast.Node) {
 	if node == nil || node.Kind != ast.KindIdentifier {
 		return
 	}

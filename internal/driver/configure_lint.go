@@ -15,7 +15,7 @@ import (
 // because the gate and the editor's save (stdin.go) must configure rules the same way, or a save would
 // write what the gate does not.
 //
-// ahead, when not nil, is the same config already read beside the graph build (lintConfigAhead), and its
+// ahead, when not nil, is the same config already read beside the graph build (lintConfigurationAhead), and its
 // load and settings check are taken from it rather than done again here.
 //
 // Mutates: graph the caller's graph is what fixes and lints, so it is handed the config, options and rules here
@@ -23,7 +23,7 @@ func configureLint(
 	invocation *cohereInvocation,
 	graph *program.Graph,
 	location projectLocation,
-	ahead *lintConfigAhead,
+	ahead *lintConfigurationAhead,
 ) (*settings.Configuration, error) {
 	// A config that cannot be read is a hard failure and never a permissive default. Linting
 	// everything with nothing configured produces output indistinguishable from a clean run, and
@@ -55,8 +55,8 @@ func configureLint(
 		invocation.afterSettings()
 	}
 	// With every file it extends: a base edited alone changes what runs.
-	declareSettingsInputs(invocation, lintConfiguration, location.LintConfigFileName)
-	declareNestedLintConfigInputs(invocation, lintConfiguration, nested)
+	declareSettingsInputs(invocation, lintConfiguration, location.LintConfigurationFileName)
+	declareNestedLintConfigurationInputs(invocation, lintConfiguration, nested)
 	// A wrangler config that can't be read fails the run as an unreadable lint config does: read as "no workers", every
 	// file it runs on workerd would go unjudged without a word.
 	if attachWorkersError := attachWorkers(graph, lintConfiguration, location.Root); attachWorkersError != nil {
@@ -66,10 +66,12 @@ func configureLint(
 	// The project's own file, which discovery may not have read: a run naming a directory, a tsconfig or a
 	// path discovers nothing. A file the command line named is cohere-swift's to read wherever it sits
 	// (see configuration.CheckSwiftBlockHasAReader), and a missing one is zero config, with no block.
-	if !location.LintConfigFileNameGiven && isRegularFile(location.LintConfigFileName) {
+	if !location.LintConfigurationFileNameGiven && isRegularFile(location.LintConfigurationFileName) {
 		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
-			location.LintConfigFileName,
-			func() (bool, error) { return searchSwiftProject(invocation, filepath.Dir(location.LintConfigFileName)) },
+			location.LintConfigurationFileName,
+			func() (bool, error) {
+				return searchSwiftProject(invocation, filepath.Dir(location.LintConfigurationFileName))
+			},
 		); checkSwiftBlockHasAReaderError != nil {
 			return nil, fmt.Errorf("loading the lint config: %w", checkSwiftBlockHasAReaderError)
 		}

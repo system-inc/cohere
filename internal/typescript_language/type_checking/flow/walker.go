@@ -442,6 +442,10 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 		}
 		return Pair{}, false
 	}
+	// A union keeps a member that no value can be, `{ outcome: 'Failure' } & { outcome: 'Success' }`, until the checker
+	// is asked to reduce it, as it does before it relates one. No value of that member is ever seen as the target. A
+	// target needs no reducing, since nothing is assignable to such a member.
+	pair.Source = walker.typeChecker.GetReducedType(pair.Source)
 	if walker.indexedAccessOnly && walker.leadsToNoIndexedAccess(pair, depth) {
 		// Its parts hold nothing to report in the steps left, which is what going into it here would have found.
 		walker.enter(pair)

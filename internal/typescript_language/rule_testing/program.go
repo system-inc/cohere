@@ -570,6 +570,10 @@ func runTypedFilesOnce(
 	}
 
 	bound, captured := bindAt(directory)
+	if bound.NeedsTypeChecker {
+		// As a run does, or a row would hold what a rule says of a file nobody checked, which can be another answer.
+		graph.CheckFirst(context.Background(), fileChecker, sourceFile)
+	}
 
 	var diagnostics []rule.Diagnostic
 	notes := map[string]int{}
@@ -605,11 +609,13 @@ func runTypedFilesOnce(
 	if isSwept(sourceFile.Text()) {
 		return fixtureRun{result: judged}
 	}
-	sweepComments(test, judged, func(source string) Result {
+	again := func(source string) Result {
 		swept := maps.Clone(files)
 		swept[subjectFileName] = source
 		return runTypedFilesOnce(test, bindAt, swept, subjectFileName, setup, form, ruleSettings).result
-	})
+	}
+	sweepComments(test, judged, again)
+	sweepSilencedCode(test, judged, again)
 	expectEachFixParses(test, sourceFile, diagnostics)
 	expectTheGuardIsRight(test, sourceFile, reported, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)

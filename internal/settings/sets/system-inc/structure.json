@@ -25,7 +25,7 @@
     "departures": {
         "@typescript-eslint/ban-ts-comment": "Allows @ts-expect-error with a description, and @ts-check, as before the cohere:adamic split, which bans all four directives, so this holds until every consumer reads 0 (#cwycf2h).",
         "@typescript-eslint/no-empty-object-type": "Sets allowInterfaces with-single-extends and keeps the error it inherits: an interface that extends one type and adds no members of its own is how nexus names its JSON array types, JsonArrayInterface extends Array<JsonType> and ReadonlyJsonArrayInterface extends ReadonlyArray<JsonType>, names imported across our libraries and the projects built on them, and allowing that shape is upstream's own option. An empty interface that extends nothing still reports. Measured at cohere 6940bf04: the JsonTypes interfaces go quiet, and nothing else changes (#eg0ev5s).",
-        "adamic/no-optional-widening": "Leaves @types/react 19.3.4's React.FunctionComponent.propTypes and React.FunctionComponent.displayName unjudged where they are all a widening adds, at the version installed, so the next release reports until someone reads it again (#7eb8tyg, ruled on #fx409cc). React 19 ignores propTypes on a function component, and displayName is absent on our function components, read by React only as a label via displayName || name. Any other optional key at those places is judged, and so is a read of either member in our own code.",
+        "adamic/no-optional-widening": "Leaves @types/react 19.3.4's React.FunctionComponent.propTypes, React.FunctionComponent.displayName and React.UntrackedReactPromise.status unjudged where they are all a widening adds, at the version installed, so the next release reports until someone reads it again (#7eb8tyg, ruled on #fx409cc, and #84516d5). React 19 ignores propTypes on a function component, displayName is absent on our function components, read by React only as a label via displayName || name, and status is what React.use writes on a promise it tracks, which no plain promise declares. Any other optional key at those places is judged, and so is a read of either member in our own code.",
         "adamic/no-void-widening": "Proves a call of @types/react 19.3.4's React.useCallback as its first argument is, at the version installed, so the next release reports until someone reads it again (#a0h8kvc, ruled on #eyd2p44): useCallback returns a function made by its first argument's expression, in this render or an earlier one. An arrow written at the call is proven by its own body, an existing function passed to it is judged as that function is, and useMemo, which returns its factory's result, takes nothing.",
         "no-control-regex": "Allows ESC and BEL written as an escape, `\\x1b` or `\\u001b`, since terminal protocols are built on them: nexus parses and strips terminal control sequences, and a pattern that matches them spells them out on purpose. Every other control character still reports (#1yv9y6z).",
         "no-restricted-globals": "Adds Buffer to the standard list: our code runs on Cloudflare Workers, where @cloudflare/workers-types declares Buffer as any, and @nexus/source/encoding/ByteEncoding replaces it. Every other entry is cohere:typescript's."
@@ -59,6 +59,11 @@
                         "package": "@types/react",
                         "version": "19.3.4",
                         "declaration": "React.FunctionComponent.displayName"
+                    },
+                    {
+                        "package": "@types/react",
+                        "version": "19.3.4",
+                        "declaration": "React.UntrackedReactPromise.status"
                     }
                 ]
             }
@@ -235,6 +240,7 @@
             }
         ],
         "structure/boundary-no-project-theme-value": "error",
+        "structure/consistency-require-api-hook-result-name": "error",
         "structure/consistency-require-organized-imports": "error",
         "structure/localization-no-literal-text": "error",
         "structure/localization-require-translations-reach": "error",
@@ -275,6 +281,7 @@
         "base/correctness-require-verify-array-parity": "off",
         "base/correctness-require-verify-optional-parity": "off",
         "base/boundary-no-module-worker-import": "off",
+        "base/consistency-no-hand-compared-caller": "off",
         "boundaries/dependencies": "off"
     },
     "reasons": {
@@ -292,6 +299,7 @@
         "base/correctness-require-verify-array-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-verify-optional-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/boundary-no-module-worker-import": "Base's modules and workers only, and a Structure project has neither (#eevvm2e).",
+        "base/consistency-no-hand-compared-caller": "Base's access tables and requests only, and a Structure project has neither (#hfmtj1x).",
         "boundaries/dependencies": "Inapplicable: it checks only the layers a project maps, and no Structure project has mapped any; cohere:system-inc/base maps Base's own (#c9vmphb).",
         "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-no-raw-json, which reads the global by its symbol, reports `JSON.stringify` as well, names the members the program's nexus `Json` has, and declines nexus's Json module by its path, so the module needs no disable (#gkkm6sh, #h0tf8gd)."
     },

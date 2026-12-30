@@ -322,7 +322,7 @@ func buildFixture(test *testing.T, fixture react_conformance.Fixture) (*program.
 		test.Fatal(writeError)
 	}
 	configurationPath := filepath.Join(directory, "tsconfig.json")
-	if writeError := os.WriteFile(configurationPath, []byte(tsConfigText), 0o644); writeError != nil {
+	if writeError := os.WriteFile(configurationPath, []byte(tsConfigurationText), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 	graph, buildError := program.Build(program.Options{

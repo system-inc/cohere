@@ -323,7 +323,7 @@ func (context *context) getBodyPosition(
 		origEnd = max(0, docEnd.Offset-1)
 	} else {
 		// findCharIndex(context.text, document.range[2], /\S/u) ?? context.text.length
-		origEnd = findCharIndex(context.text, document.Range[2], isNotWhitespace)
+		origEnd = findCharacterIndex(context.text, document.Range[2], isNotWhitespace)
 		if origEnd == -1 {
 			origEnd = len(context.text)
 		}

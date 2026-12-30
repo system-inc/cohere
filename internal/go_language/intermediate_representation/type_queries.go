@@ -91,7 +91,7 @@ func isBasic(resolvedType types.Type) bool {
 	return ok
 }
 
-// isNonTypeParamInterface reports whether `resolvedType` is an interface type but not a type parameter.
-func isNonTypeParamInterface(resolvedType types.Type) bool {
+// isNonTypeParameterInterface reports whether `resolvedType` is an interface type but not a type parameter.
+func isNonTypeParameterInterface(resolvedType types.Type) bool {
 	return !typeparams.IsTypeParam(resolvedType) && types.IsInterface(resolvedType)
 }

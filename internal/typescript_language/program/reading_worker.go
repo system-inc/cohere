@@ -109,6 +109,10 @@ func (part *readingWorker) read(asked *askedRead, files []*ast.SourceFile, typeC
 				asked.readers[part.worker] = asked.reads.NewReader(typeChecker)
 			}
 			for _, sourceFile := range files {
+				if reading.first.before(typeChecker, sourceFile) {
+					failure = rule.ErrorTypesRanOut
+					return
+				}
 				part.allowance.startFile(reading.graph, typeChecker, sourceFile)
 				part.allowance.renew()
 				asked.readers[part.worker](sourceFile)

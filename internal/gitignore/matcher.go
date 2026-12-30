@@ -17,9 +17,11 @@ type Matcher struct {
 	directory string
 
 	// files are the rule lists of each `.gitignore` from the root down, root first. exclude is
-	// info/exclude's.
-	files   [][]rule
-	exclude []rule
+	// info/exclude's, and excludeFile the path it was read from or looked for at, "" when there is no `.git` or it
+	// names no git directory.
+	files       [][]rule
+	exclude     []rule
+	excludeFile string
 
 	// excludedBy is the rule that excluded this directory or one above it. It decides every path below that the
 	// index does not track.
@@ -104,6 +106,29 @@ func realPath(path string) string {
 // ErrSplitIndex, ErrSparseIndex or ErrMalformedIndex, and nil when it read them. A matcher that fell back decides by
 // the ignore files alone, so a file git tracks under a pattern that matches it reads ignored.
 func (matcher *Matcher) IndexFallback() error { return matcher.indexFallback }
+
+// RepositoryFiles are the files outside the tree that the matcher's answers rest on, each as the matcher found it: a
+// worktree's or submodule's `.git` file, which says where the others are, the exclude file and the index. There are
+// none for a root with no `.git`. The matcher is one made by NewThrough.
+//
+// Each path is the very one the matcher asked for, so the exclude file and the index have an answer. An index has none
+// where the repository's config can't be read or names an object format the reader doesn't know: the matcher gave up
+// before it looked, for a reason no path here holds, so the index is NeverAsked. A `.git` file that names no git
+// directory leaves nothing to look for, and is all that decided it.
+func (matcher *Matcher) RepositoryFiles() []LookedFor {
+	if matcher.indexFile == "" {
+		return nil
+	}
+	files := AppendLookedFor(nil, matcher.reads, filepath.Join(matcher.root, ".git"))
+	if matcher.excludeFile == "" {
+		return files
+	}
+	for _, path := range []string{matcher.excludeFile, matcher.indexFile} {
+		wasThere, wasAsked := matcher.reads.Answer(path)
+		files = append(files, LookedFor{Path: path, WasThere: wasThere, NeverAsked: !wasAsked})
+	}
+	return files
+}
 
 // Excluded reports whether this directory, or one above it, is excluded, and by which rule. A walk that
 // entered one anyway gets the same answer for everything inside that the index does not track: Ignored

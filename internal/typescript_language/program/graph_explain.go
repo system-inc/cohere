@@ -105,6 +105,8 @@ func (graph *Graph) Explain(
 
 	fileChecker, release := graph.CheckerForFile(callerContext, sourceFile)
 	defer release()
+	// The rules are told what a run's are, whether or not this one checked the file.
+	graph.CheckFirst(callerContext, fileChecker, sourceFile)
 
 	fileCache := rule.NewFileCache()
 

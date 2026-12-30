@@ -208,8 +208,8 @@ func (program *Program) noReturnFor(function *Function) func(*types.Func) bool {
 // "reflect" package, etc.
 //
 // The shape of this API is provisional.
-func (program *Program) NewFunction(name string, sig *types.Signature, provenance string) *Function {
-	return &Function{Program: program, name: name, Signature: sig, Synthetic: provenance}
+func (program *Program) NewFunction(name string, signature *types.Signature, provenance string) *Function {
+	return &Function{Program: program, name: name, Signature: signature, Synthetic: provenance}
 }
 
 // Package returns the IR Package corresponding to the specified

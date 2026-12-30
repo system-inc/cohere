@@ -51,22 +51,22 @@ func TestEveryOwnRepositoryRowsSetIsALibraryTheGeneratorWrites(test *testing.T) 
 	for _, library := range Libraries {
 		written[library.SetName()] = true
 	}
-	rows := 0
+	given := map[string]bool{}
 	for _, recognition := range settings_file.Recognitions {
 		if recognition.Marker == "" && recognition.AliasRoot == "" {
 			continue
 		}
-		rows++
 		for _, set := range recognition.Extends {
+			given[set] = true
 			if !written[set] {
 				test.Errorf("%s's own repository row gives %s, which no library in Libraries writes",
 					recognition.Library, set)
 			}
 		}
 	}
-	if rows != len(Libraries) {
-		test.Errorf("%d rows recognize a library's own repository, and Libraries writes %d sets", rows,
-			len(Libraries))
+	if len(given) != len(Libraries) {
+		test.Errorf("the rows recognizing a library's own repository give %d sets, and Libraries writes %d",
+			len(given), len(Libraries))
 	}
 }
 

@@ -28,8 +28,8 @@ func TestConsistencyNoAbbreviatedIdentifierReadsWhatAContextualTypeStandsFor(tes
 		},
 		{
 			"a key of an asserted shape an External Record gives",
-			assertion + `type ConfigTableExternalType = Record<string, number>; ` +
-				`declare const table: ConfigTableExternalType; has(table, { cfg: 1 });`,
+			assertion + `type ScoreTableExternalType = Record<string, number>; ` +
+				`declare const table: ScoreTableExternalType; has(table, { cfg: 1 });`,
 			nil,
 		},
 		{

@@ -7,11 +7,11 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// stylePropObjectFile is where the fixtures pretend to live.
+// stylePropertyObjectFile is where the fixtures pretend to live.
 //
 // A .tsx extension because most cases hold JSX. The rule has no suffix gate, which a case below
 // pins by writing reporting createElement source to a plain `.ts` file.
-const stylePropObjectFile = "/repository/source/StylePropObject.tsx"
+const stylePropertyObjectFile = "/repository/source/StylePropObject.tsx"
 
 // The corpus is upstream's, extracted mechanically rather than retyped.
 //
@@ -28,14 +28,14 @@ const stylePropObjectFile = "/repository/source/StylePropObject.tsx"
 // Two of upstream's cases carry byte-identical source with opposite verdicts, separated only by the
 // allow list, which is what makes the option surface visible rather than assumed.
 
-// stylePropObjectOptions decodes a raw option body the way the config layer does.
+// stylePropertyObjectOptions decodes a raw option body the way the config layer does.
 //
 // An empty body is the bare-severity case, which here means an empty allow list and therefore full
 // enforcement. That is the opposite direction from the sibling forbid rules, where an empty list
 // means the rule declines everything.
-func stylePropObjectOptions(test *testing.T, raw string) StylePropObjectOptions {
+func stylePropertyObjectOptions(test *testing.T, raw string) StylePropertyObjectOptions {
 	test.Helper()
-	decoded, decodeStylePropertyObjectOptionsError := DecodeStylePropObjectOptions([]byte(raw))
+	decoded, decodeStylePropertyObjectOptionsError := DecodeStylePropertyObjectOptions([]byte(raw))
 	if decodeStylePropertyObjectOptionsError != nil {
 		test.Fatalf("decoding %q: %v", raw, decodeStylePropertyObjectOptionsError)
 	}
@@ -137,11 +137,11 @@ func TestStylePropObjectFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			options := stylePropObjectOptions(test, testCase.rawOptions)
+			options := stylePropertyObjectOptions(test, testCase.rawOptions)
 			result := rule_testing.RunTypedWithOptions(
 				test,
-				StylePropObject,
-				stylePropObjectFile,
+				StylePropertyObject,
+				stylePropertyObjectFile,
 				testCase.sourceText,
 				options,
 			)
@@ -305,11 +305,11 @@ func TestStylePropObjectStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			options := stylePropObjectOptions(test, testCase.rawOptions)
+			options := stylePropertyObjectOptions(test, testCase.rawOptions)
 			result := rule_testing.RunTypedWithOptions(
 				test,
-				StylePropObject,
-				stylePropObjectFile,
+				StylePropertyObject,
+				stylePropertyObjectFile,
 				testCase.sourceText,
 				options,
 			)
@@ -344,10 +344,10 @@ func TestStylePropObjectAnchors(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedWithOptions(
 				test,
-				StylePropObject,
-				stylePropObjectFile,
+				StylePropertyObject,
+				stylePropertyObjectFile,
 				testCase.sourceText,
-				stylePropObjectOptions(test, ``),
+				stylePropertyObjectOptions(test, ``),
 			)
 			rule_testing.ExpectFindings(test, result, "stylePropNotObject")
 
@@ -372,17 +372,17 @@ func TestStylePropObjectMessageText(test *testing.T) {
 
 	result := rule_testing.RunTypedWithOptions(
 		test,
-		StylePropObject,
-		stylePropObjectFile,
+		StylePropertyObject,
+		stylePropertyObjectFile,
 		`<div style="x" />`,
-		stylePropObjectOptions(test, ``),
+		stylePropertyObjectOptions(test, ``),
 	)
 	rule_testing.ExpectFindings(test, result, "stylePropNotObject")
 
-	if got := stylePropObjectMessage.Description; got != "Style prop value must be an object" {
+	if got := stylePropertyObjectMessage.Description; got != "Style prop value must be an object" {
 		test.Fatalf("message description is %q", got)
 	}
-	if got := stylePropObjectMessage.Id; got != "stylePropNotObject" {
+	if got := stylePropertyObjectMessage.Id; got != "stylePropNotObject" {
 		test.Fatalf("message id is %q", got)
 	}
 	if got := result.Diagnostics[0].Message.Description; got != "Style prop value must be an object" {
@@ -406,10 +406,10 @@ func TestStylePropObjectHasNoFileSuffixGate(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedWithOptions(
 				test,
-				StylePropObject,
+				StylePropertyObject,
 				"/repository/source/SuffixProbe"+suffix,
 				source,
-				stylePropObjectOptions(test, ``),
+				stylePropertyObjectOptions(test, ``),
 			)
 			rule_testing.ExpectFindings(test, result, "stylePropNotObject")
 		})
@@ -426,18 +426,24 @@ func TestStylePropObjectRequiresTheTypedHarness(test *testing.T) {
 	test.Parallel()
 
 	const source = `React.createElement("div", { style: "x" });`
-	options := stylePropObjectOptions(test, ``)
+	options := stylePropertyObjectOptions(test, ``)
 
-	untyped := rule_testing.RunWithOptions(test, StylePropObject, stylePropObjectFile, source, options)
+	untyped := rule_testing.RunWithOptions(test, StylePropertyObject, stylePropertyObjectFile, source, options)
 	rule_testing.ExpectClean(test, untyped)
 
-	typed := rule_testing.RunTypedWithOptions(test, StylePropObject, stylePropObjectFile, source, options)
+	typed := rule_testing.RunTypedWithOptions(test, StylePropertyObject, stylePropertyObjectFile, source, options)
 	rule_testing.ExpectFindings(test, typed, "stylePropNotObject")
 
 	// The JSX arm needs the checker only for the identifier case, so a plain literal attribute
 	// reports either way. Without this row the test above would read as "the rule does nothing
 	// untyped", which is true of the createElement arm and false of the rule.
-	jsxUntyped := rule_testing.RunWithOptions(test, StylePropObject, stylePropObjectFile, `<div style="x" />`, options)
+	jsxUntyped := rule_testing.RunWithOptions(
+		test,
+		StylePropertyObject,
+		stylePropertyObjectFile,
+		`<div style="x" />`,
+		options,
+	)
 	rule_testing.ExpectFindings(test, jsxUntyped, "stylePropNotObject")
 }
 
@@ -473,10 +479,10 @@ func TestStylePropObjectIsNonNullLiteral(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedWithOptions(
 				test,
-				StylePropObject,
-				stylePropObjectFile,
+				StylePropertyObject,
+				stylePropertyObjectFile,
 				testCase.sourceText,
-				stylePropObjectOptions(test, ``),
+				stylePropertyObjectOptions(test, ``),
 			)
 			if testCase.wantFires {
 				rule_testing.ExpectFindings(test, result, "stylePropNotObject")
@@ -493,7 +499,7 @@ func TestDecodeStylePropObjectOptions(test *testing.T) {
 
 	test.Run("an empty body allows nothing", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeStylePropertyObjectOptionsError := DecodeStylePropObjectOptions(nil)
+		decoded, decodeStylePropertyObjectOptionsError := DecodeStylePropertyObjectOptions(nil)
 		if decodeStylePropertyObjectOptionsError != nil {
 			test.Fatalf("decoding an empty body: %v", decodeStylePropertyObjectOptionsError)
 		}
@@ -504,7 +510,7 @@ func TestDecodeStylePropObjectOptions(test *testing.T) {
 
 	test.Run("a named allow list", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeStylePropertyObjectOptionsError := DecodeStylePropObjectOptions(
+		decoded, decodeStylePropertyObjectOptionsError := DecodeStylePropertyObjectOptions(
 			[]byte(`{"allow":["MyComponent","Other"]}`),
 		)
 		if decodeStylePropertyObjectOptionsError != nil {

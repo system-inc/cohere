@@ -18,7 +18,7 @@ func workerConfiguration(flags string) string {
 // A wrangler config decides what a run judges, so it is an input of the run cache (#4j38rwd): an edit adding
 // nodejs_compat judges the files again, and so does a config created where the recorded run looked for one and found
 // none. The run's account line says what it found, and the cold run says the same.
-func TestAWranglerConfigEditedOrCreatedJudgesAgain(test *testing.T) {
+func TestAWranglerConfigurationEditedOrCreatedJudgesAgain(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name   string

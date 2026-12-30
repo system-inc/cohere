@@ -41,7 +41,7 @@ type repairCandidate struct {
 }
 
 // fixHeld is why a finding's repair was not made: the runtimes that refused it and what each found, or, with no
-// runtimes, the type error it would have left (typeGuard) or the comment it would have deleted (heldForComments). Held
+// runtimes, the type error it would have left (typeGuard) or what the walk held it for (heldByWalk). Held
 // as text so a runFinding stays comparable (runtimeNames). The zero value is a repair nobody held.
 type fixHeld struct {
 	Runtimes runtimeNames `json:"runtimes,omitempty"`
@@ -106,12 +106,12 @@ type heldRepairKey struct {
 	spanned  string
 }
 
-// heldRepairsOf is held, ready to be matched to the lint phase's findings in order. One held for its comments is left
+// heldRepairsOf is held, ready to be matched to the lint phase's findings in order. One the walk held is left
 // out, since its finding says that itself, and here it could be taken by another finding over the same text.
 func heldRepairsOf(held []heldRepair) heldRepairs {
 	repairs := heldRepairs{byFinding: map[heldRepairKey][]fixHeld{}}
 	for _, repair := range held {
-		if len(repair.diagnostic.WouldDelete) > 0 {
+		if heldByWalk(repair.diagnostic) != (fixHeld{}) {
 			continue
 		}
 		key := heldRepairKey{fileName: repair.fileName, ruleName: repair.ruleName, spanned: repair.spanned}

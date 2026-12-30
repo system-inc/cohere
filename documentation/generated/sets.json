@@ -1447,7 +1447,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 368,
+        "rulesOn": 369,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1565,6 +1565,7 @@
                 "base/consistency-no-bare-throw",
                 "base/consistency-no-console",
                 "base/consistency-no-hand-built-declared-error",
+                "base/consistency-no-hand-compared-caller",
                 "base/consistency-require-pagination-argument-name",
                 "base/correctness-require-graphql-nullable-parity",
                 "base/correctness-require-matching-inject-type",
@@ -2194,13 +2195,13 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 456,
+        "rulesOn": 457,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 155,
+            "written": 156,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2251,13 +2252,13 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 499,
+        "rulesOn": 501,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 204,
+            "written": 206,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2337,13 +2338,13 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 499,
+        "rulesOn": 501,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "nexus-project",
             "representativeFile": "source/Identity.ts",
-            "written": 204,
+            "written": 206,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2424,7 +2425,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 367,
+        "rulesOn": 368,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2767,6 +2768,7 @@
                 "require-yield",
                 "strict",
                 "structure/boundary-no-project-theme-value",
+                "structure/consistency-require-api-hook-result-name",
                 "structure/consistency-require-organized-imports",
                 "structure/import-require-react-namespace",
                 "structure/localization-no-literal-text",
@@ -2810,6 +2812,7 @@
                 "base/consistency-no-bare-throw",
                 "base/consistency-no-console",
                 "base/consistency-no-hand-built-declared-error",
+                "base/consistency-no-hand-compared-caller",
                 "base/consistency-require-pagination-argument-name",
                 "base/correctness-require-graphql-nullable-parity",
                 "base/correctness-require-matching-inject-type",
@@ -2905,6 +2908,11 @@
                             "package": "@types/react",
                             "version": "19.3.4",
                             "declaration": "React.FunctionComponent.displayName"
+                        },
+                        {
+                            "package": "@types/react",
+                            "version": "19.3.4",
+                            "declaration": "React.UntrackedReactPromise.status"
                         }
                     ]
                 }
@@ -3134,13 +3142,13 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 491,
+        "rulesOn": 492,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 189,
+            "written": 192,
             "consumers": [
                 {
                     "chain": "the Structure chain",

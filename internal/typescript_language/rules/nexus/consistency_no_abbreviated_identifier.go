@@ -39,11 +39,10 @@ type ConsistencyNoAbbreviatedIdentifierOptions struct {
 	// `SomethingPageRouteProperties`.
 	FrameworkParameterScopeSuffixes []string `json:"frameworkParameterScopeSuffixes"`
 
-	// CapitalizedPrefixes judges a name that opens with a capital by its prefix too, `CharCodeAt` as
-	// `charCodeAt` is judged, so a word is judged once whatever case its first letter is in (#1t86wcj).
-	// The vocabulary reports such a prefix only where no other form does, so the option only adds
-	// findings. It is off by default until a fix wave reads 0 in every consumer, and cohere-go's twin
-	// of this rule always judges it.
+	// CapitalizedPrefixes judges a name that opens with a capital by its prefix too (#1t86wcj). Every word
+	// with a prefix form has a segment form as well, which judges `CharCodeAt` whatever this says, so it
+	// decides only a name whose segments an allowed segment silences, `CharInnoDbRow`. It is off by
+	// default, and cohere-go's twin of this rule always judges such a name.
 	CapitalizedPrefixes bool `json:"capitalizedPrefixes"`
 }
 

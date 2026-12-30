@@ -18,46 +18,46 @@ func ParseRegexFlags(flags string) RegexFlags {
 	}
 }
 
-// RegexCharElementKind classifies one element of a character class body.
-type RegexCharElementKind int
+// RegexCharacterElementKind classifies one element of a character class body.
+type RegexCharacterElementKind int
 
 const (
-	// RegexCharSingle is a single character element (literal, escape, …).
-	RegexCharSingle RegexCharElementKind = iota
-	// RegexCharRange is a character range `a-b` (inclusive on both ends).
+	// RegexCharacterSingle is a single character element (literal, escape, …).
+	RegexCharacterSingle RegexCharacterElementKind = iota
+	// RegexCharacterRange is a character range `a-b` (inclusive on both ends).
 	// Value is the `a` side; Max is the `b` side. Only the min/max endpoints
 	// appear in the resulting character sequence: the inner characters are
 	// implicit.
-	RegexCharRange
-	// RegexCharBreaker is any element that interrupts a contiguous character
+	RegexCharacterRange
+	// RegexCharacterBreaker is any element that interrupts a contiguous character
 	// sequence within a class: `\d`, `\D`, `\w`, `\W`, `\s`, `\S`, `\b`, `\B`,
 	// `\p{...}`, `\P{...}`, `\q{...}` (v-flag), nested `[...]` (v-flag), or a
 	// v-flag set operator `--` / `&&`.
-	RegexCharBreaker
+	RegexCharacterBreaker
 )
 
-// RegexCharElement is one element of a parsed character class body.
+// RegexCharacterElement is one element of a parsed character class body.
 //
-// For RegexCharSingle:
+// For RegexCharacterSingle:
 //   - Value holds the element's effective value (UTF-16 code unit or the
 //     astral code point when combined via `\uHHHH\uHHHH` under u/v).
 //   - IsUBrace is true iff the element was written as `\u{H...}`.
 //   - IsLoneSurrogate is true iff the element is a lone surrogate from a raw
 //     astral character under non-u mode (where regexpp sees it as two units).
 //
-// For RegexCharRange:
+// For RegexCharacterRange:
 //   - Value / IsUBrace describe the `a` endpoint.
 //   - Max / MaxIsUBrace describe the `b` endpoint, and MaximumStart is where
 //     its source begins, past the hyphen, so a caller can read how it was
 //     spelled.
 //
-// For RegexCharBreaker:
+// For RegexCharacterBreaker:
 //   - Value, Max, IsUBrace are unused.
 //
 // Start / End are byte offsets within the pattern text covering the element's
 // source extent.
-type RegexCharElement struct {
-	Kind            RegexCharElementKind
+type RegexCharacterElement struct {
+	Kind            RegexCharacterElementKind
 	Value           uint32
 	IsUBrace        bool
 	IsLoneSurrogate bool
@@ -278,10 +278,10 @@ func SkipPatternEscape(pattern string, index int, flags RegexFlags) (int, bool) 
 // prior call to IterateRegexCharacterClasses).
 //
 // Note: nested v-flag classes themselves are not recursed into by this
-// function: they appear only as RegexCharBreaker. Callers that want to scan
+// function: they appear only as RegexCharacterBreaker. Callers that want to scan
 // nested classes should iterate them via IterateRegexCharacterClasses and
 // call ParseRegexCharacterClass on each separately.
-func ParseRegexCharacterClass(pattern string, start int, flags RegexFlags) ([]RegexCharElement, int, bool) {
+func ParseRegexCharacterClass(pattern string, start int, flags RegexFlags) ([]RegexCharacterElement, int, bool) {
 	return parseRegexCharacterClass(pattern, start, flags, 0)
 }
 
@@ -294,7 +294,11 @@ const maximumRegexCharacterClassPreallocation = 16 << 10
 // each nested callback receives the outer span, whose byte length can be much
 // larger than its own flat element count. The cap also bounds over-allocation
 // for escape-heavy and multibyte input, where bytes can outnumber elements.
-func ParseRegexCharacterClassWithEnd(pattern string, start, end int, flags RegexFlags) ([]RegexCharElement, int, bool) {
+func ParseRegexCharacterClassWithEnd(
+	pattern string,
+	start, end int,
+	flags RegexFlags,
+) ([]RegexCharacterElement, int, bool) {
 	if start < 0 || end <= start || end > len(pattern) || pattern[end-1] != ']' {
 		return nil, start, false
 	}
@@ -322,7 +326,7 @@ func parseRegexCharacterClass(
 	start int,
 	flags RegexFlags,
 	elementCapacity int,
-) ([]RegexCharElement, int, bool) {
+) ([]RegexCharacterElement, int, bool) {
 	if start >= len(pattern) || pattern[start] != '[' {
 		return nil, start, false
 	}
@@ -331,11 +335,11 @@ func parseRegexCharacterClass(
 		index++
 	}
 
-	var out []RegexCharElement
+	var out []RegexCharacterElement
 	if elementCapacity > 0 {
-		out = make([]RegexCharElement, 0, elementCapacity)
+		out = make([]RegexCharacterElement, 0, elementCapacity)
 	}
-	pendingIndex := -1 // index into `out` of the last RegexCharSingle (candidate for range start)
+	pendingIndex := -1 // index into `out` of the last RegexCharacterSingle (candidate for range start)
 
 	for index < len(pattern) {
 		character := pattern[index]
@@ -348,11 +352,11 @@ func parseRegexCharacterClass(
 			if !ok {
 				return nil, start, false
 			}
-			if el.Kind == RegexCharBreaker {
+			if el.Kind == RegexCharacterBreaker {
 				out = append(out, el)
 				pendingIndex = -1
 			} else {
-				// RegexCharSingle (possibly with companion astral surrogate entry below)
+				// RegexCharacterSingle (possibly with companion astral surrogate entry below)
 				out = append(out, el)
 				pendingIndex = len(out) - 1
 				// Under non-u/v mode, a raw astral character or a `\u{H}` with H>0xFFFF
@@ -370,7 +374,7 @@ func parseRegexCharacterClass(
 			if !ok {
 				return nil, start, false
 			}
-			out = append(out, RegexCharElement{Kind: RegexCharBreaker, Start: index, End: nestedEnd})
+			out = append(out, RegexCharacterElement{Kind: RegexCharacterBreaker, Start: index, End: nestedEnd})
 			index = nestedEnd
 			pendingIndex = -1
 
@@ -379,14 +383,14 @@ func parseRegexCharacterClass(
 			index+1 < len(pattern) &&
 			pattern[index+1] == character:
 			// v-flag set operator `--` or `&&`: breaker
-			out = append(out, RegexCharElement{Kind: RegexCharBreaker, Start: index, End: index + 2})
+			out = append(out, RegexCharacterElement{Kind: RegexCharacterBreaker, Start: index, End: index + 2})
 			index += 2
 			pendingIndex = -1
 
 		case character == '-' && pendingIndex >= 0 && index+1 < len(pattern) && pattern[index+1] != ']':
 			// Range: combine pending with next element.
 			index++
-			var nextEl RegexCharElement
+			var nextEl RegexCharacterElement
 			var step int
 			var ok bool
 			if pattern[index] == '\\' {
@@ -400,15 +404,15 @@ func parseRegexCharacterClass(
 					return nil, start, false
 				}
 			}
-			if nextEl.Kind != RegexCharSingle {
+			if nextEl.Kind != RegexCharacterSingle {
 				// Under u flag, `set-to-X` or `X-to-set` is a syntax error;
 				// ESLint's regexpp would throw. We treat this as malformed
 				// and abort class parsing (caller will skip the regex).
 				return nil, start, false
 			}
 			minimumEl := out[pendingIndex]
-			rangeEl := RegexCharElement{
-				Kind:            RegexCharRange,
+			rangeEl := RegexCharacterElement{
+				Kind:            RegexCharacterRange,
 				Value:           minimumEl.Value,
 				IsUBrace:        minimumEl.IsUBrace,
 				Maximum:         nextEl.Value,
@@ -430,7 +434,7 @@ func parseRegexCharacterClass(
 			if !ok {
 				return nil, start, false
 			}
-			if el.Kind == RegexCharSingle {
+			if el.Kind == RegexCharacterSingle {
 				out = append(out, el)
 				pendingIndex = len(out) - 1
 				// Note: we do not split raw astrals into surrogate pairs here.
@@ -445,10 +449,10 @@ func parseRegexCharacterClass(
 }
 
 // readClassEscape parses a `\`-prefixed token inside a character class. It
-// emits one RegexCharElement: either RegexCharSingle or RegexCharBreaker.
-func readClassEscape(pattern string, index int, flags RegexFlags) (RegexCharElement, int, bool) {
+// emits one RegexCharacterElement: either RegexCharacterSingle or RegexCharacterBreaker.
+func readClassEscape(pattern string, index int, flags RegexFlags) (RegexCharacterElement, int, bool) {
 	if index+1 >= len(pattern) {
-		return RegexCharElement{}, 0, false
+		return RegexCharacterElement{}, 0, false
 	}
 	next := pattern[index+1]
 	switch next {
@@ -456,81 +460,81 @@ func readClassEscape(pattern string, index int, flags RegexFlags) (RegexCharElem
 		// Note: inside a class, `\b` means U+0008 (backspace), not word
 		// boundary. ESLint treats it as a single character. `\B` inside a
 		// class is a syntax error under u mode; under non-u it's identity.
-		// For our purposes, we treat `\b` as a RegexCharSingle with value 8
+		// For our purposes, we treat `\b` as a RegexCharacterSingle with value 8
 		// (backspace) and `\B` ... hmm.
 		//
 		// Actually: regexpp treats `\b` in class as Character(0x08) and `\B`
 		// in class as a syntax error in u mode but identity in non-u.
 		// `\d`/`\D`/`\w`/`\W`/`\s`/`\S` are CharacterSet (breaker).
 		if next == 'b' {
-			return RegexCharElement{
-				Kind: RegexCharSingle, Value: 0x08, Start: index, End: index + 2,
+			return RegexCharacterElement{
+				Kind: RegexCharacterSingle, Value: 0x08, Start: index, End: index + 2,
 			}, 2, true
 		}
 		if next == 'B' {
 			if flags.UnicodeMode() {
-				return RegexCharElement{}, 0, false // u mode syntax error
+				return RegexCharacterElement{}, 0, false // u mode syntax error
 			}
 			// Under non-u, identity escape.
-			return RegexCharElement{
-				Kind: RegexCharSingle, Value: 'B', Start: index, End: index + 2,
+			return RegexCharacterElement{
+				Kind: RegexCharacterSingle, Value: 'B', Start: index, End: index + 2,
 			}, 2, true
 		}
-		return RegexCharElement{Kind: RegexCharBreaker, Start: index, End: index + 2}, 2, true
+		return RegexCharacterElement{Kind: RegexCharacterBreaker, Start: index, End: index + 2}, 2, true
 	case 'p', 'P':
 		if flags.UnicodeMode() && index+2 < len(pattern) && pattern[index+2] == '{' {
 			closeRel := strings.IndexByte(pattern[index+3:], '}')
 			if closeRel < 0 {
-				return RegexCharElement{}, 0, false
+				return RegexCharacterElement{}, 0, false
 			}
 			end := index + 3 + closeRel + 1
-			return RegexCharElement{Kind: RegexCharBreaker, Start: index, End: end}, end - index, true
+			return RegexCharacterElement{Kind: RegexCharacterBreaker, Start: index, End: end}, end - index, true
 		}
 		// Non-u mode: identity escape of `p`/`P`.
-		return RegexCharElement{
-			Kind: RegexCharSingle, Value: uint32(next), Start: index, End: index + 2,
+		return RegexCharacterElement{
+			Kind: RegexCharacterSingle, Value: uint32(next), Start: index, End: index + 2,
 		}, 2, true
 	case 'q':
 		if flags.UnicodeMode() && index+2 < len(pattern) && pattern[index+2] == '{' {
 			closeRel := strings.IndexByte(pattern[index+3:], '}')
 			if closeRel < 0 {
-				return RegexCharElement{}, 0, false
+				return RegexCharacterElement{}, 0, false
 			}
 			end := index + 3 + closeRel + 1
-			return RegexCharElement{Kind: RegexCharBreaker, Start: index, End: end}, end - index, true
+			return RegexCharacterElement{Kind: RegexCharacterBreaker, Start: index, End: end}, end - index, true
 		}
-		return RegexCharElement{
-			Kind: RegexCharSingle, Value: 'q', Start: index, End: index + 2,
+		return RegexCharacterElement{
+			Kind: RegexCharacterSingle, Value: 'q', Start: index, End: index + 2,
 		}, 2, true
 	case 'x':
 		if index+3 < len(pattern) && IsHexDigit(pattern[index+2]) && IsHexDigit(pattern[index+3]) {
 			value := ParseHexUint(pattern[index+2 : index+4])
-			return RegexCharElement{
-				Kind: RegexCharSingle, Value: value, Start: index, End: index + 4,
+			return RegexCharacterElement{
+				Kind: RegexCharacterSingle, Value: value, Start: index, End: index + 4,
 			}, 4, true
 		}
-		return RegexCharElement{
-			Kind: RegexCharSingle, Value: 'x', Start: index, End: index + 2,
+		return RegexCharacterElement{
+			Kind: RegexCharacterSingle, Value: 'x', Start: index, End: index + 2,
 		}, 2, true
 	case 'u':
 		if index+2 < len(pattern) && pattern[index+2] == '{' {
 			if !flags.UnicodeMode() {
 				// Non-u mode: treat `\u` as identity `u`.
-				return RegexCharElement{
-					Kind: RegexCharSingle, Value: 'u', Start: index, End: index + 2,
+				return RegexCharacterElement{
+					Kind: RegexCharacterSingle, Value: 'u', Start: index, End: index + 2,
 				}, 2, true
 			}
 			closeRel := strings.IndexByte(pattern[index+3:], '}')
 			if closeRel < 0 {
-				return RegexCharElement{}, 0, false
+				return RegexCharacterElement{}, 0, false
 			}
 			hex := pattern[index+3 : index+3+closeRel]
 			end := index + 3 + closeRel + 1
 			if hex == "" || !AllHexDigits(hex) {
-				return RegexCharElement{}, 0, false
+				return RegexCharacterElement{}, 0, false
 			}
-			return RegexCharElement{
-				Kind: RegexCharSingle, Value: ParseHexUint(hex), IsUBrace: true,
+			return RegexCharacterElement{
+				Kind: RegexCharacterSingle, Value: ParseHexUint(hex), IsUBrace: true,
 				Start: index, End: end,
 			}, end - index, true
 		}
@@ -543,53 +547,53 @@ func readClassEscape(pattern string, index int, flags RegexFlags) (RegexCharElem
 				lo := ParseHexUint(pattern[index+8 : index+12])
 				if lo >= 0xDC00 && lo <= 0xDFFF {
 					cp := 0x10000 + (hi-0xD800)*0x400 + (lo - 0xDC00)
-					return RegexCharElement{
-						Kind: RegexCharSingle, Value: cp, Start: index, End: index + 12,
+					return RegexCharacterElement{
+						Kind: RegexCharacterSingle, Value: cp, Start: index, End: index + 12,
 					}, 12, true
 				}
 			}
-			return RegexCharElement{
-				Kind: RegexCharSingle, Value: hi, Start: index, End: index + 6,
+			return RegexCharacterElement{
+				Kind: RegexCharacterSingle, Value: hi, Start: index, End: index + 6,
 			}, 6, true
 		}
-		return RegexCharElement{
-			Kind: RegexCharSingle, Value: 'u', Start: index, End: index + 2,
+		return RegexCharacterElement{
+			Kind: RegexCharacterSingle, Value: 'u', Start: index, End: index + 2,
 		}, 2, true
 	case 'n':
-		return RegexCharElement{Kind: RegexCharSingle, Value: '\n', Start: index, End: index + 2}, 2, true
+		return RegexCharacterElement{Kind: RegexCharacterSingle, Value: '\n', Start: index, End: index + 2}, 2, true
 	case 't':
-		return RegexCharElement{Kind: RegexCharSingle, Value: '\t', Start: index, End: index + 2}, 2, true
+		return RegexCharacterElement{Kind: RegexCharacterSingle, Value: '\t', Start: index, End: index + 2}, 2, true
 	case 'r':
-		return RegexCharElement{Kind: RegexCharSingle, Value: '\r', Start: index, End: index + 2}, 2, true
+		return RegexCharacterElement{Kind: RegexCharacterSingle, Value: '\r', Start: index, End: index + 2}, 2, true
 	case 'v':
-		return RegexCharElement{Kind: RegexCharSingle, Value: '\v', Start: index, End: index + 2}, 2, true
+		return RegexCharacterElement{Kind: RegexCharacterSingle, Value: '\v', Start: index, End: index + 2}, 2, true
 	case 'f':
-		return RegexCharElement{Kind: RegexCharSingle, Value: '\f', Start: index, End: index + 2}, 2, true
+		return RegexCharacterElement{Kind: RegexCharacterSingle, Value: '\f', Start: index, End: index + 2}, 2, true
 	case '0':
 		// In u/v mode `\0` is always NUL (no octal extension). In non-u
 		// mode, if followed by a digit it's a legacy octal, but legacy
 		// octals aren't meaningful for this project's detectors, so treat
 		// as NUL for simplicity.
-		return RegexCharElement{Kind: RegexCharSingle, Value: 0, Start: index, End: index + 2}, 2, true
+		return RegexCharacterElement{Kind: RegexCharacterSingle, Value: 0, Start: index, End: index + 2}, 2, true
 	case 'c':
 		if index+2 < len(pattern) {
-			return RegexCharElement{
-				Kind: RegexCharSingle, Value: uint32(pattern[index+2]) & 0x1F,
+			return RegexCharacterElement{
+				Kind: RegexCharacterSingle, Value: uint32(pattern[index+2]) & 0x1F,
 				Start: index, End: index + 3,
 			}, 3, true
 		}
-		return RegexCharElement{}, 0, false
+		return RegexCharacterElement{}, 0, false
 	}
 	// Identity escape: value is the (possibly multi-byte) character after `\`.
 	character, size := utf8.DecodeRuneInString(pattern[index+1:])
 	if size == 0 {
-		return RegexCharElement{}, 0, false
+		return RegexCharacterElement{}, 0, false
 	}
 	// Under u/v mode, identity escape of a letter/digit is a syntax error.
 	// We relax this: let caller see the element and skip the regex if it
 	// becomes problematic. (Most production code won't hit this.)
-	return RegexCharElement{
-		Kind: RegexCharSingle, Value: uint32(character), Start: index, End: index + 1 + size,
+	return RegexCharacterElement{
+		Kind: RegexCharacterSingle, Value: uint32(character), Start: index, End: index + 1 + size,
 	}, 1 + size, true
 }
 
@@ -603,12 +607,12 @@ func readClassEscape(pattern string, index int, flags RegexFlags) (RegexCharElem
 // misleading-character-class rule accepts this because it gets raw astrals
 // only in string-literal contexts, where the layer-3 parser already does the
 // UTF-16 surrogate split.
-func readRawClassCharacter(pattern string, index int, flags RegexFlags) (RegexCharElement, int, bool) {
+func readRawClassCharacter(pattern string, index int, flags RegexFlags) (RegexCharacterElement, int, bool) {
 	character, size := utf8.DecodeRuneInString(pattern[index:])
 	if size == 0 {
-		return RegexCharElement{}, 0, false
+		return RegexCharacterElement{}, 0, false
 	}
-	return RegexCharElement{
-		Kind: RegexCharSingle, Value: uint32(character), Start: index, End: index + size,
+	return RegexCharacterElement{
+		Kind: RegexCharacterSingle, Value: uint32(character), Start: index, End: index + size,
 	}, size, true
 }

@@ -47,6 +47,7 @@ var Rows = slices.Concat(
 		{Name: "base/consistency-no-bare-throw"},
 		{Name: "base/consistency-no-console"},
 		{Name: "base/consistency-no-hand-built-declared-error"},
+		{Name: "base/consistency-no-hand-compared-caller"},
 		{Name: "base/consistency-require-pagination-argument-name"},
 		{Name: "base/correctness-require-graphql-nullable-parity"},
 		{Name: "base/correctness-require-matching-inject-type"},
@@ -453,6 +454,7 @@ var Rows = slices.Concat(
 	}),
 	inPackage(rulesPath+"structure", []rule.Stub{
 		{Name: "structure/boundary-no-project-theme-value"},
+		{Name: "structure/consistency-require-api-hook-result-name"},
 		{Name: "structure/consistency-require-matching-file-name"},
 		{Name: "structure/consistency-require-organized-imports"},
 		{Name: "structure/import-require-react-namespace"},

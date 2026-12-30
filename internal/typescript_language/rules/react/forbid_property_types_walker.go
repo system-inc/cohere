@@ -5,10 +5,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// forbidPropTypesWalker carries the per-file import state the rule's judgment depends on.
-type forbidPropTypesWalker struct {
+// forbidPropertyTypesWalker carries the per-file import state the rule's judgment depends on.
+type forbidPropertyTypesWalker struct {
 	ruleContext rule.Context
-	settings    ForbidPropTypesOptions
+	settings    ForbidPropertyTypesOptions
 
 	// propertyTypesPackageName is the local name bound to the prop-types package, when one is imported.
 	propertyTypesPackageName string
@@ -16,10 +16,10 @@ type forbidPropTypesWalker struct {
 	// reactPackageName is the local name bound to react, when it is imported.
 	reactPackageName string
 
-	// isForeignPropTypesPackage records that something named `PropTypes` was imported from a module
+	// isForeignPropertyTypesPackage records that something named `PropTypes` was imported from a module
 	// that is neither `react` nor `prop-types`. Upstream uses this to stop treating every
 	// `PropTypes.x` in the file as the real one.
-	isForeignPropTypesPackage bool
+	isForeignPropertyTypesPackage bool
 }
 
 // collectImports runs before any judgment, because an import may follow the usage it governs.
@@ -27,7 +27,7 @@ type forbidPropTypesWalker struct {
 // ESLint visits the whole program and the import listener happens to fire first for a top-level
 // import, but nothing guarantees that ordering for the shapes this rule meets, and our walk is a
 // single pre-order pass. Collecting first makes the dependence explicit rather than incidental.
-func (walker *forbidPropTypesWalker) collectImports(sourceFile *ast.Node) {
+func (walker *forbidPropertyTypesWalker) collectImports(sourceFile *ast.Node) {
 	sourceFile.ForEachChild(func(child *ast.Node) bool {
 		if child.Kind != ast.KindImportDeclaration {
 			return false
@@ -40,25 +40,25 @@ func (walker *forbidPropTypesWalker) collectImports(sourceFile *ast.Node) {
 
 		switch moduleSpecifier.Text() {
 		case "prop-types":
-			if name := forbidPropTypesFirstLocalName(child); name != "" {
+			if name := forbidPropertyTypesFirstLocalName(child); name != "" {
 				walker.propertyTypesPackageName = name
 			}
 
 		case "react":
-			if name := forbidPropTypesFirstLocalName(child); name != "" {
+			if name := forbidPropertyTypesFirstLocalName(child); name != "" {
 				walker.reactPackageName = name
 			}
 			// `import { PropTypes } from 'react'` binds the prop types package under whatever
 			// local name that specifier uses.
-			if local := forbidPropTypesLocalNameForImported(child, "PropTypes"); local != "" {
+			if local := forbidPropertyTypesLocalNameForImported(child, "PropTypes"); local != "" {
 				walker.propertyTypesPackageName = local
 			}
 
 		default:
 			// Anything named `PropTypes` coming from a third module means the bare name in this
 			// file is somebody else's. Measured: it makes an otherwise reporting file clean.
-			if forbidPropTypesBindsLocalName(child, "PropTypes") {
-				walker.isForeignPropTypesPackage = true
+			if forbidPropertyTypesBindsLocalName(child, "PropTypes") {
+				walker.isForeignPropertyTypesPackage = true
 			}
 		}
 		return false
@@ -66,7 +66,7 @@ func (walker *forbidPropTypesWalker) collectImports(sourceFile *ast.Node) {
 }
 
 // walk visits every node, dispatching the shapes that can carry a prop types object.
-func (walker *forbidPropTypesWalker) walk(node *ast.Node) {
+func (walker *forbidPropertyTypesWalker) walk(node *ast.Node) {
 	if node == nil {
 		return
 	}
@@ -95,7 +95,7 @@ func (walker *forbidPropTypesWalker) walk(node *ast.Node) {
 }
 
 // declarationNameKind says which of the three declaration names a node carries, or "".
-func (walker *forbidPropTypesWalker) declarationNameKind(name string) bool {
+func (walker *forbidPropertyTypesWalker) declarationNameKind(name string) bool {
 	switch name {
 	case "propTypes":
 		return true
@@ -111,7 +111,7 @@ func (walker *forbidPropTypesWalker) declarationNameKind(name string) bool {
 //
 // Upstream does not require the property to be static and neither does this: `propsUtil` tests the
 // key's name alone.
-func (walker *forbidPropTypesWalker) checkClassProperty(node *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkClassProperty(node *ast.Node) {
 	property := node.AsPropertyDeclaration()
 	name := property.Name()
 	if name == nil || name.Kind != ast.KindIdentifier ||
@@ -122,7 +122,7 @@ func (walker *forbidPropTypesWalker) checkClassProperty(node *ast.Node) {
 }
 
 // checkMemberAssignment handles `C.propTypes = {...}`.
-func (walker *forbidPropTypesWalker) checkMemberAssignment(node *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkMemberAssignment(node *ast.Node) {
 	assignment := node.AsBinaryExpression()
 	if !ast.IsAssignmentOperator(assignment.OperatorToken.Kind) {
 		// Every assignment operator qualifies, not only `=`, and this line was wrong before it was
@@ -154,7 +154,7 @@ func (walker *forbidPropTypesWalker) checkMemberAssignment(node *ast.Node) {
 // Upstream visits every object expression and looks for a property with one of the three names, so
 // this is not restricted to a factory call and an ordinary object literal carrying a `propTypes`
 // key is checked too. Measured.
-func (walker *forbidPropTypesWalker) checkObjectLiteral(node *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkObjectLiteral(node *ast.Node) {
 	properties := node.AsObjectLiteralExpression().Properties
 	if properties == nil {
 		return
@@ -192,7 +192,7 @@ func (walker *forbidPropTypesWalker) checkObjectLiteral(node *ast.Node) {
 }
 
 // checkGetter handles `static get propTypes() { return {...} }`.
-func (walker *forbidPropTypesWalker) checkGetter(node *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkGetter(node *ast.Node) {
 	accessor := node.AsGetAccessorDeclaration()
 	name := accessor.Name()
 	if name == nil || name.Kind != ast.KindIdentifier ||
@@ -225,7 +225,7 @@ func (walker *forbidPropTypesWalker) checkGetter(node *ast.Node) {
 // That independence is real and measured: a `shape` call reached through a nested prop type is
 // checked by this arm rather than by the recursion, which is why a shape's own properties report
 // even though `checkProperties` does not recurse into them.
-func (walker *forbidPropTypesWalker) checkShapeCall(node *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkShapeCall(node *ast.Node) {
 	call := node.AsCallExpression()
 	callee := call.Expression
 	if callee == nil {
@@ -234,9 +234,9 @@ func (walker *forbidPropTypesWalker) checkShapeCall(node *ast.Node) {
 
 	// The receiver has to look like the prop types package, and this guard is the whole reason
 	// `Yup.object().shape({...})` is clean. Upstream declines a member callee whose object fails
-	// `isPropTypesPackage` and is not itself a prop types declaration.
+	// `isPropertyTypesPackage` and is not itself a prop types declaration.
 	//
-	// `isPropTypesPackage` accepts an identifier or a member expression and nothing else, so a call
+	// `isPropertyTypesPackage` accepts an identifier or a member expression and nothing else, so a call
 	// receiver such as `Yup.object()` falls through to false whatever is imported. That is what
 	// separates a validation schema from a prop type, and it is not the foreign-import flag:
 	// measured with and without the `yup` import, both clean, while `X.propTypes = { a:
@@ -247,7 +247,7 @@ func (walker *forbidPropTypesWalker) checkShapeCall(node *ast.Node) {
 	// suggests a validation library is the false positive to worry about.
 	if callee.Kind == ast.KindPropertyAccessExpression {
 		receiver := callee.AsPropertyAccessExpression().Expression
-		if !walker.isPropTypesPackage(receiver) && !walker.isPropTypesDeclarationAccess(callee) {
+		if !walker.isPropertyTypesPackage(receiver) && !walker.isPropertyTypesDeclarationAccess(callee) {
 			return
 		}
 	}
@@ -279,7 +279,7 @@ func (walker *forbidPropTypesWalker) checkShapeCall(node *ast.Node) {
 //
 // Upstream's `checkNode` has a fourth branch for a prop wrapper call, which is not reproduced. See
 // the rule doc: which functions count comes from a shared setting `rule.Context` does not expose.
-func (walker *forbidPropTypesWalker) checkNode(node *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkNode(node *ast.Node) {
 	if node == nil {
 		return
 	}
@@ -300,7 +300,7 @@ func (walker *forbidPropTypesWalker) checkNode(node *ast.Node) {
 //
 // Only this file's declarations are read, since each property found is reported where it is written, and a script's
 // `const` can be written in another file. Upstream reads one file and finds no variable there.
-func (walker *forbidPropTypesWalker) resolveToObjectLiteral(identifier *ast.Node) *ast.Node {
+func (walker *forbidPropertyTypesWalker) resolveToObjectLiteral(identifier *ast.Node) *ast.Node {
 	if walker.ruleContext.TypeChecker == nil {
 		return nil
 	}
@@ -321,7 +321,7 @@ func (walker *forbidPropTypesWalker) resolveToObjectLiteral(identifier *ast.Node
 //
 // It deliberately does not recurse into a nested object literal. A nested `shape({...})` is reached
 // by the shape arm instead, which visits every such call in the file independently.
-func (walker *forbidPropTypesWalker) checkProperties(object *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkProperties(object *ast.Node) {
 	if object == nil || object.Kind != ast.KindObjectLiteralExpression {
 		return
 	}
@@ -344,7 +344,7 @@ func (walker *forbidPropTypesWalker) checkProperties(object *ast.Node) {
 //
 // The finding is anchored on the property rather than on the value, which is upstream passing the
 // declaration node to `report`.
-func (walker *forbidPropTypesWalker) checkPropertyValue(property *ast.Node, value *ast.Node) {
+func (walker *forbidPropertyTypesWalker) checkPropertyValue(property *ast.Node, value *ast.Node) {
 	if value == nil {
 		return
 	}
@@ -366,12 +366,12 @@ func (walker *forbidPropTypesWalker) checkPropertyValue(property *ast.Node, valu
 	// callee so the wrapper's own name is considered too.
 	if peeled.Kind == ast.KindCallExpression {
 		call := peeled.AsCallExpression()
-		if !walker.isPropTypesPackage(call.Expression) {
+		if !walker.isPropertyTypesPackage(call.Expression) {
 			return
 		}
 		if call.Arguments != nil {
 			for _, argument := range call.Arguments.Nodes {
-				walker.reportIfForbidden(property, forbidPropTypesTypeName(argument))
+				walker.reportIfForbidden(property, forbidPropertyTypesTypeName(argument))
 			}
 		}
 		peeled = call.Expression
@@ -380,31 +380,31 @@ func (walker *forbidPropTypesWalker) checkPropertyValue(property *ast.Node, valu
 		}
 	}
 
-	if !walker.isPropTypesPackage(peeled) {
+	if !walker.isPropertyTypesPackage(peeled) {
 		return
 	}
-	walker.reportIfForbidden(property, forbidPropTypesTypeName(peeled))
+	walker.reportIfForbidden(property, forbidPropertyTypesTypeName(peeled))
 }
 
-// isPropTypesPackage reports whether a value is reached through something this file treats as the
+// isPropertyTypesPackage reports whether a value is reached through something this file treats as the
 // prop types package.
 //
 // Upstream's test is written as a disjunction whose last term dominates: unless a foreign
 // `PropTypes` was imported, everything passes. So in an ordinary file with no such import this is
 // always true, and the whole predicate exists to narrow the rule once the name has been claimed by
 // another module. Measured: with a foreign import present, only the recorded local name qualifies.
-func (walker *forbidPropTypesWalker) isPropTypesPackage(node *ast.Node) bool {
+func (walker *forbidPropertyTypesWalker) isPropertyTypesPackage(node *ast.Node) bool {
 	if node == nil {
 		return false
 	}
 	switch node.Kind {
 	case ast.KindIdentifier:
-		return node.Text() == walker.propertyTypesPackageName || !walker.isForeignPropTypesPackage
+		return node.Text() == walker.propertyTypesPackageName || !walker.isForeignPropertyTypesPackage
 
 	case ast.KindPropertyAccessExpression:
 		receiver := node.AsPropertyAccessExpression().Expression
 		if receiver == nil {
-			return !walker.isForeignPropTypesPackage
+			return !walker.isForeignPropertyTypesPackage
 		}
 		if receiver.Kind == ast.KindIdentifier {
 			// The member arm compares against `reactPackageName` alone, never against
@@ -420,33 +420,33 @@ func (walker *forbidPropTypesWalker) isPropTypesPackage(node *ast.Node) bool {
 			//
 			// The identifier arm above does consult `propTypesPackageName`, which is why the two
 			// arms are not symmetric here.
-			return receiver.Text() == walker.reactPackageName || !walker.isForeignPropTypesPackage
+			return receiver.Text() == walker.reactPackageName || !walker.isForeignPropertyTypesPackage
 		}
-		return !walker.isForeignPropTypesPackage
+		return !walker.isForeignPropertyTypesPackage
 	}
 	return false
 }
 
 // reportIfForbidden reports when a type name is on the forbid list.
-func (walker *forbidPropTypesWalker) reportIfForbidden(property *ast.Node, typeName string) {
+func (walker *forbidPropertyTypesWalker) reportIfForbidden(property *ast.Node, typeName string) {
 	if typeName == "" {
 		return
 	}
 	for _, forbidden := range walker.settings.forbiddenTypes() {
 		if forbidden == typeName {
-			walker.ruleContext.ReportNode(property, forbidPropTypesMessage(typeName))
+			walker.ruleContext.ReportNode(property, forbidPropertyTypesMessage(typeName))
 			return
 		}
 	}
 }
 
-// isPropTypesDeclarationAccess reports whether a member access names one of the three declarations.
+// isPropertyTypesDeclarationAccess reports whether a member access names one of the three declarations.
 //
 // Upstream's shape guard has a second escape hatch beside the package test: a callee that is a prop
 // types declaration passes even when its receiver does not look like the package. Reproduced for
 // fidelity; no corpus case reaches it, and the shape it would need is a `shape` call written
 // directly as `something.propTypes(...)`.
-func (walker *forbidPropTypesWalker) isPropTypesDeclarationAccess(node *ast.Node) bool {
+func (walker *forbidPropertyTypesWalker) isPropertyTypesDeclarationAccess(node *ast.Node) bool {
 	if node == nil || node.Kind != ast.KindPropertyAccessExpression {
 		return false
 	}

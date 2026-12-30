@@ -113,7 +113,7 @@ var ReactComponentNoConstAssignment = rule.Rule[rule.NoOptions]{
 					if initializer == nil {
 						continue
 					}
-					if isForwardRefCall(initializer) {
+					if isForwardReferenceCall(initializer) {
 						continue
 					}
 					// A function expression or an arrow, and nothing else. A capitalized const

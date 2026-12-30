@@ -32,7 +32,8 @@ const FixRoundLimit = 16
 // reuse. A run that writes nothing has one round, since there is no program over text it never wrote.
 //
 // A round that only formats is the last: the printer changes no type, and the rules that need none were asked about
-// what it printed.
+// what it printed. Where a fix is held in a file it printed, another round walks that, so what the run says of the fix
+// is so of the file it leaves: that it is held, which only a pass over the printed text may have found, and where.
 func settleFixes(
 	walked fixedProgram,
 	write bool,
@@ -50,13 +51,14 @@ func settleFixes(
 		}
 		joined = joined.then(done, over.justFixed)
 		landed := slices.ContainsFunc(done.results, landedAFix)
-		if !write || !landed && over.justFixed == nil {
+		isUnfinished := landed || done.hasOldHolds
+		if !write || !isUnfinished && over.justFixed == nil {
 			return joined, over, nil
 		}
-		if landed {
+		if isUnfinished {
 			landings++
 		}
-		if landings == FixRoundLimit && landed {
+		if landings == FixRoundLimit && isUnfinished {
 			joined.unsettled = edit.Summarize(done.results).ChangedFiles
 			return joined, over, nil
 		}

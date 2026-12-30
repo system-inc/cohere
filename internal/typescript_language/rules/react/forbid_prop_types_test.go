@@ -8,11 +8,11 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// forbidPropTypesFile is where the fixtures pretend to live.
+// forbidPropertyTypesFile is where the fixtures pretend to live.
 //
 // A .tsx extension because many cases return JSX. The rule has no suffix gate; the typed harness
 // can only express one extension, which the suffix test below explains.
-const forbidPropTypesFile = "/repository/source/PropTypes.tsx"
+const forbidPropertyTypesFile = "/repository/source/PropTypes.tsx"
 
 // The corpus is upstream's, extracted mechanically rather than retyped.
 //
@@ -27,7 +27,7 @@ const forbidPropTypesFile = "/repository/source/PropTypes.tsx"
 // Upstream carries 48 valid and 63 invalid cases. Fourteen of the invalid ones are omitted here and
 // the omission is deliberate rather than a gap in the import: they configure
 // `settings.propWrapperFunctions`, a shared setting this tree has no path to. See the rule doc, and
-// TestForbidPropTypesDoesNotUnwrapPropWrappers below, which pins the resulting silence as a stated
+// TestForbidPropertyTypesDoesNotUnwrapPropertyWrappers below, which pins the resulting silence as a stated
 // divergence instead of leaving it unrecorded. What is imported is 48 passing and 49 reporting
 // cases asserting 56 findings.
 //
@@ -35,8 +35,8 @@ const forbidPropTypesFile = "/repository/source/PropTypes.tsx"
 // assert the count. `ExpectFindings` takes one id per finding and every finding this rule can
 // produce carries the same id, so a repeated id is the faithful expectation.
 
-// forbidPropTypesExpectedIds repeats the rule's single message id count times.
-func forbidPropTypesExpectedIds(count int) []string {
+// forbidPropertyTypesExpectedIds repeats the rule's single message id count times.
+func forbidPropertyTypesExpectedIds(count int) []string {
 	ids := make([]string, count)
 	for index := range ids {
 		ids[index] = "forbiddenPropType"
@@ -44,25 +44,29 @@ func forbidPropTypesExpectedIds(count int) []string {
 	return ids
 }
 
-// runForbidPropTypes drives the rule through its own exported decoder.
+// runForbidPropertyTypes drives the rule through its own exported decoder.
 //
-// Routing through DecodeForbidPropTypesOptions rather than building the struct is what puts the
+// Routing through DecodeForbidPropertyTypesOptions rather than building the struct is what puts the
 // absent-versus-empty distinction on `forbid` under test, which is the one line here with no
 // upstream counterpart.
-func runForbidPropTypes(test *testing.T, sourceText string, options *ForbidPropTypesOptions) rule_testing.Result {
+func runForbidPropertyTypes(
+	test *testing.T,
+	sourceText string,
+	options *ForbidPropertyTypesOptions,
+) rule_testing.Result {
 	test.Helper()
 	if options == nil {
-		return rule_testing.RunTyped(test, ForbidPropTypes, forbidPropTypesFile, sourceText)
+		return rule_testing.RunTyped(test, ForbidPropertyTypes, forbidPropertyTypesFile, sourceText)
 	}
 	encoded, encodeError := json.Marshal(options)
 	if encodeError != nil {
 		test.Fatalf("encoding options: %v", encodeError)
 	}
-	decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropTypesOptions(encoded)
+	decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropertyTypesOptions(encoded)
 	if decodeForbidPropertyTypesOptionsError != nil {
 		test.Fatalf("decoding options: %v", decodeForbidPropertyTypesOptionsError)
 	}
-	return rule_testing.RunTypedWithOptions(test, ForbidPropTypes, forbidPropTypesFile, sourceText, decoded)
+	return rule_testing.RunTypedWithOptions(test, ForbidPropertyTypes, forbidPropertyTypesFile, sourceText, decoded)
 }
 
 // TestForbidPropTypesFires runs the forty-nine reporting cases from upstream.
@@ -72,7 +76,7 @@ func TestForbidPropTypesFires(test *testing.T) {
 	cases := []struct {
 		name       string
 		sourceText string
-		options    *ForbidPropTypesOptions
+		options    *ForbidPropertyTypesOptions
 		wantCount  int
 	}{
 		{"invalid 0 var First = createReactClass({ propTypes: { a: PropTypes.a", `
@@ -94,7 +98,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"number"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"number"}}, 1},
 		{"invalid 2 var First = createReactClass({ propTypes: { a: PropTypes.a", `
         var First = createReactClass({
           propTypes: {
@@ -234,7 +238,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}}, 1},
 		{"invalid 18 var object = PropTypes.object; var Hello = createReactClas", `
         var object = PropTypes.object;
         var Hello = createReactClass({
@@ -245,7 +249,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"object"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"object"}}, 1},
 		{"invalid 19 var First = createReactClass({ contextTypes: { a: PropType", `
         var First = createReactClass({
           contextTypes: {
@@ -255,7 +259,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}, 1},
 		{"invalid 20 class Foo extends Component { static contextTypes = { a: P", `
         class Foo extends Component {
           static contextTypes = {
@@ -265,7 +269,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         }
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}, 1},
 		{"invalid 21 class Foo extends Component { static get contextTypes() { ", `
         class Foo extends Component {
           static get contextTypes() {
@@ -277,7 +281,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         }
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}, 1},
 		{"invalid 22 class Foo extends Component { render() { return <div />; }", `
         class Foo extends Component {
           render() {
@@ -287,7 +291,7 @@ func TestForbidPropTypesFires(test *testing.T) {
         Foo.contextTypes = {
           a: PropTypes.any
         };
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}, 1},
 		{"invalid 23 function Foo(props) { return <div />; } Foo.contextTypes =", `
         function Foo(props) {
           return <div />;
@@ -295,7 +299,7 @@ func TestForbidPropTypesFires(test *testing.T) {
         Foo.contextTypes = {
           a: PropTypes.any
         };
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}, 1},
 		{"invalid 24 const Foo = (props) => { return <div />; }; Foo.contextTyp", `
         const Foo = (props) => {
           return <div />;
@@ -303,7 +307,7 @@ func TestForbidPropTypesFires(test *testing.T) {
         Foo.contextTypes = {
           a: PropTypes.any
         };
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}, 1},
 		{"invalid 30 var Hello = createReactClass({ contextTypes: { retailer: P", `
         var Hello = createReactClass({
           contextTypes: {
@@ -314,7 +318,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
 		{"invalid 31 class Component extends React.Component { static contextTy", `
         class Component extends React.Component {
           static contextTypes = {
@@ -325,7 +329,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         }
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
 		{"invalid 32 class Component extends React.Component { static get conte", `
         class Component extends React.Component {
           static get contextTypes() {
@@ -338,7 +342,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         }
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
 		{"invalid 33 class Component extends React.Component { render() { retur", `
         class Component extends React.Component {
           render() {
@@ -349,7 +353,7 @@ func TestForbidPropTypesFires(test *testing.T) {
           retailer: PropTypes.instanceOf(Map).isRequired,
           requestRetailer: PropTypes.func.isRequired
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
 		{"invalid 34 function Component(props) { return <div />; } Component.co", `
         function Component(props) {
           return <div />;
@@ -358,7 +362,7 @@ func TestForbidPropTypesFires(test *testing.T) {
           retailer: PropTypes.instanceOf(Map).isRequired,
           requestRetailer: PropTypes.func.isRequired
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
 		{"invalid 35 const Component = (props) => { return <div />; }; Componen", `
         const Component = (props) => {
           return <div />;
@@ -367,7 +371,7 @@ func TestForbidPropTypesFires(test *testing.T) {
           retailer: PropTypes.instanceOf(Map).isRequired,
           requestRetailer: PropTypes.func.isRequired
         }
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckContextTypes: true}, 1},
 		{"invalid 36 var First = createReactClass({ childContextTypes: { a: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -377,7 +381,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}, 1},
 		{"invalid 37 class Foo extends Component { static childContextTypes = {", `
         class Foo extends Component {
           static childContextTypes = {
@@ -387,7 +391,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         }
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}, 1},
 		{"invalid 38 class Foo extends Component { static get childContextTypes", `
         class Foo extends Component {
           static get childContextTypes() {
@@ -399,7 +403,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         }
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}, 1},
 		{"invalid 39 class Foo extends Component { render() { return <div />; }", `
         class Foo extends Component {
           render() {
@@ -409,7 +413,7 @@ func TestForbidPropTypesFires(test *testing.T) {
         Foo.childContextTypes = {
           a: PropTypes.any
         };
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}, 1},
 		{"invalid 40 function Foo(props) { return <div />; } Foo.childContextTy", `
         function Foo(props) {
           return <div />;
@@ -417,7 +421,7 @@ func TestForbidPropTypesFires(test *testing.T) {
         Foo.childContextTypes = {
           a: PropTypes.any
         };
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}, 1},
 		{"invalid 41 const Foo = (props) => { return <div />; }; Foo.childConte", `
         const Foo = (props) => {
           return <div />;
@@ -425,7 +429,7 @@ func TestForbidPropTypesFires(test *testing.T) {
         Foo.childContextTypes = {
           a: PropTypes.any
         };
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}, 1},
 		{"invalid 47 var Hello = createReactClass({ childContextTypes: { retail", `
         var Hello = createReactClass({
           childContextTypes: {
@@ -436,7 +440,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
 		{"invalid 48 class Component extends React.Component { static childCont", `
         class Component extends React.Component {
           static childContextTypes = {
@@ -447,7 +451,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             return <div />;
           }
         }
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
 		{"invalid 49 class Component extends React.Component { render() { retur", `
         class Component extends React.Component {
           render() {
@@ -458,7 +462,7 @@ func TestForbidPropTypesFires(test *testing.T) {
           retailer: PropTypes.instanceOf(Map).isRequired,
           requestRetailer: PropTypes.func.isRequired
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
 		{"invalid 50 function Component(props) { return <div />; } Component.ch", `
         function Component(props) {
           return <div />;
@@ -467,7 +471,7 @@ func TestForbidPropTypesFires(test *testing.T) {
           retailer: PropTypes.instanceOf(Map).isRequired,
           requestRetailer: PropTypes.func.isRequired
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
 		{"invalid 51 const Component = (props) => { return <div />; }; Componen", `
         const Component = (props) => {
           return <div />;
@@ -476,7 +480,7 @@ func TestForbidPropTypesFires(test *testing.T) {
           retailer: PropTypes.instanceOf(Map).isRequired,
           requestRetailer: PropTypes.func.isRequired
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"instanceOf"}, CheckChildContextTypes: true}, 1},
 		{"invalid 52 import { object, string } from 'prop-types'; function C({ ", `
         import { object, string } from "prop-types";
         function C({ a, b }) { return [a, b]; }
@@ -484,21 +488,21 @@ func TestForbidPropTypesFires(test *testing.T) {
           a: object,
           b: string
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"object"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"object"}}, 1},
 		{"invalid 53 import { objectOf, any } from 'prop-types'; function C({ a", `
         import { objectOf, any } from "prop-types";
         function C({ a }) { return a; }
         C.propTypes = {
           a: objectOf(any)
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any"}}, 1},
 		{"invalid 54 import { objectOf, any } from 'prop-types'; function C({ a", `
         import { objectOf, any } from "prop-types";
         function C({ a }) { return a; }
         C.propTypes = {
           a: objectOf(any)
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"objectOf"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"objectOf"}}, 1},
 		{"invalid 55 import { shape, any } from 'prop-types'; function C({ a })", `
         import { shape, any } from "prop-types";
         function C({ a }) { return a; }
@@ -507,7 +511,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             b: any
           })
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any"}}, 1},
 		{"invalid 56 import { any } from 'prop-types'; function C({ a }) { retu", `
         import { any } from "prop-types";
         function C({ a }) { return a; }
@@ -516,7 +520,7 @@ func TestForbidPropTypesFires(test *testing.T) {
             b: any
           })
         };
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any"}}, 1},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any"}}, 1},
 		{"invalid 57 var First = createReactClass({ propTypes: { s: PropTypes.s", `
         var First = createReactClass({
           propTypes: {
@@ -595,8 +599,8 @@ func TestForbidPropTypesFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runForbidPropTypes(test, testCase.sourceText, testCase.options)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, testCase.sourceText, testCase.options)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -612,7 +616,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
 	cases := []struct {
 		name       string
 		sourceText string
-		options    *ForbidPropTypesOptions
+		options    *ForbidPropertyTypesOptions
 	}{
 		{"valid 0 var First = createReactClass({ render: function() { return", `
         var First = createReactClass({
@@ -651,7 +655,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         })
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "object"}}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "object"}}},
 		{"valid 4 var First = createReactClass({ propTypes: { o: PropTypes.o", `
         var First = createReactClass({
           propTypes: {
@@ -661,7 +665,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "array"}}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "array"}}},
 		{"valid 5 var First = createReactClass({ propTypes: { o: PropTypes.o", `
         var First = createReactClass({
           propTypes: {
@@ -671,7 +675,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "array"}}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "array"}}},
 		{"valid 6 class First extends React.Component { render() { return <d", `
         class First extends React.Component {
           render() {
@@ -749,7 +753,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 14 var First = createReactClass({ childContextTypes: { s: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -762,7 +766,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 15 var First = createReactClass({ childContextTypes: { a: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -772,7 +776,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "object"}, CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "object"}, CheckContextTypes: true}},
 		{"valid 16 var First = createReactClass({ childContextTypes: { o: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -782,7 +786,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "array"}, CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "array"}, CheckContextTypes: true}},
 		{"valid 17 var First = createReactClass({ childContextTypes: { o: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -792,7 +796,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "array"}, CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "array"}, CheckContextTypes: true}},
 		{"valid 18 class First extends React.Component { render() { return <d", `
         class First extends React.Component {
           render() {
@@ -804,7 +808,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
           b: PropTypes.string
         };
         First.childContextTypes.justforcheck = PropTypes.string;
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 19 class First extends React.Component { render() { return <d", `
         class First extends React.Component {
           render() {
@@ -814,7 +818,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
         First.childContextTypes = {
           elem: PropTypes.instanceOf(HTMLElement)
         };
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 20 class Hello extends React.Component { render() { return <d", `
         class Hello extends React.Component {
           render() {
@@ -824,7 +828,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
         Hello.childContextTypes = {
           "aria-controls": PropTypes.string
         };
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 21 var Hello = createReactClass({ render: function() { let { ", `
         var Hello = createReactClass({
           render: function() {
@@ -833,7 +837,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 22 var Hello = createReactClass({ childContextTypes: { retail", `
         var Hello = createReactClass({
           childContextTypes: {
@@ -844,7 +848,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 23 class Test extends React.component { static childContextTy", `
         class Test extends React.component {
           static childContextTypes = {
@@ -852,7 +856,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             ...childContextTypes
           };
         }
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 24 class Test extends React.component { static get childConte", `
         class Test extends React.component {
           static get childContextTypes() {
@@ -862,7 +866,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             };
           };
         }
-      `, &ForbidPropTypesOptions{CheckContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckContextTypes: true}},
 		{"valid 25 var First = createReactClass({ childContextTypes: external", `
         var First = createReactClass({
           childContextTypes: externalPropTypes,
@@ -870,7 +874,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 26 var First = createReactClass({ childContextTypes: { s: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -883,7 +887,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 27 var First = createReactClass({ childContextTypes: { a: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -893,7 +897,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "object"}, CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "object"}, CheckChildContextTypes: true}},
 		{"valid 28 var First = createReactClass({ childContextTypes: { o: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -903,7 +907,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "array"}, CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "array"}, CheckChildContextTypes: true}},
 		{"valid 29 var First = createReactClass({ childContextTypes: { o: Pro", `
         var First = createReactClass({
           childContextTypes: {
@@ -913,7 +917,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any", "array"}, CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any", "array"}, CheckChildContextTypes: true}},
 		{"valid 30 class First extends React.Component { render() { return <d", `
         class First extends React.Component {
           render() {
@@ -925,7 +929,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
           b: PropTypes.string
         };
         First.childContextTypes.justforcheck = PropTypes.string;
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 31 class First extends React.Component { render() { return <d", `
         class First extends React.Component {
           render() {
@@ -935,7 +939,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
         First.childContextTypes = {
           elem: PropTypes.instanceOf(HTMLElement)
         };
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 32 class Hello extends React.Component { render() { return <d", `
         class Hello extends React.Component {
           render() {
@@ -945,7 +949,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
         Hello.childContextTypes = {
           "aria-controls": PropTypes.string
         };
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 33 var Hello = createReactClass({ render: function() { let { ", `
         var Hello = createReactClass({
           render: function() {
@@ -954,7 +958,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 34 var Hello = createReactClass({ childContextTypes: { retail", `
         var Hello = createReactClass({
           childContextTypes: {
@@ -965,7 +969,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             return <div />;
           }
         });
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 35 class Test extends React.component { static childContextTy", `
         class Test extends React.component {
           static childContextTypes = {
@@ -973,7 +977,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             ...childContextTypes
           };
         }
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 36 class Test extends React.component { static get childConte", `
         class Test extends React.component {
           static get childContextTypes() {
@@ -983,7 +987,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             };
           };
         }
-      `, &ForbidPropTypesOptions{CheckChildContextTypes: true}},
+      `, &ForbidPropertyTypesOptions{CheckChildContextTypes: true}},
 		{"valid 37 class TestComponent extends React.Component { static defau", `
         class TestComponent extends React.Component {
           static defaultProps = function () {
@@ -1027,7 +1031,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             zip: yup.string(),
           })
         })
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"string", "object"}}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"string", "object"}}},
 		{"valid 42 import yup from 'yup' Yup.array( Yup.object().shape({ valu", `
         import yup from "yup"
         Yup.array(
@@ -1035,7 +1039,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
             value: Yup.number()
           })
         )
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"number"}}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"number"}}},
 		{"valid 43 import CustomPropTypes from 'prop-types'; class Component ", `
         import CustomPropTypes from "prop-types";
         class Component extends React.Component {};
@@ -1066,7 +1070,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
         Component.propTypes = {
           b: PropTypes.any,
         }
-      `, &ForbidPropTypesOptions{Forbid: &[]string{"any"}}},
+      `, &ForbidPropertyTypesOptions{Forbid: &[]string{"any"}}},
 		{"valid 47 import { PropTypes } from 'not-react' class Component exte", `
         import { PropTypes } from "not-react"
         class Component extends React.Component {};
@@ -1079,7 +1083,7 @@ func TestForbidPropTypesStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runForbidPropTypes(test, testCase.sourceText, testCase.options)
+			result := runForbidPropertyTypes(test, testCase.sourceText, testCase.options)
 			rule_testing.ExpectClean(test, result)
 		})
 	}
@@ -1103,16 +1107,16 @@ func TestForbidPropTypesRequiresTheTypedHarnessForIndirection(test *testing.T) {
 
 	test.Run("the indirect form needs the checker", func(test *testing.T) {
 		test.Parallel()
-		typed := rule_testing.RunTyped(test, ForbidPropTypes, forbidPropTypesFile, indirect)
+		typed := rule_testing.RunTyped(test, ForbidPropertyTypes, forbidPropertyTypesFile, indirect)
 		rule_testing.ExpectFindings(test, typed, "forbiddenPropType")
 
-		untyped := rule_testing.Run(test, ForbidPropTypes, forbidPropTypesFile, indirect)
+		untyped := rule_testing.Run(test, ForbidPropertyTypes, forbidPropertyTypesFile, indirect)
 		rule_testing.ExpectClean(test, untyped)
 	})
 
 	test.Run("the direct form does not", func(test *testing.T) {
 		test.Parallel()
-		untyped := rule_testing.Run(test, ForbidPropTypes, forbidPropTypesFile, direct)
+		untyped := rule_testing.Run(test, ForbidPropertyTypes, forbidPropertyTypesFile, direct)
 		rule_testing.ExpectFindings(test, untyped, "forbiddenPropType")
 	})
 }
@@ -1129,7 +1133,7 @@ func TestForbidPropTypesHasNoFileSuffixGate(test *testing.T) {
 
 	source := "class C extends React.Component { render() { return null; } }\n" +
 		"C.propTypes = { a: PropTypes.any };\n"
-	result := rule_testing.RunTyped(test, ForbidPropTypes, "/repository/source/Suffix.tsx", source)
+	result := rule_testing.RunTyped(test, ForbidPropertyTypes, "/repository/source/Suffix.tsx", source)
 	rule_testing.ExpectFindings(test, result, "forbiddenPropType")
 }
 
@@ -1188,8 +1192,8 @@ func TestForbidPropTypesDeclarationShapes(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runForbidPropTypes(test, testCase.sourceText, nil)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, testCase.sourceText, nil)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1234,8 +1238,8 @@ func TestForbidPropTypesValueShapes(test *testing.T) {
 			test.Parallel()
 			source := "class C extends React.Component { render() { return null; } }\n" +
 				"C.propTypes = { a: " + testCase.value + " };\n"
-			result := runForbidPropTypes(test, source, nil)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, source, nil)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1252,7 +1256,7 @@ func TestForbidPropTypesForbidList(test *testing.T) {
 	cases := []struct {
 		name      string
 		value     string
-		options   *ForbidPropTypesOptions
+		options   *ForbidPropertyTypesOptions
 		wantCount int
 	}{
 		{"any is refused by default", "PropTypes.any", nil, 1},
@@ -1264,19 +1268,24 @@ func TestForbidPropTypesForbidList(test *testing.T) {
 		{
 			"a custom list refuses what it names",
 			"PropTypes.string",
-			&ForbidPropTypesOptions{Forbid: &[]string{"string"}},
+			&ForbidPropertyTypesOptions{Forbid: &[]string{"string"}},
 			1,
 		},
 		{
 			"a custom list allows what it omits",
 			"PropTypes.any",
-			&ForbidPropTypesOptions{Forbid: &[]string{"string"}},
+			&ForbidPropertyTypesOptions{Forbid: &[]string{"string"}},
 			0,
 		},
 
 		// The distinction the pointer exists for.
-		{"an explicitly empty list forbids nothing", "PropTypes.any", &ForbidPropTypesOptions{Forbid: &[]string{}}, 0},
-		{"an absent list keeps the defaults", "PropTypes.any", &ForbidPropTypesOptions{}, 1},
+		{
+			"an explicitly empty list forbids nothing",
+			"PropTypes.any",
+			&ForbidPropertyTypesOptions{Forbid: &[]string{}},
+			0,
+		},
+		{"an absent list keeps the defaults", "PropTypes.any", &ForbidPropertyTypesOptions{}, 1},
 	}
 
 	for _, testCase := range cases {
@@ -1284,8 +1293,8 @@ func TestForbidPropTypesForbidList(test *testing.T) {
 			test.Parallel()
 			source := "class C extends React.Component { render() { return null; } }\n" +
 				"C.propTypes = { a: " + testCase.value + " };\n"
-			result := runForbidPropTypes(test, source, testCase.options)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, source, testCase.options)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1297,17 +1306,17 @@ func TestForbidPropTypesContextOptions(test *testing.T) {
 	cases := []struct {
 		name        string
 		declaration string
-		options     *ForbidPropTypesOptions
+		options     *ForbidPropertyTypesOptions
 		wantCount   int
 	}{
 		{"propTypes is always checked", "propTypes", nil, 1},
 		{"contextTypes is off by default", "contextTypes", nil, 0},
 		{"childContextTypes is off by default", "childContextTypes", nil, 0},
-		{"contextTypes when asked for", "contextTypes", &ForbidPropTypesOptions{CheckContextTypes: true}, 1},
+		{"contextTypes when asked for", "contextTypes", &ForbidPropertyTypesOptions{CheckContextTypes: true}, 1},
 		{
 			"childContextTypes when asked for",
 			"childContextTypes",
-			&ForbidPropTypesOptions{CheckChildContextTypes: true},
+			&ForbidPropertyTypesOptions{CheckChildContextTypes: true},
 			1,
 		},
 
@@ -1315,13 +1324,13 @@ func TestForbidPropTypesContextOptions(test *testing.T) {
 		{
 			"childContextTypes stays off under the other option",
 			"childContextTypes",
-			&ForbidPropTypesOptions{CheckContextTypes: true},
+			&ForbidPropertyTypesOptions{CheckContextTypes: true},
 			0,
 		},
 		{
 			"contextTypes stays off under the other option",
 			"contextTypes",
-			&ForbidPropTypesOptions{CheckChildContextTypes: true},
+			&ForbidPropertyTypesOptions{CheckChildContextTypes: true},
 			0,
 		},
 	}
@@ -1331,8 +1340,8 @@ func TestForbidPropTypesContextOptions(test *testing.T) {
 			test.Parallel()
 			source := "class C extends React.Component { static " + testCase.declaration +
 				" = { a: PropTypes.any }; render() { return null; } }\n"
-			result := runForbidPropTypes(test, source, testCase.options)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, source, testCase.options)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1344,7 +1353,7 @@ func TestForbidPropTypesContextOptions(test *testing.T) {
 // clearest thing the imported corpus did for this port: nothing about the rule's description
 // suggests a validation library is the false positive to worry about.
 //
-// The discriminator is the receiver, not the import. `isPropTypesPackage` accepts an identifier or
+// The discriminator is the receiver, not the import. `isPropertyTypesPackage` accepts an identifier or
 // a member expression and nothing else, so a call receiver such as `Yup.object()` falls through to
 // false whatever is imported. Measured with and without the yup import: both clean.
 func TestForbidPropTypesShapeReceiver(test *testing.T) {
@@ -1382,8 +1391,8 @@ func TestForbidPropTypesShapeReceiver(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runForbidPropTypes(test, testCase.sourceText, nil)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, testCase.sourceText, nil)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1441,8 +1450,8 @@ func TestForbidPropTypesForeignPackageGuard(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runForbidPropTypes(test, testCase.sourceText, nil)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, testCase.sourceText, nil)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1460,11 +1469,11 @@ func TestForbidPropTypesCollectsImportsBeforeJudging(test *testing.T) {
 	source := "class C extends React.Component { static propTypes = { a: PropTypes.any }; " +
 		"render() { return null; } }\n" +
 		"import { PropTypes } from 'other-lib';\n"
-	result := runForbidPropTypes(test, source, nil)
+	result := runForbidPropertyTypes(test, source, nil)
 	rule_testing.ExpectClean(test, result)
 }
 
-// TestForbidPropTypesDoesNotUnwrapPropWrappers records a deliberate divergence rather than hiding it.
+// TestForbidPropertyTypesDoesNotUnwrapPropertyWrappers records a deliberate divergence rather than hiding it.
 //
 // Upstream also looks inside a "prop wrapper" call, so `C.propTypes = forbidExtraProps({...})` is
 // checked. Which functions count comes from `settings.propWrapperFunctions`, a setting shared by
@@ -1476,19 +1485,19 @@ func TestForbidPropTypesCollectsImportsBeforeJudging(test *testing.T) {
 // assert 26 of the 82 findings. Every one is this shape. The divergence costs findings rather than
 // inventing them, and this case pins the resulting silence so a later settings surface turns it
 // into a failing test rather than leaving it unnoticed.
-func TestForbidPropTypesDoesNotUnwrapPropWrappers(test *testing.T) {
+func TestForbidPropertyTypesDoesNotUnwrapPropertyWrappers(test *testing.T) {
 	test.Parallel()
 
 	source := "class C extends React.Component { render() { return null; } }\n" +
 		"C.propTypes = forbidExtraProps({ a: PropTypes.any });\n"
-	result := runForbidPropTypes(test, source, nil)
+	result := runForbidPropertyTypes(test, source, nil)
 	rule_testing.ExpectClean(test, result)
 
 	// The control: the same object without the wrapper reports, so the silence above is the wrapper
 	// and not something else about the source.
 	unwrapped := "class C extends React.Component { render() { return null; } }\n" +
 		"C.propTypes = { a: PropTypes.any };\n"
-	rule_testing.ExpectFindings(test, runForbidPropTypes(test, unwrapped, nil), "forbiddenPropType")
+	rule_testing.ExpectFindings(test, runForbidPropertyTypes(test, unwrapped, nil), "forbiddenPropType")
 }
 
 // TestForbidPropTypesSpans asserts where each finding points.
@@ -1533,7 +1542,7 @@ func TestForbidPropTypesSpans(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runForbidPropTypes(test, testCase.sourceText, nil)
+			result := runForbidPropertyTypes(test, testCase.sourceText, nil)
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("wanted exactly one finding, got %d", len(result.Diagnostics))
 			}
@@ -1568,7 +1577,7 @@ func TestForbidPropTypesMessageText(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			source := "X.propTypes = { a: " + testCase.value + " };\n"
-			result := runForbidPropTypes(test, source, nil)
+			result := runForbidPropertyTypes(test, source, nil)
 			rule_testing.ExpectFindings(test, result, "forbiddenPropType")
 			want := "Prop type \"" + testCase.wanted + "\" is forbidden here. A prop typed this " +
 				"loosely documents nothing and checks nothing: every reader still has to find a " +
@@ -1588,7 +1597,7 @@ func TestDecodeForbidPropTypesOptions(test *testing.T) {
 
 	test.Run("no options means the default list", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropTypesOptions(nil)
+		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropertyTypesOptions(nil)
 		if decodeForbidPropertyTypesOptionsError != nil {
 			test.Fatalf("unexpected error: %v", decodeForbidPropertyTypesOptionsError)
 		}
@@ -1602,7 +1611,7 @@ func TestDecodeForbidPropTypesOptions(test *testing.T) {
 
 	test.Run("an empty object means the default list", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropTypesOptions([]byte(`{}`))
+		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropertyTypesOptions([]byte(`{}`))
 		if decodeForbidPropertyTypesOptionsError != nil {
 			test.Fatalf("unexpected error: %v", decodeForbidPropertyTypesOptionsError)
 		}
@@ -1613,7 +1622,7 @@ func TestDecodeForbidPropTypesOptions(test *testing.T) {
 
 	test.Run("an explicitly empty list forbids nothing", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropTypesOptions([]byte(`{"forbid":[]}`))
+		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropertyTypesOptions([]byte(`{"forbid":[]}`))
 		if decodeForbidPropertyTypesOptionsError != nil {
 			test.Fatalf("unexpected error: %v", decodeForbidPropertyTypesOptionsError)
 		}
@@ -1627,7 +1636,9 @@ func TestDecodeForbidPropTypesOptions(test *testing.T) {
 
 	test.Run("a custom list replaces the defaults", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropTypesOptions([]byte(`{"forbid":["string"]}`))
+		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropertyTypesOptions(
+			[]byte(`{"forbid":["string"]}`),
+		)
 		if decodeForbidPropertyTypesOptionsError != nil {
 			test.Fatalf("unexpected error: %v", decodeForbidPropertyTypesOptionsError)
 		}
@@ -1639,7 +1650,7 @@ func TestDecodeForbidPropTypesOptions(test *testing.T) {
 
 	test.Run("the two context flags decode", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropTypesOptions(
+		decoded, decodeForbidPropertyTypesOptionsError := DecodeForbidPropertyTypesOptions(
 			[]byte(`{"checkContextTypes":true,"checkChildContextTypes":true}`),
 		)
 		if decodeForbidPropertyTypesOptionsError != nil {
@@ -1668,7 +1679,7 @@ func TestForbidPropTypesAssignmentOperators(test *testing.T) {
 			test.Parallel()
 			source := "class C extends React.Component { render() { return null; } }\n" +
 				"C.propTypes " + operator + " { a: PropTypes.any };\n"
-			result := runForbidPropTypes(test, source, nil)
+			result := runForbidPropertyTypes(test, source, nil)
 			rule_testing.ExpectFindings(test, result, "forbiddenPropType")
 		})
 	}
@@ -1679,7 +1690,7 @@ func TestForbidPropTypesAssignmentOperators(test *testing.T) {
 		// expression whose left side is a `.propTypes` access would be read as a declaration.
 		source := "class C extends React.Component { render() { return null; } }\n" +
 			"if (C.propTypes === { a: PropTypes.any }) {}\n"
-		result := runForbidPropTypes(test, source, nil)
+		result := runForbidPropertyTypes(test, source, nil)
 		rule_testing.ExpectClean(test, result)
 	})
 }
@@ -1738,8 +1749,8 @@ func TestForbidPropTypesGetterTakesTheLastReturn(test *testing.T) {
 				"class C extends React.Component {\n" +
 				"  static get propTypes() {\n    " + testCase.body + "\n  }\n" +
 				"  render() { return null; }\n}\n"
-			result := runForbidPropTypes(test, source, nil)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, source, nil)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1813,8 +1824,8 @@ func TestForbidPropTypesRecordedPackageNameReachesTheIdentifierArm(test *testing
 			source := testCase.imports +
 				"class C extends React.Component { static propTypes = { a: " + testCase.value +
 				" }; render() { return null; } }\n"
-			result := runForbidPropTypes(test, source, nil)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, source, nil)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1867,8 +1878,8 @@ func TestForbidPropTypesObjectLiteralArmDoesNotFollowIdentifiers(test *testing.T
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runForbidPropTypes(test, testCase.sourceText, nil)
-			rule_testing.ExpectFindings(test, result, forbidPropTypesExpectedIds(testCase.wantCount)...)
+			result := runForbidPropertyTypes(test, testCase.sourceText, nil)
+			rule_testing.ExpectFindings(test, result, forbidPropertyTypesExpectedIds(testCase.wantCount)...)
 		})
 	}
 }
@@ -1878,7 +1889,7 @@ func TestForbidPropTypesObjectLiteralArmDoesNotFollowIdentifiers(test *testing.T
 func TestForbidPropTypesReportsNoPropertyAnotherScriptWrites(test *testing.T) {
 	test.Parallel()
 
-	bound := rule_testing.EntryOf(test, ForbidPropTypes).Unconfigured
+	bound := rule_testing.EntryOf(test, ForbidPropertyTypes).Unconfigured
 	run := func(types string, page string) rule_testing.Result {
 		return rule_testing.RunTypedVerbatimFilesBound(test, bound, map[string]string{
 			"tsconfig.json": twoScriptsTsconfig,

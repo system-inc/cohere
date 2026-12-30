@@ -561,7 +561,7 @@ func sortCompCompilePattern(body string, flags string) (*esregexp.RegExp, bool) 
 	return pattern, true
 }
 
-// sortCompRefIndexes reproduces upstream's `getRefPropIndexes`: which positions in the resolved
+// sortCompReferenceIndexes reproduces upstream's `getRefPropIndexes`: which positions in the resolved
 // order a member is allowed to occupy.
 //
 // A member can match several entries, which is why this returns a list rather than an index. When
@@ -569,7 +569,7 @@ func sortCompCompilePattern(body string, flags string) (*esregexp.RegExp, bool) 
 // entry either, upstream pushes `Infinity`, which sorts after everything. That is reproduced with
 // `math.MaxInt` rather than a sentinel like -1, because the value is compared with `<` and `>`
 // against real indexes and a negative sentinel would invert every comparison it took part in.
-func sortCompRefIndexes(methodsOrder []string, member sortCompMember, overrun esregexp.Overrun) []int {
+func sortCompReferenceIndexes(methodsOrder []string, member sortCompMember, overrun esregexp.Overrun) []int {
 	indexes := []int{}
 	for index, group := range methodsOrder {
 		if sortCompGroupMatches(group, member, overrun) {
@@ -595,7 +595,7 @@ type sortCompComparison struct {
 	indexB  int
 }
 
-// sortCompComparePropsOrder reproduces upstream's `comparePropsOrder`.
+// sortCompComparePropertiesOrder reproduces upstream's `comparePropsOrder`.
 //
 // A pair is correct when any combination of their allowed positions is defensible: the two share a
 // position, or their reference order agrees with their source order. Only if no combination works
@@ -606,15 +606,15 @@ type sortCompComparison struct {
 // positions the loops considered. Those failure indexes are what `storeError` keys the error map on
 // and what `dedupeErrors` looks entries up by, so returning source positions there would change
 // which findings survive deduplication.
-func sortCompComparePropsOrder(
+func sortCompComparePropertiesOrder(
 	methodsOrder []string,
 	members []sortCompMember,
 	indexA int,
 	indexB int,
 	overrun esregexp.Overrun,
 ) sortCompComparison {
-	referenceIndexesA := sortCompRefIndexes(methodsOrder, members[indexA], overrun)
-	referenceIndexesB := sortCompRefIndexes(methodsOrder, members[indexB], overrun)
+	referenceIndexesA := sortCompReferenceIndexes(methodsOrder, members[indexA], overrun)
+	referenceIndexesB := sortCompReferenceIndexes(methodsOrder, members[indexB], overrun)
 
 	// Upstream computes these with `propertiesInfos.indexOf(propA)`, an identity lookup that returns
 	// the first structurally-equal element in some runtimes' terms but is reference equality here.
@@ -622,12 +622,12 @@ func sortCompComparePropsOrder(
 	classIndexA := indexA
 	classIndexB := indexB
 
-	lastRefIndexA := 0
-	lastRefIndexB := 0
+	lastReferenceIndexA := 0
+	lastReferenceIndexB := 0
 	for _, referenceIndexA := range referenceIndexesA {
-		lastRefIndexA = referenceIndexA
+		lastReferenceIndexA = referenceIndexA
 		for _, referenceIndexB := range referenceIndexesB {
-			lastRefIndexB = referenceIndexB
+			lastReferenceIndexB = referenceIndexB
 			if referenceIndexA == referenceIndexB ||
 				(referenceIndexA < referenceIndexB && classIndexA < classIndexB) ||
 				(referenceIndexA > referenceIndexB && classIndexA > classIndexB) {
@@ -636,7 +636,7 @@ func sortCompComparePropsOrder(
 		}
 	}
 
-	return sortCompComparison{correct: false, indexA: lastRefIndexA, indexB: lastRefIndexB}
+	return sortCompComparison{correct: false, indexA: lastReferenceIndexA, indexB: lastReferenceIndexB}
 }
 
 // sortCompError is one member's accumulated case against it.
@@ -713,7 +713,13 @@ func sortCompCheckOrder(ruleContext rule.Context, methodsOrder []string, members
 			if indexA == indexB {
 				continue
 			}
-			comparison := sortCompComparePropsOrder(methodsOrder, members, indexA, indexB, ruleContext.PatternTimedOut)
+			comparison := sortCompComparePropertiesOrder(
+				methodsOrder,
+				members,
+				indexA,
+				indexB,
+				ruleContext.PatternTimedOut,
+			)
 			if comparison.correct {
 				continue
 			}

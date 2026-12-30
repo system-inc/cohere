@@ -9,7 +9,7 @@ import (
 // through the real config layer: refused now, by upstream's schema, naming the element and the path.
 // The controls beside them are the nearest shape ESLint accepts, so a refusal is about the shape and
 // not about the rule refusing everything.
-func TestTheConfigLayerRefusesWhatUpstreamsSchemaRefuses(test *testing.T) {
+func TestTheConfigurationLayerRefusesWhatUpstreamsSchemaRefuses(test *testing.T) {
 	test.Parallel()
 
 	for _, testCase := range []struct {
@@ -41,7 +41,7 @@ func TestTheConfigLayerRefusesWhatUpstreamsSchemaRefuses(test *testing.T) {
 			"element 1 at decoration",
 		},
 	} {
-		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 			test,
 			testCase.rule,
 			testCase.refused,
@@ -57,7 +57,7 @@ func TestTheConfigLayerRefusesWhatUpstreamsSchemaRefuses(test *testing.T) {
 				optionsThroughTheConfigurationLayerError,
 			)
 		}
-		if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+		if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 			test,
 			testCase.rule,
 			testCase.accepted,

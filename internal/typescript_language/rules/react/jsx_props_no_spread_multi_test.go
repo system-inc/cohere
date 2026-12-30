@@ -7,9 +7,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// jsxPropsNoSpreadMultiFile is where the fixtures pretend to live. A .tsx extension, because the
+// jsxPropertiesNoSpreadMultiFile is where the fixtures pretend to live. A .tsx extension, because the
 // rule only ever sees JSX and upstream gates itself on `source_type().is_jsx()`.
-const jsxPropsNoSpreadMultiFile = "/repository/source/Spread.tsx"
+const jsxPropertiesNoSpreadMultiFile = "/repository/source/Spread.tsx"
 
 // The corpus is oxc's, copied rather than rewritten, and written into this file by a script reading
 // the extractor's own dump rather than by hand.
@@ -208,7 +208,7 @@ func TestJsxPropsNoSpreadMultiFires(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.Run(test, JsxPropsNoSpreadMulti, jsxPropsNoSpreadMultiFile, testCase.sourceText),
+				rule_testing.Run(test, JsxPropertiesNoSpreadMulti, jsxPropertiesNoSpreadMultiFile, testCase.sourceText),
 				testCase.findings...)
 		})
 	}
@@ -331,7 +331,7 @@ func TestJsxPropsNoSpreadMultiStaysSilent(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test,
-				rule_testing.Run(test, JsxPropsNoSpreadMulti, jsxPropsNoSpreadMultiFile, testCase.sourceText))
+				rule_testing.Run(test, JsxPropertiesNoSpreadMulti, jsxPropertiesNoSpreadMultiFile, testCase.sourceText))
 		})
 	}
 }
@@ -387,7 +387,12 @@ func TestJsxPropsNoSpreadMultiReportsTheEarlierSpread(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, JsxPropsNoSpreadMulti, jsxPropsNoSpreadMultiFile, testCase.sourceText)
+			result := rule_testing.Run(
+				test,
+				JsxPropertiesNoSpreadMulti,
+				jsxPropertiesNoSpreadMultiFile,
+				testCase.sourceText,
+			)
 			if len(result.Diagnostics) != len(testCase.want) {
 				test.Fatalf("want %d findings, got %d", len(testCase.want), len(result.Diagnostics))
 			}
@@ -412,7 +417,7 @@ func TestJsxPropsNoSpreadMultiPairsByPosition(test *testing.T) {
 	test.Parallel()
 
 	sourceText := "const a = <App {...props.a} {...props.a} {...props.a} />;\n"
-	result := rule_testing.Run(test, JsxPropsNoSpreadMulti, jsxPropsNoSpreadMultiFile, sourceText)
+	result := rule_testing.Run(test, JsxPropertiesNoSpreadMulti, jsxPropertiesNoSpreadMultiFile, sourceText)
 	if len(result.Diagnostics) != 3 {
 		test.Fatalf("want 3 findings, got %d", len(result.Diagnostics))
 	}
@@ -436,26 +441,27 @@ func TestJsxPropsNoSpreadMultiPairsByPosition(test *testing.T) {
 func TestJsxPropsNoSpreadMultiRendersBothMessages(test *testing.T) {
 	test.Parallel()
 
-	identifierResult := rule_testing.Run(test, JsxPropsNoSpreadMulti, jsxPropsNoSpreadMultiFile,
+	identifierResult := rule_testing.Run(test, JsxPropertiesNoSpreadMulti, jsxPropertiesNoSpreadMultiFile,
 		"const a = <App {...props} {...props} />;\n")
 	if len(identifierResult.Diagnostics) != 1 {
 		test.Fatalf("want 1 finding, got %d", len(identifierResult.Diagnostics))
 	}
 	if got := identifierResult.Diagnostics[0].Message.Description; got !=
-		messageJsxPropsNoSpreadMultiIdentifier.Description {
+		messageJsxPropertiesNoSpreadMultiIdentifier.Description {
 		test.Fatalf("want the identifier message, got %q", got)
 	}
 
-	memberResult := rule_testing.Run(test, JsxPropsNoSpreadMulti, jsxPropsNoSpreadMultiFile,
+	memberResult := rule_testing.Run(test, JsxPropertiesNoSpreadMulti, jsxPropertiesNoSpreadMultiFile,
 		"const a = <App {...props.foo} {...props.foo} />;\n")
 	if len(memberResult.Diagnostics) != 1 {
 		test.Fatalf("want 1 finding, got %d", len(memberResult.Diagnostics))
 	}
 	if got := memberResult.Diagnostics[0].Message.Description; got !=
-		messageJsxPropsNoSpreadMultiMemberExpression.Description {
+		messageJsxPropertiesNoSpreadMultiMemberExpression.Description {
 		test.Fatalf("want the member message, got %q", got)
 	}
-	if messageJsxPropsNoSpreadMultiIdentifier.Description == messageJsxPropsNoSpreadMultiMemberExpression.Description {
+	identifierText := messageJsxPropertiesNoSpreadMultiIdentifier.Description
+	if identifierText == messageJsxPropertiesNoSpreadMultiMemberExpression.Description {
 		test.Fatal("the two messages must differ, or the assertions above cannot separate them")
 	}
 }

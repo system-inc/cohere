@@ -227,8 +227,8 @@ func printMethodValue(path *Path, options *Options, print PrintFunction) Doc {
 	return concatIn(path, parts...)
 }
 
-// canPrintParamsWithoutParens is upstream's canPrintParamsWithoutParens.
-func canPrintParamsWithoutParens(node Node) bool {
+// canPrintParametersWithoutParens is upstream's canPrintParametersWithoutParens.
+func canPrintParametersWithoutParens(node Node) bool {
 	parameters := getFunctionParameters(node)
 	return len(parameters) == 1 &&
 		!node.Truthy("typeParameters") &&
@@ -241,8 +241,8 @@ func canPrintParamsWithoutParens(node Node) bool {
 		!node.Truthy("returnType")
 }
 
-// shouldPrintParamsWithoutParens is upstream's shouldPrintParamsWithoutParens.
-func shouldPrintParamsWithoutParens(path *Path, options *Options) bool {
+// shouldPrintParametersWithoutParens is upstream's shouldPrintParametersWithoutParens.
+func shouldPrintParametersWithoutParens(path *Path, options *Options) bool {
 	arrowParens := settingsOf(options).ArrowParens
 	if arrowParens == "always" {
 		return false
@@ -250,7 +250,7 @@ func shouldPrintParamsWithoutParens(path *Path, options *Options) bool {
 
 	if arrowParens == "avoid" {
 		current := node(path)
-		return canPrintParamsWithoutParens(current)
+		return canPrintParametersWithoutParens(current)
 	}
 
 	// Fallback default; should be unreachable

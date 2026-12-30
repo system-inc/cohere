@@ -106,7 +106,7 @@ var messageMisleadingZeroWidthJoiner = rule.Message{
 // `v` adds a second thing: it gives a class internal structure. `\q{...}` matches a string as a
 // unit, a nested `[...]` is its own class, and `--` and `&&` are set operators. Each of those breaks
 // a run of characters in two, so `/[🇯[A]🇵]/v` is clean where `/[🇯🇵]/u` is not: the two indicators
-// are no longer adjacent. That break is what `regex_syntax.RegexCharBreaker` marks, and honoring it
+// are no longer adjacent. That break is what `regex_syntax.RegexCharacterBreaker` marks, and honoring it
 // is the difference between reproducing upstream and reporting four false positives its corpus
 // names.
 //
@@ -511,7 +511,7 @@ type misleadingCharacter struct {
 // no source of its own.
 func characterSequences(
 	pattern string,
-	elements []regex_syntax.RegexCharElement,
+	elements []regex_syntax.RegexCharacterElement,
 	flags regex_syntax.RegexFlags,
 	source memberSource,
 ) [][]misleadingCharacter {
@@ -548,9 +548,9 @@ func characterSequences(
 
 	for _, element := range elements {
 		switch element.Kind {
-		case regex_syntax.RegexCharBreaker:
+		case regex_syntax.RegexCharacterBreaker:
 			flush()
-		case regex_syntax.RegexCharRange:
+		case regex_syntax.RegexCharacterRange:
 			// The minimum joins the run that was building and closes it; the maximum opens the next
 			// one. Reproducing that shape rather than dropping ranges is what makes
 			// `/[👍-￿]/` report exactly once.
@@ -576,7 +576,7 @@ func characterSequences(
 // returned for both rather than a guess.
 func rangeEndpointBounds(
 	pattern string,
-	element regex_syntax.RegexCharElement,
+	element regex_syntax.RegexCharacterElement,
 	flags regex_syntax.RegexFlags,
 ) (int, int) {
 	start := element.Start

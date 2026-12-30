@@ -132,11 +132,11 @@ func TestAMemberNotWrittenAfterASpreadIsStillLost(test *testing.T) {
 	expectDescriptionSays(test, result, "'years'")
 }
 
-// TestAJsxAttributeWrittenAfterASpreadIsThePropsOwn: an attribute of a plain name after a JSX spread is the prop the
-// component gets, so that member isn't judged. An attribute before the spread, a later spread, `__proto__`, React's
+// TestAJsxAttributeWrittenAfterASpreadIsThePropertiesOwn: an attribute of a plain name after a JSX spread is the prop
+// the component gets, so that member isn't judged. An attribute before the spread, a later spread, `__proto__`, React's
 // `key`, which it never hands on, and children written between the tags clear nothing, and every other member is still
 // judged. In an object literal `key` is a name like any other.
-func TestAJsxAttributeWrittenAfterASpreadIsThePropsOwn(test *testing.T) {
+func TestAJsxAttributeWrittenAfterASpreadIsThePropertiesOwn(test *testing.T) {
 	test.Parallel()
 	keyed := "export interface Keyed {\n\tkey: string;\n}\n" +
 		"export class Lock {\n\tget key(): string {\n\t\treturn 'held';\n\t}\n}\n" +

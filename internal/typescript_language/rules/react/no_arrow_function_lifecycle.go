@@ -339,7 +339,7 @@ var NoArrowFunctionLifecycle = rule.Rule[rule.NoOptions]{
 			bodyText := body
 			bodyEnd := body.End()
 			if body.Kind == ast.KindParenthesizedExpression {
-				bodyText = stylePropObjectUnwrapParentheses(body)
+				bodyText = stylePropertyObjectUnwrapParentheses(body)
 				if bodyText == nil {
 					bodyText = body
 				}

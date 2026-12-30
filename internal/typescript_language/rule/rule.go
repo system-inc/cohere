@@ -278,9 +278,10 @@ type Rule[Options any] struct {
 		asked []byte,
 	) (digest [sha256.Size]byte, isAnswered bool)
 
-	// FindsNothingIn, on a rule the findings cache keeps nothing of, says of a file, from its own text and parse alone,
-	// that the rule finds nothing in it whatever the rest of the program holds. The walk then doesn't hand the rule a
-	// file whose other rules all replay, so the file asks for no checker and none of its nodes are walked (#t6fjv4v).
+	// FindsNothingIn, on a rule the findings cache keeps nothing of, or one whose ProgramFingerprint an edit elsewhere
+	// moves for every file, says of a file, from its own text and parse alone, that the rule finds nothing in it
+	// whatever the rest of the program holds. The walk then doesn't hand the rule a file whose other rules all replay,
+	// so the file asks for no checker and none of its nodes are walked (#t6fjv4v).
 	//
 	// Nothing of the answer is kept, so it can't go stale: it is asked of the file as this run read it. Run declines
 	// every file it is true of, and calls it to, so the two can't come apart.

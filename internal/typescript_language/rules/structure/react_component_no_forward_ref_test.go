@@ -6,7 +6,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-const forwardRefFile = "/repository/source/components/Field.tsx"
+const forwardReferenceFile = "/repository/source/components/Field.tsx"
 
 func TestReactComponentNoForwardRefFires(test *testing.T) {
 	test.Parallel()
@@ -65,8 +65,12 @@ func TestReactComponentNoForwardRefFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test, rule_testing.Run(test, ReactComponentNoForwardReference, forwardRefFile,
-				testCase.sourceText), testCase.wantIds...)
+			rule_testing.ExpectFindings(
+				test,
+				rule_testing.Run(test, ReactComponentNoForwardReference, forwardReferenceFile,
+					testCase.sourceText),
+				testCase.wantIds...,
+			)
 		})
 	}
 }
@@ -130,7 +134,7 @@ func TestReactComponentNoForwardRefStaysSilent(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(
 				test,
-				rule_testing.Run(test, ReactComponentNoForwardReference, forwardRefFile, testCase.sourceText),
+				rule_testing.Run(test, ReactComponentNoForwardReference, forwardReferenceFile, testCase.sourceText),
 			)
 		})
 	}

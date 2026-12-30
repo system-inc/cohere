@@ -105,14 +105,14 @@ func namedPathsMayLeaveTheLocatedProject(location projectLocation, arguments []s
 // every one, checks each owner's paths in a run of its own and reports them as one, with the merged exit code; checked
 // is then true. Otherwise the run goes on in this process.
 //
-// lintConfigFileName is the lint config the command line named, absolute, or empty, and formats is whether the run
-// formats, as checkDiscoveredProjects reads them. flags are the run's arguments less its paths, each owner's run
+// lintConfigurationFileName is the lint config the command line named, absolute, or empty, and formats is whether the
+// run formats, as checkDiscoveredProjects reads them. flags are the run's arguments less its paths, each owner's run
 // getting them and its own paths after them, and arguments are the paths as they were typed.
 func checkNamedPathOwners(
 	invocation *cohereInvocation,
 	location projectLocation,
 	workingDirectory string,
-	lintConfigFileName string,
+	lintConfigurationFileName string,
 	formats bool,
 	flags []string,
 	arguments []string,
@@ -204,7 +204,7 @@ func checkNamedPathOwners(
 	for index, label := range runLabels(routed.Projects) {
 		routed.NamedPaths[label] = routedPaths[index]
 	}
-	exitCode := runProjects(invocation, routed, childArguments(flags, lintConfigFileName, false),
+	exitCode := runProjects(invocation, routed, childArguments(flags, lintConfigurationFileName, false),
 		location.ArgumentBase, invocation.streams.output)
 	if everyPathOutside {
 		return exitCode, true, namedPathsOutsideEveryProgramError(found.Root, location.ArgumentBase, outside)

@@ -20,6 +20,8 @@ const (
 	baseMarkerPath          = "source/foundation/module/BaseModule.ts"
 	baseMarker              = "export class BaseModule {}\n"
 	baseModulesPath         = "source/modules/Modules.ts"
+	newerBaseMarkerPath     = "source/module/BaseModule.ts"
+	newerBaseWorkerPath     = "source/worker/BaseWorkerRuntime.ts"
 	structureMarkerPath     = "source/services/network/NetworkService.ts"
 	structureComponentsPath = "source/components/Button.tsx"
 	structureThemePath      = "source/theme/Theme.ts"
@@ -59,6 +61,20 @@ func baseTree(extra map[string]string) map[string]string {
 	files := map[string]string{
 		baseMarkerPath:  baseMarker,
 		baseModulesPath: "export const modules = 1;\n",
+	}
+	for name, contents := range extra {
+		files[name] = contents
+	}
+	return files
+}
+
+// newerBaseTree is the repository of a Base with no foundation folder: BaseModule, a file in its modules layer and one
+// in its worker folder, which makes each directory, with whatever else the case adds.
+func newerBaseTree(extra map[string]string) map[string]string {
+	files := map[string]string{
+		newerBaseMarkerPath: baseMarker,
+		baseModulesPath:     "export const modules = 1;\n",
+		newerBaseWorkerPath: "export class BaseWorkerRuntime {}\n",
 	}
 	for name, contents := range extra {
 		files[name] = contents
@@ -157,6 +173,59 @@ func TestBasesOwnRepositoryIsRecognizedByItsMarkerAndDirectory(test *testing.T) 
 		"source/modules is a directory, and Cohere.ts names none"
 	if account := detection.Account(); account != want {
 		test.Errorf("the account reads %q, want %q", account, want)
+	}
+}
+
+// A Base with no foundation folder is recognized by the same class in source/module, with its modules layer and its
+// worker folder beside it, and takes the same set, with a Cohere.ts naming no `extends` and with none.
+func TestABaseWithNoFoundationFolderIsRecognizedToo(test *testing.T) {
+	test.Parallel()
+	for why, settings := range map[string]string{
+		"Cohere.ts names none":  typeScriptSettings("{}"),
+		"there is no Cohere.ts": "",
+	} {
+		files := newerBaseTree(nil)
+		if settings != "" {
+			files[settings_file.FileName] = settings
+		}
+		detection, layers := ownDetection(test, written_project.Files(test, files))
+		if detection.Found == nil || detection.Found.Recognition.Marker != newerBaseMarkerPath {
+			test.Fatalf("%s: a Base with no foundation folder was not recognized: %+v", why, detection.Found)
+		}
+		want := []string{"cohere:system-inc/base-library"}
+		if extended := layers[len(layers)-1].Extended; !slices.Equal(extended, want) {
+			test.Errorf("%s: the repository extends %v, want %v", why, extended, want)
+		}
+		wantAccount := "extends cohere:system-inc/base-library, since " + newerBaseMarkerPath + " exports BaseModule " +
+			"and source/modules and source/worker are directories, and " + why
+		if account := detection.Account(); account != wantAccount {
+			test.Errorf("%s: the account reads %q, want %q", why, account, wantAccount)
+		}
+	}
+}
+
+// Somebody else's framework may keep a BaseModule in source/module beside a source/modules, so without Base's worker
+// folder, or with a BaseModule that is no class, the tree is not Base's repository.
+func TestSomebodyElsesBaseModuleIsNotBasesRepository(test *testing.T) {
+	test.Parallel()
+	for name, files := range map[string]map[string]string{
+		"source/worker missing": {
+			newerBaseMarkerPath: baseMarker,
+			baseModulesPath:     "export const modules = 1;\n",
+		},
+		"source/modules missing": {
+			newerBaseMarkerPath: baseMarker,
+			newerBaseWorkerPath: "export class BaseWorkerRuntime {}\n",
+		},
+		"BaseModule an interface": newerBaseTree(map[string]string{
+			newerBaseMarkerPath: "export interface BaseModule {\n    name: string;\n}\n",
+		}),
+	} {
+		files[settings_file.FileName] = typeScriptSettings("{}")
+		root := written_project.Files(test, files)
+		if detection, _ := ownDetection(test, root); detection.Found != nil {
+			test.Errorf("%s: the tree was recognized as %+v", name, detection.Found)
+		}
 	}
 }
 
@@ -542,6 +611,7 @@ func TestAWrittenSetIsNeverOverriddenByTheLibrarysOwnRow(test *testing.T) {
 	}{
 		"nexus":         {files: map[string]string{nexusMarkerPath: nexusModule}},
 		"Base":          {files: baseTree(nil)},
+		"newer Base":    {files: newerBaseTree(nil)},
 		"Structure":     {files: structureTree(nil)},
 		"nexus-project": {files: map[string]string{"tsconfig.json": nexusProjectMount}, nested: nexusProjectDirectory},
 	} {
@@ -589,6 +659,7 @@ func TestTheMarkersAndDirectoriesAreTreeInputsAndNoneIsASource(test *testing.T) 
 	test.Parallel()
 	for name, files := range map[string]map[string]string{
 		"Base":              baseTree(map[string]string{settings_file.FileName: typeScriptSettings("{}")}),
+		"newer Base":        newerBaseTree(map[string]string{settings_file.FileName: typeScriptSettings("{}")}),
 		"Structure":         structureTree(map[string]string{settings_file.FileName: typeScriptSettings("{}")}),
 		"no library":        {settings_file.FileName: typeScriptSettings("{}")},
 		"no settings":       baseTree(nil),
@@ -606,6 +677,12 @@ func TestTheMarkersAndDirectoriesAreTreeInputsAndNoneIsASource(test *testing.T) 
 			)
 		}
 		if name != "nexus" && name != "Base" && name != "no settings" {
+			want = append(want,
+				filepath.Join(root, filepath.FromSlash(newerBaseMarkerPath)),
+				filepath.Join(root, "source", "worker"),
+			)
+		}
+		if name != "nexus" && name != "Base" && name != "no settings" && name != "newer Base" {
 			want = append(want,
 				filepath.Join(root, filepath.FromSlash(structureMarkerPath)),
 				filepath.Join(root, "source", "components"),
@@ -625,10 +702,10 @@ func TestTheMarkersAndDirectoriesAreTreeInputsAndNoneIsASource(test *testing.T) 
 }
 
 // Each row's outcome is its own, so a cache keyed on it never replays one row's verdict for another's: nexus's own
-// repository and a project reaching nexus through @nexus name one library and read apart.
+// repository and a project reaching nexus through @nexus name one library and read apart, and so do the two places a
+// Base keeps its BaseModule.
 func TestEachRowsOutcomeIsItsOwn(test *testing.T) {
 	test.Parallel()
-	stable := func(path string) string { return filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path) }
 	outcomes := map[string]string{}
 	for name, testCase := range map[string]struct {
 		files  map[string]string
@@ -636,6 +713,7 @@ func TestEachRowsOutcomeIsItsOwn(test *testing.T) {
 	}{
 		"nexus marker":     {files: map[string]string{nexusMarkerPath: nexusModule}},
 		"Base marker":      {files: baseTree(nil)},
+		"newer Base":       {files: newerBaseTree(nil)},
 		"Structure marker": {files: structureTree(nil)},
 		"nexus-project": {
 			files:  map[string]string{"tsconfig.json": nexusProjectMount},
@@ -652,7 +730,7 @@ func TestEachRowsOutcomeIsItsOwn(test *testing.T) {
 			typeScriptSettings("{}")
 		root := written_project.Files(test, testCase.files)
 		detection, _ := detectionAt(test, root, testCase.nested)
-		outcome := detection.Outcome(stable)
+		outcome := detection.Outcome(func(path string) string { return relativeTo(test, root, path) })
 		for other, otherOutcome := range outcomes {
 			if otherOutcome == outcome {
 				test.Errorf("%s and %s read alike, %q", name, other, outcome)
@@ -662,9 +740,9 @@ func TestEachRowsOutcomeIsItsOwn(test *testing.T) {
 	}
 	if !strings.HasPrefix(outcomes["nexus marker"], "nexus marker ") ||
 		outcomes["nexus-project"] != "nexus-project alias @nexus-project/* libraries/nexus-project" ||
-		outcomes["nexus paths"] != "nexus capabilities/Capability.ts" ||
-		outcomes["Structure marker"] != "Structure marker network/NetworkService.ts" ||
-		outcomes["Structure paths"] != "Structure network/NetworkService.ts" {
+		outcomes["nexus paths"] != "nexus nexus/source/capabilities/Capability.ts" ||
+		outcomes["Structure marker"] != "Structure marker "+structureMarkerPath ||
+		outcomes["Structure paths"] != "Structure "+structureModulePath {
 		test.Errorf("the outcomes read %v", outcomes)
 	}
 }

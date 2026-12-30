@@ -163,7 +163,7 @@ var spellingsExternals = map[string]externalName{
 	"internal/format/css/tokenize.go:charCodeAt": {reason: javaScriptMethod, spelling: "charCodeAt"},
 	"internal/format/css/tokenize.go:isVarFunctionNode": {reason: cssVariable, spelling: "var",
 		note: "isVariableFunctionNode is whether a value calls CSS's var()."},
-	"internal/format/css/tokenize.go:propTypeEntry": {reason: reactPropTypes, spelling: "propTypes",
+	"internal/format/css/tokenize.go:propTypeEntry": {reason: reactPropertyTypes, spelling: "propTypes",
 		note: "Upstream reads it from a component's propTypes."},
 	"internal/format/css/tokenize.go:messageUnexpectedVar": {reason: javaScriptVariable, spelling: "var",
 		note: "messageUnexpectedVariable is upstream's unexpectedVar message: a `var` declaration."},

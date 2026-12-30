@@ -54,7 +54,7 @@ func createWrapper(program *Program, selection *selection, targs []types.Type) *
 			selection.selectionType,
 		))
 	}
-	name, sig := maybeInstance(object.Name(), selectionSignature, targs)
+	name, signature := maybeInstance(object.Name(), selectionSignature, targs)
 
 	var description string
 	if selection.kind == types.MethodExpr {
@@ -70,7 +70,7 @@ func createWrapper(program *Program, selection *selection, targs []types.Type) *
 		name:      name,
 		method:    selection,
 		object:    object,
-		Signature: sig,
+		Signature: signature,
 		Synthetic: description,
 		Program:   program,
 		position:  object.Pos(),
@@ -82,20 +82,20 @@ func createWrapper(program *Program, selection *selection, targs []types.Type) *
 	}
 }
 
-// maybeInstance returns name and sig instantiated to reflect any type arguments in targs.
-func maybeInstance(name string, sig *types.Signature, targs []types.Type) (string, *types.Signature) {
-	instanceName, instanceSignature := name, sig
+// maybeInstance returns name and signature instantiated to reflect any type arguments in targs.
+func maybeInstance(name string, signature *types.Signature, targs []types.Type) (string, *types.Signature) {
+	instanceName, instanceSignature := name, signature
 	if len(targs) > 0 {
 		instanceName = fmt.Sprintf("%s%s", name, targstr(targs))
-		instSig, instantiateError := types.Instantiate(nil, sig, targs, false)
+		instSignature, instantiateError := types.Instantiate(nil, signature, targs, false)
 		if instantiateError != nil {
 			// Invariant: with validate false, go/types documents that Instantiate never returns an error.
 			panic(instantiateError)
 		}
-		instantiated, isSignature := instSig.(*types.Signature)
+		instantiated, isSignature := instSignature.(*types.Signature)
 		if !isSignature {
 			// Invariant: types.Instantiate of a *types.Signature returns a *types.Signature.
-			panic(fmt.Sprintf("maybeInstance: instance %s of %s is not a signature", instSig, sig))
+			panic(fmt.Sprintf("maybeInstance: instance %s of %s is not a signature", instSignature, signature))
 		}
 		instanceSignature = instantiated
 	}
@@ -108,7 +108,7 @@ func maybeInstance(name string, sig *types.Signature, targs []types.Type) (strin
 func createParameters(function *Function, start int) {
 	tparams := function.Signature.Params()
 	for index, length := start, tparams.Len(); index < length; index++ {
-		function.addParamVariable(tparams.At(index), nil)
+		function.addParameterVariable(tparams.At(index), nil)
 	}
 }
 
@@ -143,13 +143,13 @@ func createBound(program *Program, object *types.Func, targs []types.Type) *Func
 		// Invariant: go/types gives every *types.Func a *types.Signature as its type.
 		panic(fmt.Sprintf("createBound: method %s has type %s, not a signature", object, object.Type()))
 	}
-	name, sig := maybeInstance(object.Name(), methodSignature, targs)
+	name, signature := maybeInstance(object.Name(), methodSignature, targs)
 
 	/* bound method wrapper */
 	function := &Function{
 		name:      name + "$bound",
 		object:    object,
-		Signature: changeReceiver(sig, nil), // drop receiver
+		Signature: changeReceiver(signature, nil), // drop receiver
 		Synthetic: description,
 		Program:   program,
 		position:  object.Pos(),

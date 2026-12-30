@@ -23,7 +23,7 @@ var nonCallableTraceMap = func() map[string]*reference.TraceMap {
 	return traceMap
 }()
 
-// NoObjCalls flags calling or constructing a global namespace object, following ESLint's rule of the
+// NoObjectCalls flags calling or constructing a global namespace object, following ESLint's rule of the
 // same name.
 //
 //	valid:   let area = r => 2 * Math.PI * r * r;
@@ -61,7 +61,7 @@ var nonCallableTraceMap = func() map[string]*reference.TraceMap {
 // naming both when it does not (`j()` calling JSON). A callee with no name of its own,
 // `(a ? JSON : b)()`, is the second kind. One call reaching two of them, `(a ? JSON : Math)()`,
 // reports twice, once for each.
-var NoObjCalls = rule.Rule[rule.NoOptions]{
+var NoObjectCalls = rule.Rule[rule.NoOptions]{
 	Name: "no-obj-calls",
 
 	// A local that shares a global's spelling is told apart from the global by asking where its

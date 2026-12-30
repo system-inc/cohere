@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// forbidDomPropsMessage builds the finding for one forbidden prop.
+// forbidDomPropertiesMessage builds the finding for one forbidden prop.
 //
 // Upstream carries one message id and one interpolated slot, plus an escape hatch: an entry may
 // supply its own `message`, in which case the finding carries that text and no message id at all.
@@ -20,7 +20,7 @@ import (
 // branch keeps the id and swaps only the text. That is a deliberate divergence in the shape of the
 // report rather than in the decision: the same inputs report, with the same text, and the id stays
 // assertable. Recorded here because a reader comparing to upstream will see the difference.
-func forbidDomPropsMessage(property string, custom string) rule.Message {
+func forbidDomPropertiesMessage(property string, custom string) rule.Message {
 	if custom != "" {
 		return rule.Message{Id: "propIsForbidden", Description: custom}
 	}
@@ -30,20 +30,20 @@ func forbidDomPropsMessage(property string, custom string) rule.Message {
 	}
 }
 
-// ForbidDomPropsOptions is the decoded option object.
+// ForbidDomPropertiesOptions is the decoded option object.
 //
 // One property, `forbid`, whose items are a union of a bare string and an object. The union is why
 // this needs a hand-rolled decoder rather than `rule.DecodeOptionsInto`.
-type ForbidDomPropsOptions struct {
+type ForbidDomPropertiesOptions struct {
 	// Forbid is the list of prop names to reject on DOM nodes.
 	//
 	// Order matters and later entries win. Upstream builds a lookup keyed by prop name and assigns
 	// into it in list order, so a name written twice keeps the last entry's restrictions. Measured.
-	Forbid []ForbidDomPropsEntry
+	Forbid []ForbidDomPropertiesEntry
 }
 
-// ForbidDomPropsEntry is one prop on the forbidden list.
-type ForbidDomPropsEntry struct {
+// ForbidDomPropertiesEntry is one prop on the forbidden list.
+type ForbidDomPropertiesEntry struct {
 	// PropertyName is the attribute name to reject, matched exactly.
 	PropertyName string `json:"PropName"`
 
@@ -67,19 +67,19 @@ type ForbidDomPropsEntry struct {
 	Message string
 }
 
-// forbidDomPropsWireEntry decodes the object arm of the schema's union.
-type forbidDomPropsWireEntry struct {
+// forbidDomPropertiesWireEntry decodes the object arm of the schema's union.
+type forbidDomPropertiesWireEntry struct {
 	PropertyName  string    `json:"propName"`
 	DisallowedFor *[]string `json:"disallowedFor"`
 	Message       string    `json:"message"`
 }
 
-// forbidDomPropsWireOptions is the JSON shape.
-type forbidDomPropsWireOptions struct {
+// forbidDomPropertiesWireOptions is the JSON shape.
+type forbidDomPropertiesWireOptions struct {
 	Forbid []json.RawMessage `json:"forbid"`
 }
 
-// DecodeForbidDomPropsOptions turns the configured JSON into the struct the rule reads.
+// DecodeForbidDomPropertiesOptions turns the configured JSON into the struct the rule reads.
 //
 // Exported so fixtures drive the same path the config drives, which is what puts the union handling
 // and the empty-list distinction under test rather than assumed.
@@ -89,13 +89,13 @@ type forbidDomPropsWireOptions struct {
 // nothing, which is upstream's behaviour with no options: it reads the configured list or a shared
 // empty default. That is the safe direction for this rule, since the whole judgment is supplied by
 // the config.
-func DecodeForbidDomPropsOptions(raw []byte) (ForbidDomPropsOptions, error) {
-	options := ForbidDomPropsOptions{}
+func DecodeForbidDomPropertiesOptions(raw []byte) (ForbidDomPropertiesOptions, error) {
+	options := ForbidDomPropertiesOptions{}
 	if len(raw) == 0 {
 		return options, nil
 	}
 
-	var wire forbidDomPropsWireOptions
+	var wire forbidDomPropertiesWireOptions
 	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &wire); unmarshalOptionsError != nil {
 		return options, unmarshalOptionsError
 	}
@@ -103,16 +103,16 @@ func DecodeForbidDomPropsOptions(raw []byte) (ForbidDomPropsOptions, error) {
 	for _, item := range wire.Forbid {
 		var asString string
 		if decodeError := json.Unmarshal(item, &asString); decodeError == nil {
-			options.Forbid = append(options.Forbid, ForbidDomPropsEntry{PropertyName: asString})
+			options.Forbid = append(options.Forbid, ForbidDomPropertiesEntry{PropertyName: asString})
 			continue
 		}
 		// Lenient on purpose: eslint-plugin-react 7.37.5's schema leaves a forbid entry object open (no
 		// `additionalProperties`), so ESLint loads `{"propName": "id", "extra": 1}` and so must this.
-		var asObject forbidDomPropsWireEntry
+		var asObject forbidDomPropertiesWireEntry
 		if decodeError := json.Unmarshal(item, &asObject); decodeError != nil {
 			return options, fmt.Errorf("decoding a forbid entry: %w", decodeError)
 		}
-		entry := ForbidDomPropsEntry{
+		entry := ForbidDomPropertiesEntry{
 			PropertyName: asObject.PropertyName,
 			Message:      asObject.Message,
 		}
@@ -128,7 +128,7 @@ func DecodeForbidDomPropsOptions(raw []byte) (ForbidDomPropsOptions, error) {
 	return options, nil
 }
 
-// forbidDomPropsIsDomNodeName reports whether a JSX tag name is a DOM node rather than a component.
+// forbidDomPropertiesIsDomNodeName reports whether a JSX tag name is a DOM node rather than a component.
 //
 // Upstream's test is `tag[0] !== tag[0].toUpperCase()`, which asks whether the first character
 // changes under upper-casing rather than whether it is lowercase. The difference shows on a
@@ -141,7 +141,7 @@ func DecodeForbidDomPropsOptions(raw []byte) (ForbidDomPropsOptions, error) {
 //
 // This is deliberately not `jsx.IsIntrinsicElementNamed`, which asks whether a tag is one specific
 // named element. The question here is the general one, and no shelf helper asks it.
-func forbidDomPropsIsDomNodeName(name string) bool {
+func forbidDomPropertiesIsDomNodeName(name string) bool {
 	if name == "" {
 		return false
 	}
@@ -155,11 +155,11 @@ func forbidDomPropsIsDomNodeName(name string) bool {
 	return first != upper
 }
 
-// forbidDomPropsIsForbidden reports whether one prop on one tag is on the list.
+// forbidDomPropertiesIsForbidden reports whether one prop on one tag is on the list.
 //
 // Upstream's two-part test: the prop must be on the list at all, and either the entry names no tag
 // restriction or the tag must be among the named ones.
-func forbidDomPropsIsForbidden(entry ForbidDomPropsEntry, tagName string) bool {
+func forbidDomPropertiesIsForbidden(entry ForbidDomPropertiesEntry, tagName string) bool {
 	if !entry.DisallowedForWasGiven {
 		return true
 	}
@@ -219,15 +219,15 @@ func forbidDomPropsIsForbidden(entry ForbidDomPropsEntry, tagName string) bool {
 //
 // Three siblings in this package gate on `.tsx` and `.jsx`, which is oxc residue rather than
 // upstream behaviour. This rule is ported from the authority, which has no such gate.
-var ForbidDomProperties = rule.Rule[ForbidDomPropsOptions]{
+var ForbidDomProperties = rule.Rule[ForbidDomPropertiesOptions]{
 	Name: "react/forbid-dom-props",
 
-	Run: func(ruleContext rule.Context, options rule.Given[ForbidDomPropsOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[ForbidDomPropertiesOptions]) rule.Listeners {
 		settings, _ := options.Read()
 
 		// Assignment in list order reproduces upstream's map construction, so a repeated prop name
 		// keeps the last entry.
-		forbidden := make(map[string]ForbidDomPropsEntry, len(settings.Forbid))
+		forbidden := make(map[string]ForbidDomPropertiesEntry, len(settings.Forbid))
 		for _, entry := range settings.Forbid {
 			forbidden[entry.PropertyName] = entry
 		}
@@ -255,18 +255,18 @@ var ForbidDomProperties = rule.Rule[ForbidDomPropsOptions]{
 					return
 				}
 				tag := tagName.Text()
-				if !forbidDomPropsIsDomNodeName(tag) {
+				if !forbidDomPropertiesIsDomNodeName(tag) {
 					return
 				}
 
 				entry, listed := forbidden[attributeName]
-				if !listed || !forbidDomPropsIsForbidden(entry, tag) {
+				if !listed || !forbidDomPropertiesIsForbidden(entry, tag) {
 					return
 				}
 
 				// Upstream reports on the whole attribute, so the span covers the name and any
 				// value together.
-				ruleContext.ReportNode(node, forbidDomPropsMessage(attributeName, entry.Message))
+				ruleContext.ReportNode(node, forbidDomPropertiesMessage(attributeName, entry.Message))
 			},
 		}
 	},

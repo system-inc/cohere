@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // TestFormattingIsHeldOnlyForCodeItParts gives a formatter that writes what a row says, for a file whose comment
@@ -123,5 +124,25 @@ func TestAFindingOfARuleWithoutTypesIsTheRelintersToSay(test *testing.T) {
 				test.Errorf("held: %v, though the relinter found %v", holdingError, asked)
 			}
 		})
+	}
+}
+
+// TestAFixOneProgramHoldsIsHeldOfEveryProgram: two runtimes that lint a file may silence different code in it, so one
+// may hold a fix the other would make. The finding is one, and says why it is held whichever walked first.
+func TestAFixOneProgramHoldsIsHeldOfEveryProgram(test *testing.T) {
+	test.Parallel()
+	free := rule.Diagnostic{RuleName: "test-moves", Fixes: []rule.Fix{{Text: "moved"}}}
+	held := rule.Diagnostic{RuleName: "test-moves", WouldPart: "the fix would move the code"}
+	walkOf := func(name string, finding rule.Diagnostic) runtimeLint {
+		return runtimeLint{name: name, result: program.Result{Diagnostics: []rule.Diagnostic{finding}}}
+	}
+	for name, lints := range map[string][]runtimeLint{
+		"held first":  {walkOf("Node", held), walkOf("Browser", free)},
+		"held second": {walkOf("Node", free), walkOf("Browser", held)},
+	} {
+		merged := mergeLint(program.Result{}, nil, lints).result.Diagnostics
+		if len(merged) != 1 || heldByWalk(merged[0]).Reason != held.WouldPart || len(merged[0].Fixes) > 0 {
+			test.Errorf("%s: the merged findings are %+v", name, merged)
+		}
 	}
 }

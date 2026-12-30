@@ -23,10 +23,11 @@ import (
 // type because of what a rule asked at the node, on the file or in the rule before (#yt7tswg).
 func TestEachCallIntoARuleHasTheWholeAllowance(test *testing.T) {
 	test.Parallel()
+	graph := allowanceProject(test)
 	asked := 0
 	require := func(ruleContext rule.Context, index int) {
 		asked++
-		if isAny(ruleContext.TypeChecker, costlyTypes(ruleContext.SourceFile)[index]) {
+		if isAny(ruleContext.TypeChecker, costlyTypes(graph, ruleContext.SourceFile)[index]) {
 			test.Errorf("a rule was answered `any` for %s", placeOf(ruleContext.SourceFile, index))
 		}
 	}
@@ -35,7 +36,7 @@ func TestEachCallIntoARuleHasTheWholeAllowance(test *testing.T) {
 			Name:             "test/asks-in-its-run",
 			NeedsTypeChecker: true,
 			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
-				if len(costlyTypes(ruleContext.SourceFile)) > 0 {
+				if len(costlyTypes(graph, ruleContext.SourceFile)) > 0 {
 					require(ruleContext, 0)
 					require(ruleContext, 1)
 				}
@@ -48,14 +49,13 @@ func TestEachCallIntoARuleHasTheWholeAllowance(test *testing.T) {
 			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 				next := 0
 				return rule.Listeners{ast.KindTypeAliasDeclaration: func(node *ast.Node) {
-					if strings.HasPrefix(node.Name().Text(), "Costly") {
+					if strings.HasPrefix(node.Name().Text(), "Beside") {
 						require(ruleContext, next)
 						next++
 					}
 				}}
 			},
 		})
-	graph := allowanceProject(test)
 	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rules)
 	if walkError != nil {
 		test.Fatal(walkError)
@@ -76,7 +76,7 @@ func TestEachFileOfASharedReadHasTheWholeAllowance(test *testing.T) {
 		Files: graph.ProjectFiles(),
 		NewReader: func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 			return func(sourceFile *ast.SourceFile) {
-				for index, node := range costlyTypes(sourceFile)[:min(2, len(costlyTypes(sourceFile)))] {
+				for index, node := range costlyTypes(graph, sourceFile)[:min(2, len(costlyTypes(graph, sourceFile)))] {
 					read++
 					if isAny(typeChecker, node) {
 						test.Errorf("a reader was answered `any` for %s", placeOf(sourceFile, index))
@@ -90,7 +90,7 @@ func TestEachFileOfASharedReadHasTheWholeAllowance(test *testing.T) {
 			Name:             "test/reads-each-file",
 			NeedsTypeChecker: true,
 			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
-				nodes := costlyTypes(ruleContext.SourceFile)
+				nodes := costlyTypes(graph, ruleContext.SourceFile)
 				if len(nodes) == 0 {
 					return nil
 				}
@@ -117,12 +117,13 @@ func TestARuleWhoseTypesRunOutEndsOnThatFile(test *testing.T) {
 	graph := allowanceProject(test)
 	heardAfter := false
 	message := func(words string) rule.Message { return rule.Message{Id: words, Description: words} }
-	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rule_testing.EntriesOf(test,
+	files := []*ast.SourceFile{allowanceFile(test, graph, "first.ts"), allowanceFile(test, graph, "second.ts")}
+	result, walkError := graph.Walk(context.Background(), files, rule_testing.EntriesOf(test,
 		rule.Rule[rule.NoOptions]{
 			Name:             "test/asks-for-everything",
 			NeedsTypeChecker: true,
 			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
-				nodes := costlyTypes(ruleContext.SourceFile)
+				nodes := costlyTypes(graph, ruleContext.SourceFile)
 				isFirst := strings.HasSuffix(ruleContext.SourceFile.FileName().AsString(), "/first.ts")
 				return rule.Listeners{
 					ast.KindImportDeclaration: func(node *ast.Node) {
@@ -169,7 +170,7 @@ func TestASharedReadWhoseTypesRunOutEndsEachRuleThatWaits(test *testing.T) {
 		Files: graph.ProjectFiles(),
 		NewReader: func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 			return func(sourceFile *ast.SourceFile) {
-				for _, node := range costlyTypes(sourceFile) {
+				for _, node := range costlyTypes(graph, sourceFile) {
 					isAny(typeChecker, node)
 				}
 				askForAnExpression(typeChecker, sourceFile)
@@ -206,8 +207,8 @@ func TestASharedReadWhoseTypesRunOutEndsEachRuleThatWaits(test *testing.T) {
 // one that has the checker start its count again.
 func TestARuleEndsHoweverTheCheckerGaveUp(test *testing.T) {
 	test.Parallel()
-	everyCostlyType := func(ruleContext rule.Context, _ *program.Graph) {
-		for _, node := range costlyTypes(ruleContext.SourceFile) {
+	everyCostlyType := func(ruleContext rule.Context, graph *program.Graph) {
+		for _, node := range costlyTypes(graph, ruleContext.SourceFile) {
 			isAny(ruleContext.TypeChecker, node)
 		}
 	}
@@ -267,9 +268,9 @@ func TestARuleEndsHoweverTheCheckerGaveUp(test *testing.T) {
 	}
 }
 
-// A rule ends when it asks for the type of a reference in a body too large to follow, which the checker answers with
-// `any`. No check comes before this walk, so the rule is the first to ask.
-func TestARuleEndsInABodyTooLargeToFollow(test *testing.T) {
+// A reference in a body too large to follow is one the checker answers with `any`, and says so once, in the check the
+// file is given before its rules. So a rule that reads types is stopped on the file, and is never told the `any`.
+func TestARuleIsStoppedOnAFileWithABodyTooLargeToFollow(test *testing.T) {
 	test.Parallel()
 	const branches = 2500
 	text := "export function long(flags: readonly boolean[], value: string | number): string | number {\n" +
@@ -281,24 +282,23 @@ func TestARuleEndsInABodyTooLargeToFollow(test *testing.T) {
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
-	wasAny := false
+	wasAsked := false
 	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rule_testing.EntriesOf(test,
 		rule.Rule[rule.NoOptions]{
 			Name:             "test/asks-what-is-returned",
 			NeedsTypeChecker: true,
-			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
-				return rule.Listeners{ast.KindReturnStatement: func(node *ast.Node) {
-					returned := ruleContext.TypeChecker.GetTypeAtLocation(node.Expression())
-					wasAny = returned.Flags()&checker.TypeFlagsAny != 0
-				}}
+			Run: func(rule.Context, rule.Given[rule.NoOptions]) rule.Listeners {
+				wasAsked = true
+				return nil
 			},
 		}))
 	if walkError != nil {
 		test.Fatal(walkError)
 	}
 	crashes := result.Coverage.RulesCrashed
-	if !wasAny || len(crashes) != 1 || !errors.Is(crashes[0].Cause, rule.ErrorTypesRanOut) {
-		test.Errorf("the rule was answered `any`: %t, and the walk ended rules at %v, want the one", wasAny, crashes)
+	if wasAsked || len(crashes) != 1 || !errors.Is(crashes[0].Cause, rule.ErrorTypesRanOut) {
+		test.Errorf("the rule ran: %t, and the walk ended rules at %v, want it stopped before it ran", wasAsked,
+			crashes)
 	}
 }
 
@@ -312,7 +312,7 @@ func TestASecondRuleWhoseTypesRunOutEndsToo(test *testing.T) {
 			Name:             name,
 			NeedsTypeChecker: true,
 			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
-				for _, node := range costlyTypes(allowanceFile(test, graph, file)) {
+				for _, node := range costlyTypes(graph, allowanceFile(test, graph, file)) {
 					isAny(ruleContext.TypeChecker, node)
 				}
 				askForAnExpression(ruleContext.TypeChecker, ruleContext.SourceFile)
@@ -338,7 +338,7 @@ func TestARuleWhoseTypesRunOutAfterAReadsDidEndsToo(test *testing.T) {
 	graph := allowanceProject(test)
 	first, second := allowanceFile(test, graph, "first.ts"), allowanceFile(test, graph, "second.ts")
 	spend := func(typeChecker *checker.Checker, sourceFile *ast.SourceFile) {
-		for _, node := range costlyTypes(sourceFile) {
+		for _, node := range costlyTypes(graph, sourceFile) {
 			isAny(typeChecker, node)
 		}
 		askForAnExpression(typeChecker, sourceFile)
@@ -380,7 +380,7 @@ func TestManyDearQuestionsInOneCallAreNotOneThatRanOut(test *testing.T) {
 			Name:             "test/asks-in-turn",
 			NeedsTypeChecker: true,
 			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
-				for index, node := range costlyTypes(ruleContext.SourceFile) {
+				for index, node := range costlyTypes(graph, ruleContext.SourceFile) {
 					if isAny(ruleContext.TypeChecker, node) {
 						test.Errorf("a rule was answered `any` for %s", placeOf(ruleContext.SourceFile, index))
 					}
@@ -446,9 +446,9 @@ func TestAReadAskedForBeforeTheWalkHasTheAllowanceToo(test *testing.T) {
 				Files: graph.ProjectFiles(),
 				NewReader: func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 					return func(sourceFile *ast.SourceFile) {
-						nodes := costlyTypes(sourceFile)
+						nodes := costlyTypes(graph, sourceFile)
 						if sourceFile == grown {
-							nodes = costlyTypes(first)[2:]
+							nodes = costlyTypes(graph, first)[2:]
 						}
 						for index, node := range nodes[:min(row.each, len(nodes))] {
 							if isAny(typeChecker, node) && !row.ends {

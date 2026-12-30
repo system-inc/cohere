@@ -427,8 +427,10 @@ func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint)
 				if !slices.Contains(findings[index].runtimes, walked.name) {
 					findings[index].runtimes = append(findings[index].runtimes, walked.name)
 				}
-				// One program found the code parted from its comment, and what it says to do is what keeps the code.
-				if findings[index].diagnostic.Parted == "" && diagnostic.Parted != "" {
+				// One program found the code parted from its comment, or that the fix would part them, and what it says
+				// is what keeps the code.
+				if findings[index].diagnostic.Parted == "" && diagnostic.Parted != "" ||
+					heldByWalk(findings[index].diagnostic) == (fixHeld{}) && heldByWalk(diagnostic) != (fixHeld{}) {
 					findings[index].diagnostic = diagnostic
 				}
 				continue

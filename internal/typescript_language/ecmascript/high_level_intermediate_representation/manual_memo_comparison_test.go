@@ -105,7 +105,7 @@ func TestCompareManualMemoDependenciesWithdrawsTheRuleForRefs(test *testing.T) {
 		ManualMemoDependency{Root: root, Path: path("ref", "current", "x")},
 		ManualMemoDependency{Root: root, Path: path("ref")},
 	)
-	if referenceCase != CompareDependencyRefAccessDifference {
+	if referenceCase != CompareDependencyReferenceAccessDifference {
 		test.Errorf("a deeper inferred path through `current` returned %v, want a ref-access "+
 			"difference; a prefix match through a ref proves nothing", referenceCase)
 	}
@@ -201,7 +201,7 @@ func TestMergeCompareDependencyResultsTakesTheMostSpecific(test *testing.T) {
 		CompareDependencyRootDifference,
 		CompareDependencyPathDifference,
 		CompareDependencySubpath,
-		CompareDependencyRefAccessDifference,
+		CompareDependencyReferenceAccessDifference,
 	}
 	for _, first := range results {
 		for _, second := range results {

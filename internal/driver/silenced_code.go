@@ -57,6 +57,18 @@ func (silenced *silencedCode) keep(fileName string, text string, found []program
 	}
 }
 
+// covered is what is silenced in a text of a file where asked is what a relinter found there: that, and where the walk
+// found rules that need types silenced, their code as in has it.
+func (silenced *silencedCode) covered(
+	fileName string, sourceFile *ast.SourceFile, asked []program.SilencedFinding,
+) []program.SilencedFinding {
+	if !silenced.has(fileName) || !slices.ContainsFunc(silenced.walked[filepath.Clean(fileName)].Findings,
+		func(finding program.SilencedFinding) bool { return silenced.typed[finding.RuleName] }) {
+		return asked
+	}
+	return silenced.in(fileName, sourceFile, moved_code.LayoutOf(sourceFile))
+}
+
 // in is what is silenced in a text of a file. No relinter asks a rule that needs types, so what the walk found of those
 // is looked for on the line its comment covers now.
 func (silenced *silencedCode) in(

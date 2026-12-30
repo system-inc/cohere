@@ -226,7 +226,7 @@ func TestTheSecondOptionElementReachesTheRule(test *testing.T) {
 				{"control", testCase.control, testCase.controlCount},
 				{"treatment", testCase.treatment, testCase.treatmentCount},
 			} {
-				bound, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+				bound, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 					test,
 					testCase.rule,
 					arm.configuration,
@@ -271,7 +271,7 @@ func TestASecondElementTheRuleCannotHonourIsRefused(test *testing.T) {
 			key:      "includeFromSettings",
 		},
 	} {
-		if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+		if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 			test,
 			testCase.rule,
 			testCase.accepted,
@@ -282,7 +282,7 @@ func TestASecondElementTheRuleCannotHonourIsRefused(test *testing.T) {
 				optionsThroughTheConfigurationLayerError,
 			)
 		}
-		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 			test,
 			testCase.rule,
 			testCase.refused,
@@ -332,7 +332,7 @@ func TestAnElementTheRuleDoesNotTakeIsALoudError(test *testing.T) {
 			mustName:      []string{"prefer-destructuring", `element 3 {"array":true}`},
 		},
 	} {
-		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 			test,
 			testCase.rule,
 			testCase.configuration,
@@ -359,7 +359,7 @@ func TestAnElementTheRuleDoesNotTakeIsALoudError(test *testing.T) {
 
 	// The control: the same single-element rule with one element loads, so the refusals above are
 	// about the count rather than about the rule refusing everything.
-	if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+	if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 		test,
 		"array-callback-return",
 		`["error", {"allowImplicit": true}]`,
@@ -408,7 +408,7 @@ func TestANullInARulesOptionsIsRefused(test *testing.T) {
 			mustName: "element 1 is null",
 		},
 	} {
-		if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+		if _, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 			test,
 			testCase.rule,
 			testCase.accepted,
@@ -420,7 +420,7 @@ func TestANullInARulesOptionsIsRefused(test *testing.T) {
 				optionsThroughTheConfigurationLayerError,
 			)
 		}
-		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigLayer(
+		_, optionsThroughTheConfigurationLayerError := optionsThroughTheConfigurationLayer(
 			test,
 			testCase.rule,
 			testCase.refused,
@@ -442,10 +442,10 @@ func TestANullInARulesOptionsIsRefused(test *testing.T) {
 	}
 }
 
-// optionsThroughTheConfigLayer writes one rule's config value to a Cohere.ts, loads and
+// optionsThroughTheConfigurationLayer writes one rule's config value to a Cohere.ts, loads and
 // resolves it, and decodes the result through the registry exactly as the lint walk does, returning the rule
 // bound to it.
-func optionsThroughTheConfigLayer(test *testing.T, ruleName string, value string) (rule.Bound, error) {
+func optionsThroughTheConfigurationLayer(test *testing.T, ruleName string, value string) (rule.Bound, error) {
 	test.Helper()
 	if !json.Valid([]byte(value)) {
 		test.Fatalf("the row's config value is not JSON: %s", value)

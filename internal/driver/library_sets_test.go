@@ -105,7 +105,7 @@ func TestDetectionReadsTheTsconfigBesideTheSettingsFileUnderTsconfig(test *testi
 }
 
 // --print-configuration and --explain say where the sets came from.
-func TestPrintConfigAndExplainSayWhereTheSetsCameFrom(test *testing.T) {
+func TestPrintConfigurationAndExplainSayWhereTheSetsCameFrom(test *testing.T) {
 	test.Parallel()
 	fixture := newLibrarySetsFixture(test)
 	printed, printedExit := fixture.runAs(inProcessRun{}, fixture.root, nil, "--print-configuration", "source/say.ts")

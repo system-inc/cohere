@@ -208,7 +208,7 @@ func emitConv(function *Function, value Value, toType types.Type, source ast.Nod
 	fromUnderlyingType := fromType.Underlying()
 
 	// Conversion to, or construction of a value of, an interface type?
-	if isNonTypeParamInterface(toType) {
+	if isNonTypeParameterInterface(toType) {
 		// Interface name change?
 		if isValuePreserving(fromUnderlyingType, toUnderlyingType) {
 			changeType := &ChangeType{X: value}
@@ -217,7 +217,7 @@ func emitConv(function *Function, value Value, toType types.Type, source ast.Nod
 		}
 
 		// Assignment from one interface type to another?
-		if isNonTypeParamInterface(fromType) {
+		if isNonTypeParameterInterface(fromType) {
 			changeInterface := &ChangeInterface{X: value}
 			changeInterface.setType(toType)
 			return function.emit(changeInterface, source)

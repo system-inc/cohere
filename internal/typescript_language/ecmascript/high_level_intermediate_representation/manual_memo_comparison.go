@@ -38,9 +38,9 @@ const (
 	// CompareDependencySubpath means the source path is a strict prefix of the inferred one in a way
 	// that is not acceptable.
 	CompareDependencySubpath
-	// CompareDependencyRefAccessDifference means a partial match ran through a `current` access,
+	// CompareDependencyReferenceAccessDifference means a partial match ran through a `current` access,
 	// where a prefix match proves nothing because a ref is not immutable.
-	CompareDependencyRefAccessDifference
+	CompareDependencyReferenceAccessDifference
 )
 
 // MergeCompareDependencyResults returns the more specific of two disagreements.
@@ -86,14 +86,14 @@ func CompareManualMemoDependencies(inferred, source ManualMemoDependency) Compar
 	// more often than promised -- unless the inferred path passes through a ref's `current`, where
 	// a prefix match proves nothing.
 	if isSubpath && (len(source.Path) == len(inferred.Path) ||
-		(len(inferred.Path) >= len(source.Path) && !pathReadsRefCurrent(inferred.Path))) {
+		(len(inferred.Path) >= len(source.Path) && !pathReadsReferenceCurrent(inferred.Path))) {
 		return CompareDependencyOk
 	}
 	if !isSubpath {
 		return CompareDependencyPathDifference
 	}
-	if pathReadsRefCurrent(source.Path) || pathReadsRefCurrent(inferred.Path) {
-		return CompareDependencyRefAccessDifference
+	if pathReadsReferenceCurrent(source.Path) || pathReadsReferenceCurrent(inferred.Path) {
+		return CompareDependencyReferenceAccessDifference
 	}
 	return CompareDependencySubpath
 }
@@ -112,13 +112,13 @@ func manualMemoRootsEqual(inferred, source ManualMemoRoot) bool {
 	return inferred.Place.Identifier == source.Place.Identifier
 }
 
-// pathReadsRefCurrent reports whether a path passes through a `current` access.
+// pathReadsReferenceCurrent reports whether a path passes through a `current` access.
 //
 // The whole of upstream's ref exception. Named rather than inlined because it is asked three times
 // in `CompareManualMemoDependencies` and the reason is the same each time: a ref is not immutable,
 // so `ref_prev === ref_new` does not imply `ref_prev.current === ref_new.current`, and a prefix
 // match through one proves nothing.
-func pathReadsRefCurrent(path []DependencyPathEntry) bool {
+func pathReadsReferenceCurrent(path []DependencyPathEntry) bool {
 	for _, entry := range path {
 		if entry.Property == "current" {
 			return true

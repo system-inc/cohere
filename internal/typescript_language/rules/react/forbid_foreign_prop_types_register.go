@@ -15,8 +15,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // because a default-true option decoded this way would silently invert the rule and every fixture
 // built from a struct would pass anyway.
 func init() {
-	rule.Register(rule.Registration[ForbidForeignPropTypesOptions]{
-		Rule:   ForbidForeignPropTypes,
-		Decode: rule.DecodeOptionsInto[ForbidForeignPropTypesOptions](),
+	rule.Register(rule.Registration[ForbidForeignPropertyTypesOptions]{
+		Rule:   ForbidForeignPropertyTypes,
+		Decode: rule.DecodeOptionsInto[ForbidForeignPropertyTypesOptions](),
 	})
 }

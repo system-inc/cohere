@@ -46,12 +46,12 @@ import (
 // file and enclosing function. ESLint accepts any extra key there, so refusing one would refuse a
 // config upstream loads. Each must say so in a comment at the site.
 var lenientOptionDecodes = map[string]string{
-	"react/forbid_dom_props.go:DecodeForbidDomPropsOptions":              "a forbid entry object sets no additionalProperties",
-	"react/forbid_prop_types.go:DecodeForbidPropTypesOptions":            "the options object sets additionalProperties: true",
+	"react/forbid_dom_props.go:DecodeForbidDomPropertiesOptions":         "a forbid entry object sets no additionalProperties",
+	"react/forbid_prop_types.go:DecodeForbidPropertyTypesOptions":        "the options object sets additionalProperties: true",
 	"react/jsx_no_useless_fragment.go:DecodeJsxNoUselessFragmentOptions": "the options object sets no additionalProperties",
 	"react/no_danger.go:DecodeNoDangerOptions":                           "the options object sets no additionalProperties",
 	"react/no_unescaped_entities.go:decodeForbiddenEntity":               "a forbid entry object sets no additionalProperties",
-	"react/style_prop_object.go:DecodeStylePropObjectOptions":            "the options object sets no additionalProperties",
+	"react/style_prop_object.go:DecodeStylePropertyObjectOptions":        "the options object sets no additionalProperties",
 }
 
 // optionDecode is one call that decodes option JSON into a Go value.

@@ -255,7 +255,7 @@ func (walker *walker) walkClass(start int, end int) bool {
 
 	for _, element := range elements {
 		switch element.Kind {
-		case regex_syntax.RegexCharSingle:
+		case regex_syntax.RegexCharacterSingle:
 			character := Character{
 				Value: uint32(element.Value),
 				Kind:  walker.kindFromSource(element.Start, element.End),
@@ -266,7 +266,7 @@ func (walker *walker) walkClass(start int, end int) bool {
 				return false
 			}
 
-		case regex_syntax.RegexCharRange:
+		case regex_syntax.RegexCharacterRange:
 			// A range's lower endpoint is a written character and a caller asking about spelling
 			// wants it. The characters the range covers between its endpoints were never written
 			// down and are not reported. The upper endpoint rides along as Maximum, with its own

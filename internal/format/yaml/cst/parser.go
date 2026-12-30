@@ -47,9 +47,9 @@ func isFlowToken(token *Token) bool {
 	}
 }
 
-// getPrevProperties returns the array upstream returns, as a pointer to the field that owns it, because
+// getPreviousProperties returns the array upstream returns, as a pointer to the field that owns it, because
 // getFirstKeyStartProps splices it in place.
-func getPrevProperties(parent *Token) *[]*Token {
+func getPreviousProperties(parent *Token) *[]*Token {
 	switch parent.Type {
 	case "document":
 		return &parent.Start
@@ -531,7 +531,7 @@ func (parser *Parser) document(doc *Token) {
 // stack, and upstream moves the array between tokens.
 func (parser *Parser) scalar(scalar *Token) {
 	if parser.tokenType == "map-value-ind" {
-		previous := getPrevProperties(parser.peek(2))
+		previous := getPreviousProperties(parser.peek(2))
 		start := getFirstKeyStartProperties(previous)
 		var sep []*Token
 		if scalar.End != nil {
@@ -954,7 +954,7 @@ func (parser *Parser) flowCollection(fc *Token) {
 			parser.step()
 		} else if parser.tokenType == "map-value-ind" &&
 			parent.Type != "flow-collection" {
-			previous := getPrevProperties(parent)
+			previous := getPreviousProperties(parent)
 			start := getFirstKeyStartProperties(previous)
 			fixFlowSequenceItems(fc)
 			// `fc.end.splice(1, fc.end.length)`
@@ -1023,7 +1023,7 @@ func (parser *Parser) startBlockValue(parent *Token) *Token {
 		})
 	case "explicit-key-ind":
 		parser.onKeyLine = true
-		previous := getPrevProperties(parent)
+		previous := getPreviousProperties(parent)
 		start := getFirstKeyStartProperties(previous)
 		start = append(start, parser.sourceToken())
 		return parser.Tokens.New(Token{
@@ -1034,7 +1034,7 @@ func (parser *Parser) startBlockValue(parent *Token) *Token {
 		})
 	case "map-value-ind":
 		parser.onKeyLine = true
-		previous := getPrevProperties(parent)
+		previous := getPreviousProperties(parent)
 		start := getFirstKeyStartProperties(previous)
 		item := &CollectionItem{Start: start, Sep: []*Token{parser.sourceToken()}}
 		item.setKey(nil)

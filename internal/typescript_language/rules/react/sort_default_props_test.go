@@ -16,21 +16,21 @@ import (
 //
 // Options are carried as the raw payload the config layer delivers and routed through this rule's
 // own decoder rather than built as a struct.
-const sortDefaultPropsFile = "/repository/source/SortDefaultProps.tsx"
+const sortDefaultPropertiesFile = "/repository/source/SortDefaultProps.tsx"
 
-// sortDefaultPropsDecode routes a fixture's raw options through the exported decoder.
+// sortDefaultPropertiesDecode routes a fixture's raw options through the exported decoder.
 //
 // A case with no `options` is spelled `""` in the rows above, which is the JSON empty string rather
 // than an empty payload, so it is mapped to the empty payload the config layer would actually hand
 // a rule configured as a bare "error". Keeping the two distinguishable in the rows makes the
 // generated table readable; collapsing them here keeps the decoder receiving what it will see.
-func sortDefaultPropsDecode(test *testing.T, raw string) SortDefaultPropsOptions {
+func sortDefaultPropertiesDecode(test *testing.T, raw string) SortDefaultPropertiesOptions {
 	test.Helper()
 	payload := raw
 	if raw == `""` {
 		payload = ""
 	}
-	decoded, decodeSortDefaultPropertiesOptionsError := DecodeSortDefaultPropsOptions([]byte(payload))
+	decoded, decodeSortDefaultPropertiesOptionsError := DecodeSortDefaultPropertiesOptions([]byte(payload))
 	if decodeSortDefaultPropertiesOptionsError != nil {
 		test.Fatalf("decoding %s returned %v", payload, decodeSortDefaultPropertiesOptionsError)
 	}
@@ -130,8 +130,8 @@ func TestSortDefaultPropsStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, testCase.rawOptions))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, testCase.rawOptions))
 			rule_testing.ExpectClean(test, result)
 		})
 	}
@@ -226,8 +226,8 @@ func TestSortDefaultPropsFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, testCase.rawOptions))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, testCase.rawOptions))
 			rule_testing.ExpectFindings(test, result, testCase.messageIds...)
 		})
 	}
@@ -288,8 +288,8 @@ func TestSortDefaultPropsRawKeyTextComparison(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, `""`))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, `""`))
 			if testCase.findings == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -331,8 +331,8 @@ func TestSortDefaultPropsSpreadRestartsTheRun(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, `""`))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, `""`))
 			if testCase.findings == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -384,8 +384,8 @@ func TestSortDefaultPropsAccumulatorDoesNotAdvanceOnAFinding(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, `""`))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, `""`))
 			ids := make([]string, testCase.findings)
 			for index := range ids {
 				ids[index] = "propsNotSorted"
@@ -403,14 +403,14 @@ func TestSortDefaultPropsAccumulatorDoesNotAdvanceOnAFinding(test *testing.T) {
 func TestSortDefaultPropsIgnoreCase(test *testing.T) {
 	test.Parallel()
 
-	sensitive := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
+	sensitive := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
 		"class C extends React.Component { static defaultProps = { B: 1, a: 2 }; }",
-		sortDefaultPropsDecode(test, `""`))
+		sortDefaultPropertiesDecode(test, `""`))
 	rule_testing.ExpectClean(test, sensitive)
 
-	folded := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
+	folded := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
 		"class C extends React.Component { static defaultProps = { B: 1, a: 2 }; }",
-		sortDefaultPropsDecode(test, `{"ignoreCase": true}`))
+		sortDefaultPropertiesDecode(test, `{"ignoreCase": true}`))
 	rule_testing.ExpectFindings(test, folded, "propsNotSorted")
 }
 
@@ -466,8 +466,8 @@ func TestSortDefaultPropsWhichObjectsAreReached(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, `""`))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, `""`))
 			if testCase.findings == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -487,8 +487,8 @@ func TestSortDefaultPropsSpanAndMessage(test *testing.T) {
 	test.Parallel()
 
 	source := "class C extends React.Component { static defaultProps = { b: 1, a: 2 }; }"
-	result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile, source,
-		sortDefaultPropsDecode(test, `""`))
+	result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile, source,
+		sortDefaultPropertiesDecode(test, `""`))
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("wanted one finding, got %d", len(result.Diagnostics))
 	}
@@ -533,7 +533,7 @@ func TestDecodeSortDefaultPropsOptions(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			decoded, decodeSortDefaultPropertiesOptionsError := DecodeSortDefaultPropsOptions([]byte(testCase.raw))
+			decoded, decodeSortDefaultPropertiesOptionsError := DecodeSortDefaultPropertiesOptions([]byte(testCase.raw))
 			if decodeSortDefaultPropertiesOptionsError != nil {
 				test.Fatalf("decode returned %v", decodeSortDefaultPropertiesOptionsError)
 			}
@@ -548,7 +548,7 @@ func TestDecodeSortDefaultPropsOptions(test *testing.T) {
 func TestSortDefaultPropsNilOptionsUsesTheDefault(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.RunTyped(test, SortDefaultProperties, sortDefaultPropsFile,
+	result := rule_testing.RunTyped(test, SortDefaultProperties, sortDefaultPropertiesFile,
 		"class C extends React.Component { static defaultProps = { b: 1, a: 2 }; }")
 	rule_testing.ExpectFindings(test, result, "propsNotSorted")
 }
@@ -565,12 +565,12 @@ func TestSortDefaultPropsRequiresTheTypedHarness(test *testing.T) {
 		test.Fatal("the identifier route resolves through the checker and must declare it")
 	}
 	source := "const props = { b: 1, a: 2 };\nclass C extends React.Component {}\nC.defaultProps = props;"
-	untyped := rule_testing.RunWithOptions(test, SortDefaultProperties, sortDefaultPropsFile, source,
-		DefaultSortDefaultPropsOptions())
+	untyped := rule_testing.RunWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile, source,
+		DefaultSortDefaultPropertiesOptions())
 	rule_testing.ExpectClean(test, untyped)
 
-	typed := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile, source,
-		DefaultSortDefaultPropsOptions())
+	typed := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile, source,
+		DefaultSortDefaultPropertiesOptions())
 	rule_testing.ExpectFindings(test, typed, "propsNotSorted")
 }
 
@@ -603,19 +603,19 @@ func TestSortDefaultPropsLeadingTriviaIsNotPartOfTheKey(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, `""`))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, `""`))
 			rule_testing.ExpectClean(test, result)
 		})
 	}
 }
 
-// TestSortDefaultPropsGetDefaultPropsSpelling pins the second accepted name.
+// TestSortDefaultPropertiesGetDefaultPropertiesSpelling pins the second accepted name.
 //
 // Upstream accepts `getDefaultProps` alongside `defaultProps` in both arms, and a mutation dropping
 // it survived because upstream's corpus writes the name only as a method, which is silent for a
 // different reason. As a field or an assignment it reports, both measured.
-func TestSortDefaultPropsGetDefaultPropsSpelling(test *testing.T) {
+func TestSortDefaultPropertiesGetDefaultPropertiesSpelling(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
@@ -641,8 +641,8 @@ func TestSortDefaultPropsGetDefaultPropsSpelling(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropsFile,
-				testCase.sourceText, sortDefaultPropsDecode(test, `""`))
+			result := rule_testing.RunTypedWithOptions(test, SortDefaultProperties, sortDefaultPropertiesFile,
+				testCase.sourceText, sortDefaultPropertiesDecode(test, `""`))
 			if testCase.findings == 0 {
 				rule_testing.ExpectClean(test, result)
 				return

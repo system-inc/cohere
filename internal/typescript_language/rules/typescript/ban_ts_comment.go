@@ -132,7 +132,7 @@ func messageBanTsCommentDescriptionFormat(directive string, pattern string) rule
 // parser. Each is a run of one character class, then another, then a fixed `@ts-` directive, then
 // the rest of the line, and no two adjacent classes share a character, so a left-to-right scan takes
 // the same path the backtracking matcher does. `\s` is JavaScript's, which is exactly
-// `type_checking.IsStrWhiteSpace`, and `.` stops at a line terminator:
+// `type_checking.IsStringWhiteSpace`, and `.` stops at a line terminator:
 //
 //	line comment, `//` + value    ^\/\/\/?\s*@ts-(check|nocheck)(.*)$
 //	line comment, value           ^\/*\s*@ts-(expect-error|ignore)(.*)
@@ -256,7 +256,7 @@ func reportBanTsComments(ruleContext rule.Context, options BanTsCommentOptions) 
 			if setting.Kind == BanTsCommentDescriptionFormat && setting.DescriptionFormat == nil {
 				continue
 			}
-			if banTsCommentLength(strings.TrimFunc(description, type_checking.IsStrWhiteSpace)) <
+			if banTsCommentLength(strings.TrimFunc(description, type_checking.IsStringWhiteSpace)) <
 				options.MinimumDescriptionLength {
 				ruleContext.ReportRange(comment.Range, messageBanTsCommentRequiresDescription(
 					directive, options.MinimumDescriptionLength))
@@ -307,7 +307,7 @@ func findBanTsCommentDirective(value string, isBlock bool) (string, string, bool
 		// `^\/\/\/?\s*@ts-(check|nocheck)(.*)$` over `//` + value: the value may open with one more
 		// slash, then whitespace. A line comment holds no line terminator, so `.*$` is the rest.
 		rest := strings.TrimPrefix(value, "/")
-		rest = strings.TrimLeftFunc(rest, type_checking.IsStrWhiteSpace)
+		rest = strings.TrimLeftFunc(rest, type_checking.IsStringWhiteSpace)
 		if directive, description, found := banTsCommentDirectiveAt(
 			rest,
 			banTsCommentCheck,
@@ -318,7 +318,7 @@ func findBanTsCommentDirective(value string, isBlock bool) (string, string, bool
 		// `^\/*\s*@ts-(expect-error|ignore)(.*)` over the value: any number of slashes, then
 		// whitespace.
 		rest = strings.TrimLeft(value, "/")
-		rest = strings.TrimLeftFunc(rest, type_checking.IsStrWhiteSpace)
+		rest = strings.TrimLeftFunc(rest, type_checking.IsStringWhiteSpace)
 		return banTsCommentDirectiveAt(rest, banTsCommentExpectError, banTsCommentIgnore)
 	}
 
@@ -329,9 +329,9 @@ func findBanTsCommentDirective(value string, isBlock bool) (string, string, bool
 		_, size := utf8.DecodeRuneInString(value[last:])
 		line = value[last+size:]
 	}
-	rest := strings.TrimLeftFunc(line, type_checking.IsStrWhiteSpace)
+	rest := strings.TrimLeftFunc(line, type_checking.IsStringWhiteSpace)
 	rest = strings.TrimLeft(rest, "/*")
-	rest = strings.TrimLeftFunc(rest, type_checking.IsStrWhiteSpace)
+	rest = strings.TrimLeftFunc(rest, type_checking.IsStringWhiteSpace)
 	return banTsCommentDirectiveAt(rest, banTsCommentExpectError, banTsCommentIgnore)
 }
 

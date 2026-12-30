@@ -699,7 +699,7 @@ accepts `createClass` where upstream keys on `createReactClass` alone. Both live
 `internal/typescript_language/ecmascript/react/`.
 
 **A shelf function's doc comment is a claim, not a guarantee.** One agent found
-`RegexCharElement.IsLoneSurrogate` documented as the astral-expansion mechanism with
+`RegexCharacterElement.IsLoneSurrogate` documented as the astral-expansion mechanism with
 **zero assignment sites**, validated against a control field that had three. Another
 measured that `regex_pattern.Walk` skips set escapes and does not recurse into
 `v`-flag nested classes, contradicting what its name implies. **If a shelf function is
@@ -2424,7 +2424,7 @@ the next reader.
 Three things that made this concrete rather than vague, and they generalise:
 
 **Check the package first.** `internal/typescript_language/rules/react/` already carried
-`componentPropsTypeNode`, `collectTypeMembers` and `resolvedTypeDeclarationBody`.
+`componentPropertiesTypeNode`, `collectTypeMembers` and `resolvedTypeDeclarationBody`.
 Same-package sharing is the pattern, not a workaround.
 
 **Check whether the lifting target already exists.** `internal/typescript_language/ecmascript/react/` was

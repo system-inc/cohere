@@ -35,9 +35,10 @@ var (
  *    declaration whose calls the contract checks (exactContractCarrier): not `this`, not a rest parameter, not a
  *    destructured one. Anywhere else (a member of another union, an array's element, a generic argument, a variable,
  *    a class field, an arrow's or a function expression's parameter) it is reported as misplaced and declares
- *    nothing. Two amendments admit more: a function's declared result (exact_result.go, form 2), and a readonly
+ *    nothing. Three amendments admit more: a function's declared result (exact_result.go, form 2), a readonly
  *    Record's value type on a parameter, inline, through the function's own type parameter's constraint or through
- *    one alias (exact_reading_marked_record.go, form 3).
+ *    one alias (exact_reading_marked_record.go, form 3), and a parameter's union of the marker and classes, which
+ *    holds every argument but an instance (exact_marker_beside_class.go).
  *  - (c) A marker whose argument is a type parameter counts only on a parameter of the function that declares that
  *    type parameter, which each call binds, and only where the type parameter appears in the signature beyond the
  *    marker: `function object<T extends object>(shape: ExactType<T>): T`. Each call's argument is then judged by
@@ -275,6 +276,9 @@ func exactMarkerJudge(typeChecker *checker.Checker, report func(*ast.Node, polic
 			return
 		}
 		holder := exactMarkerPlacement(reference)
+		if holder == nil {
+			holder = exactMarkerBesideClassPlacement(typeChecker, reference)
+		}
 		if holder == nil {
 			report(reference, misplacedExactMarkerText, nil)
 			return

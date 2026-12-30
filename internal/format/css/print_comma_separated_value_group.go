@@ -15,7 +15,7 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 	node := currentNode(path)
 	parentNode, _ := path.Parent()
 	parentParentNode, _ := path.Grandparent()
-	declAncestorProperty := getPropOfDeclNode(path)
+	declAncestorProperty := getPropertyOfDeclNode(path)
 	isGridValue := declAncestorProperty != "" &&
 		parentNode.Type() == "value-value" &&
 		(declAncestorProperty == "grid" ||
@@ -51,7 +51,7 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 	}
 
 	for index := range groups {
-		iPrevNode := groupAt(index - 1)
+		iPreviousNode := groupAt(index - 1)
 		iNode := groups[index]
 		iNextNode := groupAt(index + 1)
 
@@ -78,9 +78,9 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 		if insideAtRuleNode(path, "forward") &&
 			iNode.Type() == "value-word" &&
 			iNode.String("value") != "" &&
-			iPrevNode != nil &&
-			iPrevNode.Type() == "value-word" &&
-			iPrevNode.String("value") == "as" &&
+			iPreviousNode != nil &&
+			iPreviousNode.Type() == "value-word" &&
+			iPreviousNode.String("value") == "as" &&
 			mustNode(iNextNode).Type() == "value-operator" &&
 			iNextNode.String("value") == "*" {
 			continue
@@ -186,8 +186,8 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 		}
 
 		// Ignore escaped `/`
-		if iPrevNode.String("value") != "" &&
-			strings.Index(iPrevNode.String("value"), `\`) == len(iPrevNode.String("value"))-1 &&
+		if iPreviousNode.String("value") != "" &&
+			strings.Index(iPreviousNode.String("value"), `\`) == len(iPreviousNode.String("value"))-1 &&
 			iNode.Type() == "value-operator" &&
 			iNode.String("value") == "/" {
 			continue
@@ -242,7 +242,7 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 		// absolute paths are only parsed as one token if they are part of url(/abs/path) call
 		// but if you have custom -fb-url(/abs/path/) then it is parsed as "division /" and rest
 		// of the path. We don't want to put a space after that first division in this case.
-		if iPrevNode == nil && isDivisionNode(iNode) {
+		if iPreviousNode == nil && isDivisionNode(iNode) {
 			continue
 		}
 
@@ -284,8 +284,8 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 			isWordNode(iNode)
 		requireSpaceAfterOperator := iNextNode.Type() == "value-func" ||
 			isWordNode(iNextNode) ||
-			iPrevNode.Type() == "value-func" ||
-			(iPrevNode != nil && isWordNode(iPrevNode))
+			iPreviousNode.Type() == "value-func" ||
+			(iPreviousNode != nil && isWordNode(iPreviousNode))
 
 		// Formatting `/`, `+`, `-` sign
 		if !(isMultiplicationNode(iNextNode) || isMultiplicationNode(iNode)) &&
@@ -299,7 +299,7 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 				isSubtractionNode(iNode)) &&
 			(hasEmptyRawBefore(iNextNode) ||
 				(isMathOperator &&
-					(iPrevNode == nil || isMathOperatorNode(iPrevNode)))) {
+					(iPreviousNode == nil || isMathOperatorNode(iPreviousNode)))) {
 			continue
 		}
 
@@ -370,7 +370,7 @@ func printCommaSeparatedValueGroup(path *astPath, options *printerOptions, print
 
 			if isDivisionNode(iNode) &&
 				hasEmptyRawBefore(iNode) &&
-				isPossibleFontSize(iPrevNode) {
+				isPossibleFontSize(iPreviousNode) {
 				continue
 			}
 		}

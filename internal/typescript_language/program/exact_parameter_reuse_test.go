@@ -162,3 +162,37 @@ func TestAnEditOutsideTheClosureReplaysTheCallersVerdict(test *testing.T) {
 		}
 	}
 }
+
+// TestAMarkerWrittenBesideAClassReachesTheCallersVerdict: a callee's parameter goes from `Holder | { a: number }` to
+// `Holder | ExactType<{ a: number }>`. The checker sees one type both times, so only the annotation as written can tell
+// the cache, and the caller's argument has to be reported in a warm run as in a cold one.
+func TestAMarkerWrittenBesideAClassReachesTheCallersVerdict(test *testing.T) {
+	test.Parallel()
+	library := func(half string) string {
+		return "import type { ExactType } from \"./markers\";\n" +
+			"export class Holder { readonly #own = true; get isOwn(): boolean { return this.#own; } }\n" +
+			"export function merged(source: Holder | " + half + "): object { return [source]; }\n" +
+			"export interface Merger { merge(shape: ExactType<{ a: number }>): object }\n"
+	}
+	root := exactProject(test, library("{ a: number }"))
+	counter := &countingRule{ran: map[string]int{}}
+	rules := spreadRule(test, counter)
+	key := program.HashRuleSet([]string{"fixture"})
+
+	before, recorded, shapes := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
+	if got := exactFindings(before, "caller.ts"); len(got) != 0 {
+		test.Fatalf("caller.ts reports %v before the marker, so its finding after proves nothing", got)
+	}
+	marked := []byte(library("ExactType<{ a: number }>"))
+	if writeError := os.WriteFile(filepath.Join(root, "lib.ts"), marked, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	after, _, _ := spreadWalk(test, root, rules, exactConfiguration(root), key, recorded, shapes)
+	truth, _, _ := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
+	if got := exactFindings(truth, "caller.ts"); !reflect.DeepEqual(got, []string{"inexactArgument"}) {
+		test.Fatalf("a cold run after the marker reports %v in caller.ts, want the argument", got)
+	}
+	if got := exactFindings(after, "caller.ts"); !reflect.DeepEqual(got, []string{"inexactArgument"}) {
+		test.Errorf("a warm run after the marker reports %v in caller.ts, want the argument", got)
+	}
+}

@@ -75,7 +75,8 @@ func rulesSkippingSmallLibrary(test *testing.T, setName string, turnedOn ...stri
 	}
 	tree["Cohere.ts"] = settings_fixture.CohereTypeScript(`{"extends":["` + setName + `"],"departures":{` +
 		strings.Join(departures, ",") + `},"rules":{` + strings.Join(rules, ",") + `}}`)
-	output, _ := runCohereInProcess(test, zeroConfigTailwindProject(test, tree), "--no-fix", "--no-cache", "--coverage")
+	project := zeroConfigurationTailwindProject(test, tree)
+	output, _ := runCohereInProcess(test, project, "--no-fix", "--no-cache", "--coverage")
 	if strings.Contains(output, "error TS") || !strings.Contains(output, "coverage: ") {
 		test.Fatalf("the run over %s's small project did not reach its rules:\n%s", setName, output)
 	}

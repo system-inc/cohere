@@ -26,6 +26,17 @@ var baseShapesClaimRows = []shapesClaimRow{
 		judged: fingerprintRowBaseModule,
 		edited: map[string]string{fingerprintRowBaseRuntime: fingerprintRowBaseRuns},
 	},
+	// A comparison is judged by an access table, by the const the table holds the column to, and by the entity's
+	// fields.
+	{
+		rule: "base/consistency-no-hand-compared-caller",
+		files: loanTableFiles(map[string]string{
+			fingerprintRowLoanTableFile: "// Who somebody is to a loan.\n" + fingerprintRowLoanTable,
+			fingerprintRowLoanService:   fingerprintRowComparesByHand,
+		}),
+		judged: fingerprintRowLoanService,
+		edited: map[string]string{fingerprintRowActByFile: "export const ToActBy = 'nobody';\n"},
+	},
 	// An adapter may write to the console, and it is one while the module that declares its interface defines a
 	// capability by it.
 	{

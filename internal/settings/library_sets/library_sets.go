@@ -423,4 +423,23 @@ var LibraryOptions = []LibraryOption{
 			"cohere:system-inc/base rules it. It holds in Base's source as in its tests, and an empty class with no " +
 			"decorator still reports (#hg6gdkz).",
 	},
+	{
+		Library: "cohere:system-inc/structure-library",
+		Rule:    "adamic/no-optional-widening",
+		Options: `{"uncheckedMembers": [` +
+			`{"package": "@types/react", "version": "19.3.4", "declaration": "React.FunctionComponent.propTypes"}, ` +
+			`{"package": "@types/react", "version": "19.3.4", "declaration": "React.FunctionComponent.displayName"}, ` +
+			`{"package": "@types/react", "version": "19.3.4", "declaration": "React.UntrackedReactPromise.status"}]}`,
+		Reason: "Structure hands its components and promises to the same React its consumers do, so it leaves the " +
+			"members of @types/react 19.3.4 unjudged that cohere:system-inc/structure does, and for the reasons it " +
+			"gives, at the version installed, so the next release reports until someone reads it again (#84516d5).",
+	},
+	{
+		Library: "cohere:system-inc/structure-library",
+		Rule:    "@typescript-eslint/no-deprecated",
+		Options: `{"allow": [{"from": "lib", "name": "keyCode"}]}`,
+		Reason: "Safari marks the key that ends a word written with an input method by keyCode 229 alone, sent after " +
+			"the composition has ended, so isComposing is false and nothing newer says it. Structure reads it in one " +
+			"place for every project built on it, so only Structure's own code may (#84516d5).",
+	},
 }

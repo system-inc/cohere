@@ -170,11 +170,11 @@ func decodedNoSelfAssign(test *testing.T, raw string) NoSelfAssignOptions {
 	return decoded
 }
 
-// TestNoSelfAssignPropsOption holds the one option to upstream's default and its off switch.
+// TestNoSelfAssignPropertiesOption holds the one option to upstream's default and its off switch.
 //
 // The default is true, so the interesting inputs are the ones that must keep it true: no options,
 // a bare severity, and an empty object, which a zero-value decode would quietly turn off.
-func TestNoSelfAssignPropsOption(test *testing.T) {
+func TestNoSelfAssignPropertiesOption(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {

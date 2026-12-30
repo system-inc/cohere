@@ -150,7 +150,7 @@ func TestAStandingBodyNamingAScannerLeavesForPresence(test *testing.T) {
 
 // scannererr's row over scanner_error's stripped fixture (#8pxhe8j): read, present, loops on input's Scan, and check,
 // standing, calls its Err. Stripping check's body would leave the rule a false finding at input
-// (scanner_error's TestAStrippedErrCheckChangesTheScannersFinding), so the row names input, and check leaves.
+// (scanner_error's TestAStrippedErrorCheckChangesTheScannersFinding), so the row names input, and check leaves.
 func TestAStandingBodyCheckingAPresentScannersErrorLeavesForPresence(test *testing.T) {
 	test.Parallel()
 	found := loadFixture(test, "errorchecked")
@@ -178,7 +178,7 @@ func TestAStandingBodyNamingQueriedRowsLeavesForPresence(test *testing.T) {
 
 // sqlrowserr's row over sql_rows_err's stripped fixture (#8pxhe8j): next, present, loops on rows' Next, and check,
 // standing, calls their Err. Stripping check's body would leave the rule a false finding at the query
-// (sql_rows_err's TestAStrippedErrCheckChangesTheRowsFinding), so the row names rows, and check leaves.
+// (sql_rows_err's TestAStrippedErrorCheckChangesTheRowsFinding), so the row names rows, and check leaves.
 func TestAStandingBodyCheckingPresentRowsErrorLeavesForPresence(test *testing.T) {
 	test.Parallel()
 	found := loadFixture(test, "rowschecked")

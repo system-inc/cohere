@@ -15,11 +15,11 @@ import (
 const debug = false
 
 const (
-	ixInvalid     indexMode = iota // index is invalid
-	ixValue                        // index is a computed value (not addressable)
-	ixArrVariable                  // like ixVar, but index operand contains an array
-	ixVariable                     // index is an addressable variable
-	ixMap                          // index is a map index (a variable on the lhs, comma-ok on the rhs of an assignment)
+	ixInvalid       indexMode = iota // index is invalid
+	ixValue                          // index is a computed value (not addressable)
+	ixArrayVariable                  // like ixVar, but index operand contains an array
+	ixVariable                       // index is an addressable variable
+	ixMap                            // a map index (a variable on the lhs, comma-ok on the rhs of an assignment)
 )
 
 // typeset is an iterator over the (type/underlying type) pairs of the
@@ -112,7 +112,7 @@ func underIs(goType types.Type, predicate func(types.Type) bool) bool {
 func indexType(goType types.Type) (types.Type, indexMode) {
 	switch underlyingType := goType.Underlying().(type) {
 	case *types.Array:
-		return underlyingType.Elem(), ixArrVariable
+		return underlyingType.Elem(), ixArrayVariable
 	case *types.Pointer:
 		if array, ok := underlyingType.Elem().Underlying().(*types.Array); ok {
 			return array.Elem(), ixVariable

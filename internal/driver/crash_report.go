@@ -18,7 +18,8 @@ func crashesFrom(coverage program.Coverage) []runCrash {
 	crashes := make([]runCrash, 0, len(coverage.FilesCrashed)+len(coverage.RulesCrashed))
 	for _, crash := range coverage.FilesCrashed {
 		crashes = append(crashes,
-			runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause), InChecker: crash.InChecker})
+			runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause), InChecker: crash.InChecker,
+				IsHidden: crash.IsHidden})
 	}
 	for _, crash := range rulesThatCrashed(coverage) {
 		crashes = append(crashes, runCrash{Path: crash.FileName, Rule: crash.RuleName, Cause: fmt.Sprint(crash.Cause)})

@@ -9,31 +9,31 @@ import (
 // The rule's messages, one handle per id, whose wording lives in
 // `policy/messages/typescript/next-require-api-parameter-name.json`.
 var (
-	nextRequireApiParameterNameUseParamsNotParametersText = policy.MessageOf(
+	nextRequireApiParameterNameUseParametersNotParametersText = policy.MessageOf(
 		"structure/next-require-api-parameter-name",
 		"useParamsNotParameters",
 	)
-	nextRequireApiParameterNameUseSearchParamsNotSearchParametersText = policy.MessageOf(
+	nextRequireApiParameterNameUseSearchParametersNotSearchParametersText = policy.MessageOf(
 		"structure/next-require-api-parameter-name",
 		"useSearchParamsNotSearchParameters",
 	)
 )
 
-// messageUseParamsNotParameters is the finding, rendered when it is reported so the text comes from the current
+// messageUseParametersNotParameters is the finding, rendered when it is reported so the text comes from the current
 // catalog.
-func messageUseParamsNotParameters() rule.Message {
+func messageUseParametersNotParameters() rule.Message {
 	return rule.Message{
-		Id:          nextRequireApiParameterNameUseParamsNotParametersText.Id,
-		Description: nextRequireApiParameterNameUseParamsNotParametersText.Render(nil),
+		Id:          nextRequireApiParameterNameUseParametersNotParametersText.Id,
+		Description: nextRequireApiParameterNameUseParametersNotParametersText.Render(nil),
 	}
 }
 
-// messageUseSearchParamsNotSearchParameters is the finding, rendered when it is reported so the text comes from the
+// messageUseSearchParametersNotSearchParameters is the finding, rendered when it is reported so the text comes from the
 // current catalog.
-func messageUseSearchParamsNotSearchParameters() rule.Message {
+func messageUseSearchParametersNotSearchParameters() rule.Message {
 	return rule.Message{
-		Id:          nextRequireApiParameterNameUseSearchParamsNotSearchParametersText.Id,
-		Description: nextRequireApiParameterNameUseSearchParamsNotSearchParametersText.Render(nil),
+		Id:          nextRequireApiParameterNameUseSearchParametersNotSearchParametersText.Id,
+		Description: nextRequireApiParameterNameUseSearchParametersNotSearchParametersText.Render(nil),
 	}
 }
 
@@ -112,10 +112,10 @@ var NextRequireApiParameterName = rule.Rule[rule.NoOptions]{
 
 					switch key.Text() {
 					case "parameters":
-						ruleContext.ReportNodeWithFixes(key, messageUseParamsNotParameters(),
+						ruleContext.ReportNodeWithFixes(key, messageUseParametersNotParameters(),
 							ruleContext.ReplaceNode(key, "params"))
 					case "searchParameters":
-						ruleContext.ReportNodeWithFixes(key, messageUseSearchParamsNotSearchParameters(),
+						ruleContext.ReportNodeWithFixes(key, messageUseSearchParametersNotSearchParameters(),
 							ruleContext.ReplaceNode(key, "searchParams"))
 					}
 				}

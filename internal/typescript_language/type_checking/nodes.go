@@ -185,7 +185,7 @@ func IncludesModifier(node interface{ Modifiers() *ast.ModifierList }, modifier 
 
 // Source:
 // https://github.com/microsoft/typescript-go/blob/5652e65d5ae944375676d3955f9755e554576d41/internal/jsnum/string.go#L99
-func IsStrWhiteSpace(character rune) bool {
+func IsStringWhiteSpace(character rune) bool {
 	// This is different than stringutil.IsWhiteSpaceLike.
 
 	// https://tc39.es/ecma262/2024/multipage/ecmascript-language-lexical-grammar.html#prod-LineTerminator

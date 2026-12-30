@@ -15,7 +15,7 @@
         "typeScriptRules": "internal/documentation_data/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 850,
+    "count": 852,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -5050,6 +5050,24 @@
             "category": "consistency",
             "typeAware": false,
             "messageIds": ["consistencyNoHandBuiltDeclaredError"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "NotApplicable"
+            }
+        },
+        {
+            "name": "base/consistency-no-hand-compared-caller",
+            "language": "TypeScript",
+            "namespace": "base",
+            "origin": "own",
+            "category": "consistency",
+            "typeAware": true,
+            "messageIds": ["comparedByHand", "comparedByHandThroughLink", "handedToHelper"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
@@ -18252,6 +18270,25 @@
             }
         },
         {
+            "name": "structure/consistency-require-api-hook-result-name",
+            "language": "TypeScript",
+            "namespace": "structure",
+            "origin": "own",
+            "category": "consistency",
+            "typeAware": true,
+            "messageIds": ["requireFunctionName"],
+            "fixKind": "fix",
+            "sets": [
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "NotApplicable"
+            }
+        },
+        {
             "name": "structure/consistency-require-matching-file-name",
             "language": "TypeScript",
             "namespace": "structure",
@@ -18852,7 +18889,7 @@
             "namespace": "structure",
             "origin": "own",
             "category": "react-hook",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["hookResultNamingBadSuffix", "hookResultNamingGeneric", "hookResultNamingMismatch"],
             "sets": [
                 {

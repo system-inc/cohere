@@ -7,13 +7,13 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// duplicatePropsFile is where the fixtures pretend to live.
+// duplicatePropertiesFile is where the fixtures pretend to live.
 //
 // A `.tsx` extension rather than `.ts`, and it is load-bearing rather than cosmetic. The harness
 // picks its script kind from the suffix, and under `.ts` the parser reads `<App a a />` as a type
 // assertion instead of JSX, producing a tree with no JsxOpeningElement in it at all. Every fixture
 // below would then pass by finding nothing, which reads exactly like a rule that works.
-const duplicatePropsFile = "/repository/source/Duplicate.tsx"
+const duplicatePropertiesFile = "/repository/source/Duplicate.tsx"
 
 // The corpus is oxc's, copied rather than rewritten.
 //
@@ -42,7 +42,7 @@ func TestJsxNoDuplicatePropsFires(test *testing.T) {
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(test,
-				rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropsFile, sourceText),
+				rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropertiesFile, sourceText),
 				"jsxNoDuplicateProps")
 		})
 	}
@@ -83,7 +83,7 @@ func TestJsxNoDuplicatePropsStaysSilent(test *testing.T) {
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test,
-				rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropsFile, sourceText))
+				rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropertiesFile, sourceText))
 		})
 	}
 }
@@ -120,7 +120,7 @@ func TestJsxNoDuplicatePropsReportsEarlierOccurrence(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropsFile, testCase.sourceText)
+			result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropertiesFile, testCase.sourceText)
 			if len(result.Diagnostics) != len(testCase.wantOffsets) {
 				test.Fatalf("got %d findings, want %d", len(result.Diagnostics), len(testCase.wantOffsets))
 			}
@@ -146,7 +146,7 @@ func TestJsxNoDuplicatePropsReportsEarlierOccurrence(test *testing.T) {
 func TestJsxNoDuplicatePropsMessageText(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropsFile, "<App a a />;")
+	result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropertiesFile, "<App a a />;")
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("got %d findings, want 1", len(result.Diagnostics))
 	}
@@ -238,7 +238,7 @@ func TestJsxNoDuplicatePropsBeyondUpstreamCorpus(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropsFile, testCase.sourceText)
+			result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropertiesFile, testCase.sourceText)
 			if len(result.Diagnostics) != testCase.wantCount {
 				for _, diagnostic := range result.Diagnostics {
 					test.Logf("  finding at %q",
@@ -261,7 +261,7 @@ func TestJsxNoDuplicatePropsThirdCopyComparesAgainstSecond(test *testing.T) {
 	test.Parallel()
 
 	const sourceText = "<App a a a />;"
-	result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropsFile, sourceText)
+	result := rule_testing.Run(test, JsxNoDuplicateProperties, duplicatePropertiesFile, sourceText)
 	if len(result.Diagnostics) != 2 {
 		test.Fatalf("got %d findings, want 2", len(result.Diagnostics))
 	}
@@ -281,7 +281,9 @@ func TestJsxNoDuplicatePropsThirdCopyComparesAgainstSecond(test *testing.T) {
 func TestJsxNoDuplicatePropsIgnoreCase(test *testing.T) {
 	test.Parallel()
 
-	decoded, decodeOptionsError := rule.DecodeOptionsInto[JsxNoDuplicatePropsOptions]()([]byte(`{"ignoreCase": true}`))
+	decoded, decodeOptionsError := rule.DecodeOptionsInto[JsxNoDuplicatePropertiesOptions]()(
+		[]byte(`{"ignoreCase": true}`),
+	)
 	if decodeOptionsError != nil {
 		test.Fatalf("decoding ignoreCase: %v", decodeOptionsError)
 	}
@@ -301,7 +303,7 @@ func TestJsxNoDuplicatePropsIgnoreCase(test *testing.T) {
 			result := rule_testing.RunWithOptions(
 				test,
 				JsxNoDuplicateProperties,
-				duplicatePropsFile,
+				duplicatePropertiesFile,
 				testCase.sourceText,
 				decoded,
 			)
@@ -311,7 +313,7 @@ func TestJsxNoDuplicatePropsIgnoreCase(test *testing.T) {
 		})
 	}
 
-	if _, decodeOptionsError := rule.DecodeOptionsInto[JsxNoDuplicatePropsOptions]()(
+	if _, decodeOptionsError := rule.DecodeOptionsInto[JsxNoDuplicatePropertiesOptions]()(
 		[]byte(`{"ignorecase": true}`),
 	); decodeOptionsError == nil {
 		test.Error("a misspelled ignoreCase decoded")

@@ -108,6 +108,12 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 			sweep(diagnostic, suggestion.Message.Id, suggestion.Fixes, true)
 		}
 	}
+	appendSweptLines(test, path, lines)
+}
+
+// appendSweptLines adds lines to the list at path.
+func appendSweptLines(test *testing.T, path string, lines []byte) {
+	test.Helper()
 	sweepWrites.Lock()
 	defer sweepWrites.Unlock()
 	file, openError := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)

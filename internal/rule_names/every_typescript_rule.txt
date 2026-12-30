@@ -151,6 +151,7 @@ base/boundary-no-module-worker-import
 base/consistency-no-bare-throw
 base/consistency-no-console
 base/consistency-no-hand-built-declared-error
+base/consistency-no-hand-compared-caller
 base/consistency-require-pagination-argument-name
 base/correctness-require-graphql-nullable-parity
 base/correctness-require-matching-inject-type
@@ -523,6 +524,7 @@ require-yield
 sort-vars
 strict
 structure/boundary-no-project-theme-value
+structure/consistency-require-api-hook-result-name
 structure/consistency-require-matching-file-name
 structure/consistency-require-organized-imports
 structure/import-require-react-namespace

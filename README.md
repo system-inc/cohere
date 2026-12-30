@@ -413,7 +413,7 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 | Flag                | What it does                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------ |
 | `--no-cache`        | read and write no cache, so every phase computes from source                         |
-| `--single-threaded` | use one type checker instead of several                                              |
+| `--single-threaded` | use one type checker instead of 12; a very deep or circular type may read otherwise  |
 | `--timing`          | report what building the graph cost and the CPU each rule cost, most expensive first |
 | `--timeline`        | in a Go project, report when each phase and each build began and ended               |
 | `--profile FILE`    | write a Go CPU profile of the run to `FILE`; add `--no-cache` to profile a cold run  |

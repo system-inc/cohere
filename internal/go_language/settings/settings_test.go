@@ -195,9 +195,9 @@ func requireEveryRuleAtError(test *testing.T, loaded Settings) {
 	}
 }
 
-// TestNoConfigRunsEveryRuleAtErrorAndSaysWhere: the note names the file that makes the root a root, and the
+// TestNoConfigurationRunsEveryRuleAtErrorAndSaysWhere: the note names the file that makes the root a root, and the
 // path a config would take, so a missing config never reads as a configured clean tree.
-func TestNoConfigRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
+func TestNoConfigurationRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
 		root     string
@@ -223,9 +223,9 @@ func TestNoConfigRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
 	}
 }
 
-// TestTheConfigBesideTheRootIsRead: with no path named, the file beside go.work decides, and a read config
+// TestTheConfigurationBesideTheRootIsRead: with no path named, the file beside go.work decides, and a read config
 // carries no note.
-func TestTheConfigBesideTheRootIsRead(test *testing.T) {
+func TestTheConfigurationBesideTheRootIsRead(test *testing.T) {
 	test.Parallel()
 	loaded, loadError := Load(filepath.Join(fixtureRoot, "configured"), "", knownRules, nil)
 	if loadError != nil {

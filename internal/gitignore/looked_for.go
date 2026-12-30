@@ -8,6 +8,10 @@ import "github.com/system-inc/cohere/internal/disk_reads"
 type LookedFor struct {
 	Path     string
 	WasThere bool
+
+	// NeverAsked is set for a file of the repository's own that nothing asked about (Matcher.RepositoryFiles), so how
+	// it was found can't be said, and a run that read it can't be recorded.
+	NeverAsked bool
 }
 
 // AppendLookedFor is lookedFor with path as a matcher over reads found it (NewThrough), or lookedFor itself when the

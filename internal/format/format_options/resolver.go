@@ -55,7 +55,7 @@ func (resolver *Resolver) resolve(directory string) resolved {
 // one that governs in its place; outside every repository it is the nearest, and answers. A directory with
 // neither answers as its parent does.
 func (resolver *Resolver) resolveHere(directory string) resolved {
-	leftover, found, holdsManifest, prettierConfigurationInError := prettierConfigIn(directory)
+	leftover, found, holdsManifest, prettierConfigurationInError := prettierConfigurationIn(directory)
 	if prettierConfigurationInError != nil {
 		return resolved{resolveError: prettierConfigurationInError}
 	}
@@ -64,7 +64,7 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 			resolveError: fmt.Errorf(
 				"%s: %w; delete it, since cohere reads format options only from a \"format\" block in %s",
 				leftover,
-				ErrorPrettierConfigRemains,
+				ErrorPrettierConfigurationRemains,
 				settings_file.FileName,
 			),
 		}

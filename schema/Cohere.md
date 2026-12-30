@@ -266,6 +266,7 @@ package in `dependencies`, `devDependencies` or `peerDependencies`, and it comes
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------- |
 | nexus         | `source/capabilities/Capability.ts` at the project's root                                                                      | function `defineCapability` | `cohere:system-inc/nexus`                                                       |
 | Base          | `source/foundation/module/BaseModule.ts` at the project's root, with the directory `source/modules`                            | class `BaseModule`          | `cohere:system-inc/base-library`                                                |
+| Base          | `source/module/BaseModule.ts` at the project's root, with the directories `source/modules` and `source/worker`                 | class `BaseModule`          | `cohere:system-inc/base-library`                                                |
 | Structure     | `source/services/network/NetworkService.ts` at the project's root, with the directories `source/components` and `source/theme` | class `NetworkService`      | `cohere:system-inc/structure-library`                                           |
 | nexus-project | the `paths` of the project the run stands in mapping `@nexus-project/*` onto a repository nested in it                         | nothing read                | `cohere:system-inc/nexus-project`                                               |
 | Structure     | `@structure/source/services/network/NetworkService` through `paths`                                                            | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
@@ -286,7 +287,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 553 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 555 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on.
 
 A name under `rules` that reaches none of them is refused when your settings load, whether it's on or off
@@ -458,12 +459,13 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 
 </details>
 
-<details><summary><code>base</code>, 14 rules</summary>
+<details><summary><code>base</code>, 15 rules</summary>
 
 - `base/boundary-no-module-worker-import`
 - `base/consistency-no-bare-throw`
 - `base/consistency-no-console`
 - `base/consistency-no-hand-built-declared-error`
+- `base/consistency-no-hand-compared-caller`
 - `base/consistency-require-pagination-argument-name`
 - `base/correctness-require-graphql-nullable-parity`
 - `base/correctness-require-matching-inject-type`
@@ -872,9 +874,10 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 
 </details>
 
-<details><summary><code>structure</code>, 34 rules</summary>
+<details><summary><code>structure</code>, 35 rules</summary>
 
 - `structure/boundary-no-project-theme-value`
+- `structure/consistency-require-api-hook-result-name`
 - `structure/consistency-require-matching-file-name`
 - `structure/consistency-require-organized-imports`
 - `structure/import-require-react-namespace`

@@ -11,14 +11,14 @@ import (
 // parameterReassignFile is where the fixtures pretend to live.
 const parameterReassignFile = "/repository/source/ParamReassign.ts"
 
-// decodedParamOptions routes a fixture's options through the rule's own decoder.
+// decodedParameterOptions routes a fixture's options through the rule's own decoder.
 //
 // Building the struct directly would leave the decoder and its two regex lists untested, and the
 // regex list is the one field whose wire shape has no upstream counterpart: upstream compiles a
 // fresh pattern at every call and this compiles once and caches.
-func decodedParamOptions(test *testing.T, raw string) NoParamReassignOptions {
+func decodedParameterOptions(test *testing.T, raw string) NoParameterReassignOptions {
 	test.Helper()
-	decoded, decodeNoParameterReassignOptionsError := DecodeNoParamReassignOptions([]byte(raw))
+	decoded, decodeNoParameterReassignOptionsError := DecodeNoParameterReassignOptions([]byte(raw))
 	if decodeNoParameterReassignOptionsError != nil {
 		test.Fatalf("decoding %s: %v", raw, decodeNoParameterReassignOptionsError)
 	}
@@ -46,7 +46,7 @@ func TestNoParamReassignFires(test *testing.T) {
 
 	cases := []struct {
 		sourceText  string
-		options     rule.Given[NoParamReassignOptions]
+		options     rule.Given[NoParameterReassignOptions]
 		messageId   string
 		messageText string
 		spanStart   int
@@ -54,7 +54,7 @@ func TestNoParamReassignFires(test *testing.T) {
 	}{
 		{
 			"function foo(bar) { bar = 13; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			20,
@@ -62,7 +62,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { bar += 13; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			20,
@@ -70,7 +70,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { (function() { bar = 13; })(); }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			34,
@@ -78,7 +78,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { ++bar; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			22,
@@ -86,7 +86,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { bar++; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			20,
@@ -94,7 +94,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { --bar; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			22,
@@ -102,7 +102,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { bar--; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			20,
@@ -110,7 +110,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo({bar}) { bar = 13; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			22,
@@ -118,7 +118,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo([, {bar}]) { bar = 13; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			26,
@@ -126,7 +126,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { ({bar} = {}); }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			22,
@@ -134,7 +134,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { ({x: [, bar = 0]} = {}); }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			28,
@@ -142,7 +142,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { for (bar in baz); }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			25,
@@ -150,7 +150,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { for (bar of baz); }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'bar'.",
 			25,
@@ -158,7 +158,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { bar.a = 0; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			20,
@@ -166,7 +166,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { bar.get(0).a = 0; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			20,
@@ -174,7 +174,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { delete bar.a; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			27,
@@ -182,7 +182,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { ++bar.a; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			22,
@@ -190,7 +190,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { for (bar.a in {}); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			25,
@@ -198,7 +198,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { for (bar.a of []); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			25,
@@ -206,7 +206,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { (bar ? bar : [])[0] = 1; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			27,
@@ -214,7 +214,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { [bar.a] = []; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			21,
@@ -222,7 +222,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { [bar.a] = []; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			21,
@@ -231,7 +231,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		{
 			"function foo(bar) { [bar.a] = []; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
 			),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
@@ -241,7 +241,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		{
 			"function foo(bar) { [bar.a] = []; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^B.*$"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^B.*$"]}`),
 			),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
@@ -253,7 +253,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		{
 			"function foo(unsafe) { unsafe.b = 0; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^(?!un)"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^(?!un)"]}`),
 			),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'unsafe'.",
@@ -263,7 +263,10 @@ func TestNoParamReassignFires(test *testing.T) {
 		{
 			"function foo(yourFoo) { yourFoo.b = 0; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["(?<=^my)Foo$"]}`),
+				decodedParameterOptions(
+					test,
+					`{"props": true, "ignorePropertyModificationsForRegex": ["(?<=^my)Foo$"]}`,
+				),
 			),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'yourFoo'.",
@@ -272,7 +275,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(bar) { ({foo: bar.a} = {}); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'bar'.",
 			27,
@@ -280,7 +283,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { ({a} = obj); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'a'.",
 			20,
@@ -288,7 +291,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { ([...a] = obj); }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'a'.",
 			23,
@@ -296,7 +299,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { ({...a} = obj); }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'a'.",
 			23,
@@ -304,7 +307,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { ([...a.b] = obj); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'a'.",
 			23,
@@ -312,7 +315,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { ({...a.b} = obj); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'a'.",
 			23,
@@ -320,7 +323,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { for ({bar: a.b} in {}); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'a'.",
 			29,
@@ -328,7 +331,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { for ([a.b] of []); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'a'.",
 			24,
@@ -336,7 +339,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { a &&= b; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'a'.",
 			18,
@@ -344,7 +347,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { a ||= b; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'a'.",
 			18,
@@ -352,7 +355,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { a ??= b; }",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 			"assignmentToFunctionParam",
 			"Assignment to function parameter 'a'.",
 			18,
@@ -360,7 +363,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { a.b &&= c; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'a'.",
 			18,
@@ -368,7 +371,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { a.b.c ||= d; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'a'.",
 			18,
@@ -376,7 +379,7 @@ func TestNoParamReassignFires(test *testing.T) {
 		},
 		{
 			"function foo(a) { a[b] ??= c; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 			"assignmentToFunctionParamProp",
 			"Assignment to property of function parameter 'a'.",
 			18,
@@ -387,7 +390,7 @@ func TestNoParamReassignFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.sourceText+" "+testCase.messageId, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedGiven(test, NoParamReassign, parameterReassignFile,
+			result := rule_testing.RunTypedGiven(test, NoParameterReassign, parameterReassignFile,
 				testCase.sourceText, testCase.options)
 			rule_testing.ExpectFindings(test, result, testCase.messageId)
 
@@ -423,82 +426,93 @@ func TestNoParamReassignStaysSilent(test *testing.T) {
 
 	cases := []struct {
 		sourceText string
-		options    rule.Given[NoParamReassignOptions]
+		options    rule.Given[NoParameterReassignOptions]
 	}{
-		{"function foo(a) { var b = a; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { for (b in a); }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { for (b of a); }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { a.prop = 'value'; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { for (a.prop in obj); }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { for (a.prop of arr); }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { (function() { var a = 12; a++; })(); }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo() { someGlobal = 13; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo() { someGlobal = 13; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { a.b = 0; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { delete a.b; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { ++a.b; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { [a.b] = []; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { bar(a.b).c = 0; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { data[a.b] = 0; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { +a.b; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { (a ? [] : [])[0] = 1; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { (a.b ? [] : [])[0] = 1; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+		{"function foo(a) { var b = a; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { for (b in a); }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { for (b of a); }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { a.prop = 'value'; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { for (a.prop in obj); }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { for (a.prop of arr); }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { (function() { var a = 12; a++; })(); }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo() { someGlobal = 13; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo() { someGlobal = 13; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { a.b = 0; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { delete a.b; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { ++a.b; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { [a.b] = []; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { bar(a.b).c = 0; }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{"function foo(a) { data[a.b] = 0; }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{"function foo(a) { +a.b; }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{
+			"function foo(a) { (a ? [] : [])[0] = 1; }",
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
+		},
+		{
+			"function foo(a) { (a.b ? [] : [])[0] = 1; }",
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
+		},
 		{
 			"function foo(a) { a.b = 0; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
 		},
 		{
 			"function foo(a) { ++a.b; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
 		},
 		{
 			"function foo(a) { delete a.b; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
 		},
 		{
 			"function foo(a) { for (a.b in obj); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
 		},
 		{
 			"function foo(a) { for (a.b of arr); }",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
 		},
 		{
 			"function foo(a, z) { a.b = 0; x.y = 0; }",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a", "x"]}`)),
+			rule.Configured(
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a", "x"]}`),
+			),
 		},
 		{
 			"function foo(a) { a.b.c = 0;}",
-			rule.Configured(decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsFor": ["a"]}`)),
 		},
 		{
 			"function foo(aFoo) { aFoo.b = 0; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
 			),
 		},
 		{
 			"function foo(aFoo) { ++aFoo.b; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
 			),
 		},
 		{
 			"function foo(aFoo) { delete aFoo.b; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
 			),
 		},
 		{
 			"function foo(a, z) { aFoo.b = 0; x.y = 0; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$", "^x.*$"]}`),
+				decodedParameterOptions(
+					test,
+					`{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$", "^x.*$"]}`,
+				),
 			),
 		},
 		{
 			"function foo(aFoo) { aFoo.b.c = 0;}",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^a.*$"]}`),
 			),
 		},
 		// #7mztrdd: a pattern is read as JavaScript reads it, `new RegExp(pattern, "u")`. RE2 refuses a lookahead and a
@@ -507,64 +521,79 @@ func TestNoParamReassignStaysSilent(test *testing.T) {
 		{
 			"function foo(safe) { safe.b = 0; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^(?!un)"]}`),
+				decodedParameterOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["^(?!un)"]}`),
 			),
 		},
 		{
 			"function foo(myFoo) { myFoo.b = 0; }",
 			rule.Configured(
-				decodedParamOptions(test, `{"props": true, "ignorePropertyModificationsForRegex": ["(?<=^my)Foo$"]}`),
+				decodedParameterOptions(
+					test,
+					`{"props": true, "ignorePropertyModificationsForRegex": ["(?<=^my)Foo$"]}`,
+				),
 			),
 		},
 		{
 			"function foo(a) { ({ [a]: variable } = value) }",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`)),
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
 		},
-		{"function foo(a) { ([...a.b] = obj); }", rule.Configured(decodedParamOptions(test, `{"props": false}`))},
-		{"function foo(a) { ({...a.b} = obj); }", rule.Configured(decodedParamOptions(test, `{"props": false}`))},
-		{"function foo(a) { for (obj[a.b] in obj); }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { for (obj[a.b] of arr); }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { for (bar in a.b); }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { for (bar of a.b); }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { for (bar in baz) a.b; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { for (bar of baz) a.b; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(bar, baz) { bar.a = true; baz.b = false; }", rule.Configured(decodedParamOptions(
+		{"function foo(a) { ([...a.b] = obj); }", rule.Configured(decodedParameterOptions(test, `{"props": false}`))},
+		{"function foo(a) { ({...a.b} = obj); }", rule.Configured(decodedParameterOptions(test, `{"props": false}`))},
+		{
+			"function foo(a) { for (obj[a.b] in obj); }",
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
+		},
+		{
+			"function foo(a) { for (obj[a.b] of arr); }",
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
+		},
+		{"function foo(a) { for (bar in a.b); }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{"function foo(a) { for (bar of a.b); }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{
+			"function foo(a) { for (bar in baz) a.b; }",
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
+		},
+		{
+			"function foo(a) { for (bar of baz) a.b; }",
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`)),
+		},
+		{"function foo(bar, baz) { bar.a = true; baz.b = false; }", rule.Configured(decodedParameterOptions(
 			test,
 			`{"props": true, "ignorePropertyModificationsForRegex": ["^(foo|bar)$"], "ignorePropertyModificationsFor": ["baz"]}`,
 		))},
 
 		// A catch binding spelled like the parameter, which is not it.
-		{"function foo(a) { try {} catch (a) { a = 1; } }", rule.Given[NoParamReassignOptions]{}},
+		{"function foo(a) { try {} catch (a) { a = 1; } }", rule.Given[NoParameterReassignOptions]{}},
 
 		// A property named like the parameter, on some other object. `WritesToBinding` declines the
 		// name side of a property access, and this is the shape that reaches that guard.
-		{"function foo(a) { other.a = 1; }", rule.Given[NoParamReassignOptions]{}},
+		{"function foo(a) { other.a = 1; }", rule.Given[NoParameterReassignOptions]{}},
 
 		// A label and an object literal key spelled like the parameter.
-		{"function foo(a) { a: for(;;) break a; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { var o = { a: 1 }; }", rule.Given[NoParamReassignOptions]{}},
+		{"function foo(a) { a: for(;;) break a; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { var o = { a: 1 }; }", rule.Given[NoParameterReassignOptions]{}},
 
 		// A parameter property on the right of an assignment, which is a read of it rather than a
 		// write through it. The corpus writes every clean shape where the parameter is read to
 		// decide where a write lands and never the plainer one where it is simply the value being
 		// read, so a climb that forgot which side of the assignment it came up passes all 78
 		// imported cases and reports all three of these. Found by a mutant; measured silent.
-		{"function foo(a) { x = a.b; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { x.y = a.b; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { x += a.b; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"function foo(a) { var x = a.b; }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+		{"function foo(a) { x = a.b; }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{"function foo(a) { x.y = a.b; }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{"function foo(a) { x += a.b; }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{"function foo(a) { var x = a.b; }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
 
 		// `props` off is the default, so a property write is clean unless the option turns it on.
 		// The corpus writes this shape under an explicit `false` and never under an absent option,
 		// which is the shape the live config actually produces.
-		{"function foo(a) { a.b = 0; }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a) { ++a.b; }", rule.Given[NoParamReassignOptions]{}},
+		{"function foo(a) { a.b = 0; }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a) { ++a.b; }", rule.Given[NoParameterReassignOptions]{}},
 	}
 
 	for _, testCase := range cases {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.RunTypedGiven(test, NoParamReassign,
+			rule_testing.ExpectClean(test, rule_testing.RunTypedGiven(test, NoParameterReassign,
 				parameterReassignFile, testCase.sourceText, testCase.options))
 		})
 	}
@@ -588,30 +617,33 @@ func TestNoParamReassignStopsAtAConciseArrowBody(test *testing.T) {
 	reporting := []struct {
 		sourceText string
 		messageId  string
-		options    rule.Given[NoParamReassignOptions]
+		options    rule.Given[NoParameterReassignOptions]
 	}{
 		{"const f = (a) => a.b = 1;", "assignmentToFunctionParamProp",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
 		{"const f = (a) => a.b++;", "assignmentToFunctionParamProp",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
 		{"const f = (a) => delete a.b;", "assignmentToFunctionParamProp",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
 		{"const f = (a) => (a.b, a.c = 1);", "assignmentToFunctionParamProp",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`))},
-		{"const f = (a) => a = 1;", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
+		{"const f = (a) => a = 1;", "assignmentToFunctionParam", rule.Given[NoParameterReassignOptions]{}},
 	}
 	for _, testCase := range reporting {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test, rule_testing.RunTypedGiven(test, NoParamReassign,
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedGiven(test, NoParameterReassign,
 				parameterReassignFile, testCase.sourceText, testCase.options), testCase.messageId)
 		})
 	}
 
 	test.Run("a concise arrow that merely reads", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, NoParamReassign, parameterReassignFile,
-			"const f = (a) => a.b;", decodedParamOptions(test, `{"props": true}`)))
+		rule_testing.ExpectClean(
+			test,
+			rule_testing.RunTypedWithOptions(test, NoParameterReassign, parameterReassignFile,
+				"const f = (a) => a.b;", decodedParameterOptions(test, `{"props": true}`)),
+		)
 	})
 
 	// The case where the function-scope arm changes the verdict rather than only where the walk
@@ -631,8 +663,8 @@ func TestNoParamReassignStopsAtAConciseArrowBody(test *testing.T) {
 	for _, sourceText := range silentAcrossAFunctionBoundary {
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, NoParamReassign,
-				parameterReassignFile, sourceText, decodedParamOptions(test, `{"props": true}`)))
+			rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, NoParameterReassign,
+				parameterReassignFile, sourceText, decodedParameterOptions(test, `{"props": true}`)))
 		})
 	}
 }
@@ -656,8 +688,8 @@ func TestNoParamReassignSeesPostfixUpdates(test *testing.T) {
 	for _, sourceText := range cases {
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test, rule_testing.RunTypedWithOptions(test, NoParamReassign,
-				parameterReassignFile, sourceText, decodedParamOptions(test, `{"props": true}`)),
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedWithOptions(test, NoParameterReassign,
+				parameterReassignFile, sourceText, decodedParameterOptions(test, `{"props": true}`)),
 				"assignmentToFunctionParamProp")
 		})
 	}
@@ -685,8 +717,12 @@ func TestNoParamReassignSeesAWriteThroughACast(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test, rule_testing.RunTypedWithOptions(test, NoParamReassign,
-				parameterReassignFile, testCase.source, decodedParamOptions(test, testCase.options)), testCase.wantId)
+			rule_testing.ExpectFindings(
+				test,
+				rule_testing.RunTypedWithOptions(test, NoParameterReassign,
+					parameterReassignFile, testCase.source, decodedParameterOptions(test, testCase.options)),
+				testCase.wantId,
+			)
 		})
 	}
 }
@@ -704,18 +740,18 @@ func TestNoParamReassignSeesIntoParameterDefaults(test *testing.T) {
 	reporting := []struct {
 		sourceText string
 		messageId  string
-		options    rule.Given[NoParamReassignOptions]
+		options    rule.Given[NoParameterReassignOptions]
 	}{
-		{"function foo(a, b = (a = 1)) { }", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a = (a = 1)) { }", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a, b = ++a) { }", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
+		{"function foo(a, b = (a = 1)) { }", "assignmentToFunctionParam", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a = (a = 1)) { }", "assignmentToFunctionParam", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a, b = ++a) { }", "assignmentToFunctionParam", rule.Given[NoParameterReassignOptions]{}},
 		{"function foo(a, b = (a.c = 1)) { }", "assignmentToFunctionParamProp",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
 	}
 	for _, testCase := range reporting {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test, rule_testing.RunTypedGiven(test, NoParamReassign,
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedGiven(test, NoParameterReassign,
 				parameterReassignFile, testCase.sourceText, testCase.options), testCase.messageId)
 		})
 	}
@@ -725,17 +761,17 @@ func TestNoParamReassignSeesIntoParameterDefaults(test *testing.T) {
 	// is a read.
 	silent := []struct {
 		sourceText string
-		options    rule.Given[NoParamReassignOptions]
+		options    rule.Given[NoParameterReassignOptions]
 	}{
-		{"function foo(a = 1) { }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo(a, b = a) { }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo({a = 1}) { }", rule.Given[NoParamReassignOptions]{}},
-		{"function foo({a, b = a.c}) { }", rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+		{"function foo(a = 1) { }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo(a, b = a) { }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo({a = 1}) { }", rule.Given[NoParameterReassignOptions]{}},
+		{"function foo({a, b = a.c}) { }", rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
 	}
 	for _, testCase := range silent {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.RunTypedGiven(test, NoParamReassign,
+			rule_testing.ExpectClean(test, rule_testing.RunTypedGiven(test, NoParameterReassign,
 				parameterReassignFile, testCase.sourceText, testCase.options))
 		})
 	}
@@ -753,28 +789,32 @@ func TestNoParamReassignReachesIntoClassBodies(test *testing.T) {
 	cases := []struct {
 		sourceText string
 		messageId  string
-		options    rule.Given[NoParamReassignOptions]
+		options    rule.Given[NoParameterReassignOptions]
 	}{
-		{"class C { m(a) { a = 1; } }", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
-		{"class C { constructor(a) { a = 1; } }", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
-		{"class C { set x(a) { a = 1; } }", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
-		{"class C { static m(a) { a = 1; } }", "assignmentToFunctionParam", rule.Given[NoParamReassignOptions]{}},
+		{"class C { m(a) { a = 1; } }", "assignmentToFunctionParam", rule.Given[NoParameterReassignOptions]{}},
+		{
+			"class C { constructor(a) { a = 1; } }",
+			"assignmentToFunctionParam",
+			rule.Given[NoParameterReassignOptions]{},
+		},
+		{"class C { set x(a) { a = 1; } }", "assignmentToFunctionParam", rule.Given[NoParameterReassignOptions]{}},
+		{"class C { static m(a) { a = 1; } }", "assignmentToFunctionParam", rule.Given[NoParameterReassignOptions]{}},
 		{"class C { m(a) { a.b = 1; } }", "assignmentToFunctionParamProp",
-			rule.Configured(decodedParamOptions(test, `{"props": true}`))},
+			rule.Configured(decodedParameterOptions(test, `{"props": true}`))},
 
 		// A getter takes no parameters, so it is here for the listener rather than for a finding;
 		// the property write is on the setter beside it.
 		{
 			"class C { get x() { return 1; } set x(a) { a = 1; } }",
 			"assignmentToFunctionParam",
-			rule.Given[NoParamReassignOptions]{},
+			rule.Given[NoParameterReassignOptions]{},
 		},
 	}
 
 	for _, testCase := range cases {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedGiven(test, NoParamReassign, parameterReassignFile,
+			result := rule_testing.RunTypedGiven(test, NoParameterReassign, parameterReassignFile,
 				testCase.sourceText, testCase.options)
 			rule_testing.ExpectFindings(test, result, testCase.messageId)
 			if got := result.Diagnostics[0].Message.Description; got != "Assignment to function parameter 'a'." &&
@@ -816,7 +856,7 @@ func TestNoParamReassignAttributesAShadowedWriteToOneFunction(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.sourceText, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTyped(test, NoParamReassign, parameterReassignFile,
+			result := rule_testing.RunTyped(test, NoParameterReassign, parameterReassignFile,
 				testCase.sourceText)
 			rule_testing.ExpectFindings(test, result, "assignmentToFunctionParam")
 			want := "Assignment to function parameter '" + testCase.wantName + "'."
@@ -835,10 +875,10 @@ func TestNoParamReassignAttributesAShadowedWriteToOneFunction(test *testing.T) {
 func TestNoParamReassignNeedsTheTypedHarness(test *testing.T) {
 	test.Parallel()
 
-	if !NoParamReassign.NeedsTypeChecker {
+	if !NoParameterReassign.NeedsTypeChecker {
 		test.Fatal("the rule stopped declaring the checker, which makes every silent fixture vacuous")
 	}
-	rule_testing.ExpectClean(test, rule_testing.Run(test, NoParamReassign, parameterReassignFile,
+	rule_testing.ExpectClean(test, rule_testing.Run(test, NoParameterReassign, parameterReassignFile,
 		"function foo(bar) { bar = 13; }"))
 }
 
@@ -850,19 +890,19 @@ func TestNoParamReassignOptions(test *testing.T) {
 
 	test.Run("no options, the shape the live config produces", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoParamReassign,
+		rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoParameterReassign,
 			parameterReassignFile, propertyWrite))
 	})
 
 	test.Run("a zero-value struct declines property writes", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, NoParamReassign,
-			parameterReassignFile, propertyWrite, NoParamReassignOptions{}))
+		rule_testing.ExpectClean(test, rule_testing.RunTypedWithOptions(test, NoParameterReassign,
+			parameterReassignFile, propertyWrite, NoParameterReassignOptions{}))
 	})
 
 	test.Run("empty input decodes without erroring", func(test *testing.T) {
 		test.Parallel()
-		decoded, decodeNoParameterReassignOptionsError := DecodeNoParamReassignOptions(nil)
+		decoded, decodeNoParameterReassignOptionsError := DecodeNoParameterReassignOptions(nil)
 		if decodeNoParameterReassignOptionsError != nil {
 			test.Fatalf("decoding empty input: %v", decodeNoParameterReassignOptionsError)
 		}
@@ -873,7 +913,7 @@ func TestNoParamReassignOptions(test *testing.T) {
 
 	test.Run("malformed input is an error", func(test *testing.T) {
 		test.Parallel()
-		if _, decodeNoParameterReassignOptionsError := DecodeNoParamReassignOptions(
+		if _, decodeNoParameterReassignOptionsError := DecodeNoParameterReassignOptions(
 			[]byte("["),
 		); decodeNoParameterReassignOptionsError == nil {
 			test.Error("malformed options decoded without an error")
@@ -886,9 +926,9 @@ func TestNoParamReassignOptions(test *testing.T) {
 		// and a bad pattern throws, taking the run down; this drops it, so the name stops being
 		// excused and the rule reports more. That is the visible direction rather than the one that
 		// hides findings.
-		options := decodedParamOptions(test,
+		options := decodedParameterOptions(test,
 			`{"props": true, "ignorePropertyModificationsForRegex": ["^(unclosed"]}`)
-		result := rule_testing.RunTypedWithOptions(test, NoParamReassign, parameterReassignFile,
+		result := rule_testing.RunTypedWithOptions(test, NoParameterReassign, parameterReassignFile,
 			propertyWrite, options)
 		rule_testing.ExpectFindings(test, result, "assignmentToFunctionParamProp")
 	})
@@ -898,9 +938,9 @@ func TestNoParamReassignOptions(test *testing.T) {
 		// Each pattern is upstream's `new RegExp(pattern, "u")`. RE2 has no lookaround, so this
 		// pattern used to be dropped and the write reported; now it is honoured as it is upstream
 		// (#7mztrdd). In Node, /^(?!x)a$/u tests true on a, so the write to `a` is excused.
-		options := decodedParamOptions(test,
+		options := decodedParameterOptions(test,
 			`{"props": true, "ignorePropertyModificationsForRegex": ["^(?!x)a$"]}`)
-		result := rule_testing.RunTypedWithOptions(test, NoParamReassign, parameterReassignFile,
+		result := rule_testing.RunTypedWithOptions(test, NoParameterReassign, parameterReassignFile,
 			propertyWrite, options)
 		rule_testing.ExpectClean(test, result)
 	})
@@ -909,9 +949,9 @@ func TestNoParamReassignOptions(test *testing.T) {
 		test.Parallel()
 		// The same pattern on a name it does not match, so the case above proves the pattern is
 		// tested rather than excusing everything. In Node, /^(?!x)a$/u tests false on xa.
-		options := decodedParamOptions(test,
+		options := decodedParameterOptions(test,
 			`{"props": true, "ignorePropertyModificationsForRegex": ["^(?!x)a$"]}`)
-		result := rule_testing.RunTypedWithOptions(test, NoParamReassign, parameterReassignFile,
+		result := rule_testing.RunTypedWithOptions(test, NoParameterReassign, parameterReassignFile,
 			"function foo(xa) { xa.b = 0; }", options)
 		rule_testing.ExpectFindings(test, result, "assignmentToFunctionParamProp")
 	})
@@ -921,9 +961,9 @@ func TestNoParamReassignOptions(test *testing.T) {
 		// Upstream's last valid case pairs a literal name with a pattern; this is the same pairing
 		// asserted from the other side, with each list excusing a different parameter and a third
 		// parameter matching neither and reporting.
-		options := decodedParamOptions(test,
+		options := decodedParameterOptions(test,
 			`{"props": true, "ignorePropertyModificationsFor": ["one"], "ignorePropertyModificationsForRegex": ["^tw"]}`)
-		result := rule_testing.RunTypedWithOptions(test, NoParamReassign, parameterReassignFile,
+		result := rule_testing.RunTypedWithOptions(test, NoParameterReassign, parameterReassignFile,
 			"function foo(one, two, three) { one.a = 0; two.a = 0; three.a = 0; }", options)
 		rule_testing.ExpectFindings(test, result, "assignmentToFunctionParamProp")
 		got := result.Diagnostics[0].Message.Description

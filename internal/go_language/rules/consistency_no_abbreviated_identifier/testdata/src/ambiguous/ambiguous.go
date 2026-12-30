@@ -11,19 +11,19 @@ import (
 type response struct{ body string }
 
 // `res` as a call's result, as an HTTP response, as a resource and as MakeMap's reserve size.
-func sum(left int, right int) (res int) { // want `Identifier "res" should not be abbreviated\. Use "result", "response", "resource" or "reserve", whichever it means, or a more descriptive name\.`
+func sum(left int, right int) (res int) { // want `Identifier "res" should not be abbreviated\. Use "result", "response", "resource", "reserve" or "resolution", whichever it means, or a more descriptive name\.`
 	return left + right
 }
 
-func read(resBody *response) string { // want `Identifier "resBody" should not be abbreviated\. Use "resultBody", "responseBody", "resourceBody" or "reserveBody", whichever it means\.`
+func read(resBody *response) string { // want `Identifier "resBody" should not be abbreviated\. Use "resultBody", "responseBody", "resourceBody", "reserveBody" or "resolutionBody", whichever it means\.`
 	return resBody.body
 }
 
-func openRes(name string) (*os.File, error) { // want `Identifier "openRes" should not end with "Res"\. Use "openResult", "openResponse", "openResource" or "openReserve", whichever it means\.`
+func openRes(name string) (*os.File, error) { // want `Identifier "openRes" should not end with "Res"\. Use "openResult", "openResponse", "openResource", "openReserve" or "openResolution", whichever it means\.`
 	return os.Open(name)
 }
 
-func makeTable(res int) map[string]int { // want `Identifier "res" should not be abbreviated\. Use "result", "response", "resource" or "reserve", whichever it means, or a more descriptive name\.`
+func makeTable(res int) map[string]int { // want `Identifier "res" should not be abbreviated\. Use "result", "response", "resource", "reserve" or "resolution", whichever it means, or a more descriptive name\.`
 	return make(map[string]int, res)
 }
 

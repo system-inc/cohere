@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
 )
@@ -176,6 +177,13 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // moving its TypeScript-private `write` to `#write` keeps every verdict: a callee recording through
 // `this.#write()` still makes its caller's loop ordered.
 //
+// # Test files
+//
+// No loop in test material is judged (test_material.IsTestMaterial): a `.Test` name before a script extension, a scenes
+// file, or any file under a folder named `tests` below the project root. In a test one after another is nearly always
+// meant, for a clock every round moves, a store every round writes, or a failure that names its round, and the code
+// shows none of it. The contract tag is refused there as anywhere.
+//
 // # Why syntax rather than the control-flow graph
 //
 // The flow graph answers "does this block reach that one", and the questions here are narrower:
@@ -202,7 +210,8 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// A bug function is known by the file its declaration sits in, one the program's `paths` map nexus's
-	// bug modules to, a compiler option.
+	// bug modules to, a compiler option. Whether the file is test material reads its path from the project root and
+	// the `tests` folders Next serves as routes, both the program's compiler options.
 	ProgramReads: rule.ReadsCompilerOptions,
 	TypeReach:    rule.TypeReachShapes,
 
@@ -229,9 +238,7 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 			)
 		}
 
-		return rule.Listeners{
-			ast.KindForOfStatement: check,
-			ast.KindForStatement:   check,
+		listeners := rule.Listeners{
 			// The contract tag declines nothing, so it is refused wherever a doc comment carries it rather than left to
 			// look like it does.
 			ast.KindSourceFile: func(node *ast.Node) {
@@ -246,6 +253,15 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 				}
 			},
 		}
+		if !test_material.IsTestMaterial(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+			ruleContext.TestsRoutes(),
+		) {
+			listeners[ast.KindForOfStatement] = check
+			listeners[ast.KindForStatement] = check
+		}
+		return listeners
 	},
 }
 

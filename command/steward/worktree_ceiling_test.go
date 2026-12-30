@@ -481,7 +481,7 @@ func TestRemoveRefusesACopiedSubmoduleHoldingAnUnpushedCommit(test *testing.T) {
 // A clean copied submodule checkout at its pin holds no work, though no ref of the submodule's repository holds the pin
 // (#07h4w8g): submoduleHoldsPin fetches a pin by its hash, under no ref. Here the pin is a commit made in that
 // repository under no ref at all, and the worktree, idle, is retired.
-func TestRetiringTakesACleanCopyAtAPinNoRefHolds(test *testing.T) {
+func TestRetiringTakesACleanCopyAtAPinNoReferenceHolds(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
 	library := fixture.pinLibrary()

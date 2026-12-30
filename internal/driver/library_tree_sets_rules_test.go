@@ -24,7 +24,7 @@ const structureTailwindStylesheet = `@import "tailwindcss";
 // skipping it, a class Structure's stylesheet declares is known, and one no stylesheet declares is reported (#c8hbhd2).
 func TestStructuresOwnRepositoryReadsItsTailwindClassesFromItsOwnStylesheet(test *testing.T) {
 	test.Parallel()
-	root := zeroConfigTailwindProject(test, map[string]string{
+	root := zeroConfigurationTailwindProject(test, map[string]string{
 		"source/services/network/NetworkService.ts": "export class NetworkService {}\n",
 		"source/theme/styles/global.css":            structureTailwindStylesheet,
 		// structure-library's settings read a variable whose name ends in className as a class list.

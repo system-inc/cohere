@@ -1,7 +1,9 @@
 package library_sets
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -547,5 +549,83 @@ func TestADeclaredPerLibraryRowItCannotApplyFailsByName(test *testing.T) {
 			test.Errorf("%+v %+v %+v %+v fails with %v, want it named with %q", check.allowances, check.overrides,
 				check.offs, check.ons, declaredError, check.want)
 		}
+	}
+}
+
+// Only Structure's own library set lets code read keyCode, which Safari alone still answers for a key that ends a word
+// written with an input method, so every other library, and every project built on Structure, still hears that it's
+// deprecated. Another deprecated member is reported in Structure too. Read from the sets cohere carries.
+func TestOnlyStructureReadsKeyCode(test *testing.T) {
+	test.Parallel()
+	const file = "source/utilities/dom/KeyComposition.ts"
+	const read = "/// <reference lib=\"dom\" />\n" +
+		"export function isCompositionKey(event: KeyboardEvent): boolean { return event.%s === %s; }\n"
+	type givenSet struct {
+		name string
+		set  loadedSet
+	}
+	given := []givenSet{}
+	for _, library := range Libraries {
+		given = append(given, givenSet{name: library.SetName(), set: loadSet(test, library)})
+	}
+	const project = "cohere:system-inc/structure"
+	directory := test.TempDir()
+	configuration, loadError := loadChain(directory, ConsumerChain{Name: project, Extends: []string{project}},
+		registry.Names())
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	given = append(given, givenSet{name: project, set: loadedSet{configuration: configuration, directory: directory}})
+	for _, row := range given {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			// A set writing the rule as a bare severity gives no element, which the rule reads as its defaults.
+			raw := []byte("{}")
+			elements := row.set.configuration.Resolve(filepath.Join(row.set.directory, filepath.FromSlash(file))).
+				RawOptionsFor(typescript.NoDeprecated.Name)
+			if len(elements) == 1 {
+				raw = elements[0]
+			}
+			options, decodeError := typescript.DecodeNoDeprecatedOptions(raw)
+			if decodeError != nil {
+				test.Fatalf("the set's options do not decode as the rule reads them: %v", decodeError)
+			}
+			for member, value := range map[string]string{"keyCode": "229", "charCode": "13"} {
+				result := rule_testing.RunTypedWithOptions(test, typescript.NoDeprecated, "/repository/"+file,
+					fmt.Sprintf(read, member, value), options)
+				isQuiet := member == "keyCode" && row.name == "cohere:system-inc/structure-library"
+				if isQuiet != (len(result.Diagnostics) == 0) {
+					test.Errorf("%s: a read of %s has %d findings, want quiet to be %t", row.name, member,
+						len(result.Diagnostics), isQuiet)
+				}
+			}
+		})
+	}
+}
+
+// Structure's own library set and the set of a project built on it name the same members of @types/react to
+// adamic/no-optional-widening, so a component or a promise handed to React is judged alike on both sides (#84516d5).
+func TestStructureAndItsProjectsNameTheSameReactMembers(test *testing.T) {
+	test.Parallel()
+	const rule = "adamic/no-optional-widening"
+	read := map[string]string{}
+	for _, name := range []string{"cohere:system-inc/structure-library", "cohere:system-inc/structure"} {
+		directory := test.TempDir()
+		configuration, loadError := loadChain(directory, ConsumerChain{Name: name, Extends: []string{name}},
+			registry.Names())
+		if loadError != nil {
+			test.Fatal(loadError)
+		}
+		set := loadedSet{configuration: configuration, directory: directory}
+		var compacted bytes.Buffer
+		compactError := json.Compact(&compacted, set.onlyOption(test, rule, "source/Thing.tsx"))
+		if compactError != nil {
+			test.Fatal(compactError)
+		}
+		read[name] = compacted.String()
+	}
+	own, project := read["cohere:system-inc/structure-library"], read["cohere:system-inc/structure"]
+	if own != project || strings.Count(own, `"declaration"`) != 3 {
+		test.Errorf("Structure's own set gives %s and its projects' %s, want the same three members", own, project)
 	}
 }

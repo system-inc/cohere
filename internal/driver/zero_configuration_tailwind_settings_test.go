@@ -32,9 +32,9 @@ func installTailwind(test *testing.T, root string) {
 	}
 }
 
-// zeroConfigTailwindProject writes a project whose Cohere.ts, when it has one, names no
+// zeroConfigurationTailwindProject writes a project whose Cohere.ts, when it has one, names no
 // cohere: set, so the run takes the detected sets, with tailwindcss in its node_modules.
-func zeroConfigTailwindProject(test *testing.T, files map[string]string) string {
+func zeroConfigurationTailwindProject(test *testing.T, files map[string]string) string {
 	test.Helper()
 	root := test.TempDir()
 	tree := maps.Clone(files)
@@ -44,16 +44,16 @@ func zeroConfigTailwindProject(test *testing.T, files map[string]string) string 
 	return root
 }
 
-// TestZeroConfigReadsTailwindSettingsOrRefusesThem is the case both reviewers of #gj5nm6e asked for: a
+// TestZeroConfigurationReadsTailwindSettingsOrRefusesThem is the case both reviewers of #gj5nm6e asked for: a
 // project with no cohere: set in its chain, so zero config decides which sets apply, that writes
 // settings["better-tailwindcss"]. The settings reach the Tailwind rules, or the run refuses and says
 // why. Dropping them silently is the defect the unit exists to end.
-func TestZeroConfigReadsTailwindSettingsOrRefusesThem(test *testing.T) {
+func TestZeroConfigurationReadsTailwindSettingsOrRefusesThem(test *testing.T) {
 	test.Parallel()
 
 	test.Run("settings naming a stylesheet the default probes miss are read", func(test *testing.T) {
 		test.Parallel()
-		root := zeroConfigTailwindProject(test, map[string]string{
+		root := zeroConfigurationTailwindProject(test, map[string]string{
 			"Cohere.ts": settings_fixture.CohereTypeScript(
 				`{"settings": {"better-tailwindcss": {"entryPoint": "./design/brand.css", ` +
 					`"callees": ["mergeClassNames"]}}}`,
@@ -78,7 +78,7 @@ func TestZeroConfigReadsTailwindSettingsOrRefusesThem(test *testing.T) {
 
 	test.Run("settings the detected sets would not apply are refused by name", func(test *testing.T) {
 		test.Parallel()
-		root := zeroConfigTailwindProject(test, map[string]string{
+		root := zeroConfigurationTailwindProject(test, map[string]string{
 			"Cohere.ts": settings_fixture.CohereTypeScript(
 				`{"settings": {"better-tailwindcss": {"callees": ["mergeClassNames"]}}}`,
 			),
@@ -95,7 +95,7 @@ func TestZeroConfigReadsTailwindSettingsOrRefusesThem(test *testing.T) {
 
 	test.Run("an outsider with no settings has cn and clsx read", func(test *testing.T) {
 		test.Parallel()
-		root := zeroConfigTailwindProject(test, map[string]string{
+		root := zeroConfigurationTailwindProject(test, map[string]string{
 			"app/globals.css": `@import "tailwindcss";`,
 			"Component.tsx": "declare function cn(...classes: string[]): string;\n" +
 				"declare function clsx(...classes: string[]): string;\n" +

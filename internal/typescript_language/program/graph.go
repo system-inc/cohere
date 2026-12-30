@@ -230,6 +230,11 @@ type Graph struct {
 	checkedMutex sync.Mutex
 	checkedFiles map[*ast.SourceFile]struct{}
 	isAllChecked bool
+
+	// typesPlan is what the run replays of the last one's type check, and typesReplayed what it replays through, both
+	// nil where it replays none.
+	typesPlan     *typesPlan
+	typesReplayed *TypeDiagnosticsReuse
 }
 
 // Retire marks a graph out of date: the fix phase rewrote files, so a new graph is built from the new bytes.
@@ -274,7 +279,7 @@ func (graph *Graph) LetGo() {
 		graph.inOrder = nil
 	}
 	// What its walks learned of each checker and file holds the program as surely as it does.
-	graph.raised, graph.expected, graph.unheard = nil, nil, nil
+	graph.raised, graph.expected, graph.unheard, graph.typesPlan = nil, nil, nil, nil
 }
 
 // IsLetGo reports whether the graph let go of its program (LetGo). A nil graph never held one.
@@ -623,11 +628,6 @@ func (graph *Graph) Workers() int {
 		return 1
 	}
 
-	checkerCount := defaultCheckerCount()
-	if requested := graph.Program.Options().Checkers; requested != nil {
-		checkerCount = *requested
-	}
-
 	// The clamp is upstream's, reproduced rather than approximated, because agreeing with the
 	// compiler is the entire point of this function. It caps at the file count for the obvious reason
 	// that a fifth checker on a four-file program has nothing to check, and at 256 as a ceiling.
@@ -637,7 +637,19 @@ func (graph *Graph) Workers() int {
 	// instance than the one they would be handed. Types from two checkers cannot be mixed, so that is
 	// wrong answers rather than wasted goroutines. Measured: Workers() returned 100 against
 	// upstream's 64 before this.
-	return max(min(checkerCount, len(graph.Program.GetSourceFiles()), 256), 1)
+	return max(min(graph.CheckersAsked(), len(graph.Program.GetSourceFiles()), 256), 1)
+}
+
+// CheckersAsked is how many checkers the program was built to have, whatever its files. A few types read otherwise on
+// another number of them (defaultCheckerCount), so an answer kept by a run on one is no answer for a run on twelve.
+func (graph *Graph) CheckersAsked() int {
+	if graph.Program.SingleThreaded() {
+		return 1
+	}
+	if requested := graph.Program.Options().Checkers; requested != nil {
+		return *requested
+	}
+	return defaultCheckerCount
 }
 
 // IsOptionsDiagnostic reports whether a diagnostic is about the compiler options rather than about
@@ -744,6 +756,7 @@ func (graph *Graph) planTypesReuse(reuse *TypeDiagnosticsReuse) (*typesPlan, boo
 	if len(plan.toCheck) > len(files)/2 {
 		return nil, false
 	}
+	graph.typesPlan, graph.typesReplayed = plan, reuse
 	return plan, true
 }
 
@@ -974,6 +987,8 @@ func (graph *Graph) walkOnce(
 	}
 	// The reads of every file rules ask for while they walk, shared out to the workers whose checkers own the files.
 	reading := newFileReading(callerContext, graph, workers, queues, homeFiles, needsCheckers)
+	first := newCheckedFirst(callerContext, graph)
+	reading.first = first
 	var expected *expectedErrors
 	unheard := &unheardSearch{}
 	if needsCheckers {
@@ -1050,7 +1065,7 @@ func (graph *Graph) walkOnce(
 				localReporting[diagnostic.RuleName]++
 			}
 			dispatcher := newFileDispatcher(graph, localTimings, catalog)
-			dispatcher.reads = reading.worker(worker, localTimings)
+			dispatcher.reads, dispatcher.first = reading.worker(worker, localTimings), first
 			// Where the findings of the file being walked begin among the worker's.
 			fileFindings := 0
 			dispatcher.found = func() []rule.Diagnostic { return localDiagnostics[fileFindings:] }
@@ -1393,6 +1408,7 @@ func (graph *Graph) walkOnce(
 				// no rule holds one depends on what every other rule finds, and the next run may replay some of them
 				// and walk others.
 				silenced.parted.Hold(dispatcher.found())
+				HoldFixesThatMoveSilencedCode(sourceFile, silenced.parted.index, silenced.onOneLine, dispatcher.found())
 			}
 
 			// The type check before any rule of this worker's runs, so no rule's question can reach what the check
@@ -1518,7 +1534,12 @@ func (graph *Graph) walkOnce(
 	}
 	graph.keptParts.settle()
 	fileCrashes = append(fileCrashes, unheard.files.crashed()...)
-	if graph.FindingsReuse != nil && needsCheckers && graph.keepsNothing(callerContext) {
+	hidden, settleError := first.settle()
+	if settleError != nil {
+		return Result{}, settleError
+	}
+	fileCrashes = append(fileCrashes, hidden...)
+	if graph.FindingsReuse != nil && needsCheckers && (len(hidden) > 0 || graph.keepsNothing(callerContext)) {
 		graph.FindingsReuse.refuse()
 	}
 	timings.closeAccount(processStart, processKnown)
@@ -1551,6 +1572,7 @@ func (graph *Graph) walkOnce(
 		DerivedRules:      derivedRules,
 
 		FilesOnForeignCheckers: filesOnForeignCheckers,
+		FilesCheckedFirst:      int(first.checked.Load()),
 		Notes:                  notes,
 		Silenced:               silencedCode,
 		Adamic:                 adamic,

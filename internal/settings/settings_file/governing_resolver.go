@@ -240,10 +240,10 @@ func GitignoreLeavesOut(boundary string, file string) bool {
 }
 
 // GitignoreDecision is GitignoreLeavesOut's answer with what it was read from, in one look: the `.gitignore` of
-// boundary and of each directory down to the file's, and the repository's exclude file, each as it was found, and its
-// index, "" when the reader takes none from it, which is then among IgnoreFiles. An edit to any of them changes the
-// answer, and `git add -f` changes the index alone, without moving a directory a run read, so a cache replaying a run
-// that left file out holds them as inputs (#r1wsj43).
+// boundary and of each directory down to the file's, and the repository's own files
+// (gitignore.Matcher.RepositoryFiles), each as it was found, and Index, its index again when the reader took what is
+// tracked from it. An edit to any of them changes the answer, and `git add -f` changes the index alone, without moving
+// a directory a run read, so a cache replaying a run that left file out holds them as inputs (#r1wsj43).
 type GitignoreDecision struct {
 	LeavesOut   bool
 	IgnoreFiles []gitignore.LookedFor
@@ -274,18 +274,11 @@ func DecideGitignore(boundary string, file string) GitignoreDecision {
 			break
 		}
 	}
-	marker := filepath.Join(boundary, ".git")
-	if information, statError := os.Stat(marker); statError == nil {
-		if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-			decision.IgnoreFiles = gitignore.AppendLookedFor(decision.IgnoreFiles, reads, excludePath)
-		}
-	}
 	// An index the reader takes nothing from is an input all the same, by its bytes or by its absence: a repository
 	// that has never staged a file has none, and its first `git add -f` writes one.
+	decision.IgnoreFiles = append(decision.IgnoreFiles, matcher.RepositoryFiles()...)
 	if matcher.IndexFallback() == nil {
 		decision.Index = matcher.IndexFile()
-	} else if matcher.IndexFile() != "" {
-		decision.IgnoreFiles = gitignore.AppendLookedFor(decision.IgnoreFiles, reads, matcher.IndexFile())
 	}
 	return decision
 }

@@ -31,14 +31,16 @@ const structureTailwindSettings = `{"entryPoint":["./source/theme/styles/theme.c
 	`"themes":[{"declaredType":".*ThemeInterface$","name":".*Theme$"}]}`
 
 // structureOptionalWideningOptions is the option element the set gives adamic/no-optional-widening, compacted:
-// @types/react's FunctionComponent.propTypes and displayName at the version Structure installs (#7eb8tyg).
+// @types/react's FunctionComponent.propTypes and displayName, and the status React writes on a promise it tracks, at
+// the version Structure installs (#7eb8tyg, #84516d5).
 const structureOptionalWideningOptions = `{"uncheckedMembers":[` +
 	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.propTypes"},` +
-	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.displayName"}]}`
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.displayName"},` +
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.UntrackedReactPromise.status"}]}`
 
 // The set names @types/react's propTypes to adamic/no-optional-widening by declaration and version (#7eb8tyg), so
 // the library's files and the project's own get the rule at error with the same option.
-func TestStructureLeavesPropTypesToNoOptionalWideningByDeclaration(test *testing.T) {
+func TestStructureLeavesPropertyTypesToNoOptionalWideningByDeclaration(test *testing.T) {
 	test.Parallel()
 	loaded, directory := loadStructureProject(test, `{"extends": "cohere:system-inc/structure"}`)
 	for _, file := range []string{

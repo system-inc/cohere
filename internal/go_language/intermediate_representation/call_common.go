@@ -90,7 +90,7 @@ func (common *CallCommon) Pos() token.Pos {
 // returned.
 //
 // In either "call" or "invoke" mode, if the callee is a method, its
-// receiver is represented by sig.Recv, not sig.Params().At(0).
+// receiver is represented by signature.Recv, not signature.Params().At(0).
 func (common *CallCommon) Signature() *types.Signature {
 	if common.Method != nil {
 		signature, isSignature := common.Method.Type().(*types.Signature)

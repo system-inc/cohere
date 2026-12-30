@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -27,7 +28,10 @@ type relinter struct {
 	// crashed is told of each rule that panics on a file, which costs that rule its proposals for the text and nothing
 	// else: the other rules' stand, and the run goes on.
 	crashed func(crash program.RuleCrash)
-	// silenced is told what comments for one line silence in each text, nil where nobody asks.
+	// holdLater is told of each file in whose text a fix is held (heldByWalk). Nil where nobody asks.
+	holdLater func(fileName string)
+	// silenced is told what comments for one line silence in each text, and says what they silence of the rules that
+	// need types. Nil where nobody asks.
 	silenced *silencedCode
 	// selections holds what each resolution selects, by its identity.
 	selections map[*settings.ResolutionIdentity]relintSelection
@@ -259,11 +263,20 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 		ran = append(ran, currentRule.Name)
 	}
 
-	asked.silenced.keep(fileName, text, program.SilencedOnOneLine(directives, withheld))
+	silencedHere := program.SilencedOnOneLine(directives, withheld)
+	asked.silenced.keep(fileName, text, silencedHere)
 
 	// Formatting may have moved code off the line a comment covers since the walk, and then neither is fixed.
 	parted := program.FindPartedCode(sourceFile, directives, diagnostics)
 	parted.Hold(diagnostics)
+	program.HoldFixesThatMoveSilencedCode(sourceFile, directives,
+		asked.silenced.covered(fileName, sourceFile, silencedHere), diagnostics)
+
+	if asked.holdLater != nil && slices.ContainsFunc(diagnostics, func(diagnostic rule.Diagnostic) bool {
+		return heldByWalk(diagnostic) != (fixHeld{})
+	}) {
+		asked.holdLater(fileName)
+	}
 
 	if len(directives.Directives()) > 0 &&
 		unusedDisableSeverity(asked.graph.LintConfiguration, fileName) != settings.SeverityOff {

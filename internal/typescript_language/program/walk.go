@@ -63,6 +63,10 @@ type Result struct {
 	// taken by a worker whose own group was done, or every file under WalkOnForeignCheckers. See walkQueue.
 	FilesOnForeignCheckers int
 
+	// FilesCheckedFirst is how many times the walk type-checked a file for the rules alone, on a checker the run's own
+	// check may not have checked it on. See checkedFirst.
+	FilesCheckedFirst int
+
 	// Adamic is each walked file's readiness measurement, by file name, when Graph.Readiness asked for one: what
 	// the walk ran, with what the findings cache replayed for the rest. A file whose record is nil was never
 	// measured, and reads unmeasured, not ready. See Readiness.
@@ -252,6 +256,9 @@ type FileCrash struct {
 	// (unheardFiles). The file's rules ran all the same, on whatever the panic left of that checker, which answers
 	// `any` for what it was in the middle of. So no verdict that rests on types can be trusted, on any file.
 	InChecker bool
+	// IsHidden is whether nothing crashed: the file has a type error that the run's saved types said it hasn't, which
+	// is as much a bug of cohere's, and Cause is that error (checkedFirst.settle).
+	IsHidden bool
 }
 
 // RuleCrash is one rule that panicked on one file, and the panic it raised, or rule.ErrorTypesRanOut for one the walk

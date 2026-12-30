@@ -160,8 +160,10 @@ export function string(): StringSchema {
 export function number(): NumberSchema {
     return new NumberSchema();
 }
-export function literal<const Value extends string>(...values: Value[]): LiteralSchema<Value> {
-    return new LiteralSchema(values);
+export function literal<const Value extends string>(values: readonly Value[]): LiteralSchema<Value>;
+export function literal<const Value extends string>(...values: Value[]): LiteralSchema<Value>;
+export function literal(...values: readonly (string | readonly string[])[]): LiteralSchema<string> {
+    return new LiteralSchema(values.flat());
 }
 export function oneOf<const Value extends string>(kind: Readonly<Record<string, Value>>): LiteralSchema<Value> {
     return new LiteralSchema(Object.values(kind));
@@ -386,6 +388,27 @@ func schemaFieldFiringCases() []schemaFieldCase {
 			source: "const states = ['Held', 'None'] as const;\n" +
 				"export const PostStateOutputSchema = Schema.output({ state: Schema.literal(...states) });\n",
 			reported: []string{"Schema.literal(...states)"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a literal of several values in an array",
+			source: "export const PostStateOutputSchema = Schema.output({ state: Schema.literal(['Held', " +
+				"'None']) });\n",
+			reported: []string{"Schema.literal(['Held', 'None'])"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a literal of an array a const holds",
+			source: "const states = ['Held', 'None'] as const;\n" +
+				"export const PostStateOutputSchema = Schema.output({ state: Schema.literal(states) });\n",
+			reported: []string{"Schema.literal(states)"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a literal of an array a call returns",
+			source: "declare function statesOf(kind: object): ('Held' | 'None')[];\n" +
+				"export const PostStateOutputSchema = Schema.output({\n" +
+				"    state: Schema.literal(statesOf(PostStatusKind)).nullable(),\n});\n",
+			reported: []string{"Schema.literal(statesOf(PostStatusKind))"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a literal of an array written as a constant",
+			source: "export const PostStateOutputSchema = Schema.output({ state: Schema.literal(['Held', " +
+				"'None'] as const) });\n",
+			reported: []string{"Schema.literal(['Held', 'None'] as const)"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a literal of an array of spread values",
+			source: "const states = ['Held', 'None'] as const;\n" +
+				"export const PostStateOutputSchema = Schema.output({ state: Schema.literal([...states]) });\n",
+			reported: []string{"Schema.literal([...states])"}, ids: []string{schemaFieldInPlaceId}},
 		{name: "a field built from a Kind",
 			source:   "export const PostStatusOutputSchema = Schema.output({ status: Schema.oneOf(PostStatusKind) });\n",
 			reported: []string{"Schema.oneOf(PostStatusKind)"}, ids: []string{schemaFieldOneOfId}},
@@ -525,6 +548,12 @@ func schemaFieldQuietCases() []schemaFieldCase {
 			source: "export const PostTaggedOutputSchema = Schema.output({\n" +
 				"    kind: Schema.literal('Post'),\n    status: Schema.literal(PostStatusKind.Draft),\n" +
 				"    title: PostFields.title,\n});\n"},
+		{name: "a union's tag of one value in an array",
+			source: "export const PostTaggedOutputSchema = Schema.output({\n" +
+				"    kind: Schema.literal(['Post']),\n    form: Schema.literal(['Long'] as const),\n});\n"},
+		{name: "a union's tag of a value nothing says is several",
+			source: "declare const tag: any;\n" +
+				"export const PostTaggedOutputSchema = Schema.output({ kind: Schema.literal(tag) });\n"},
 		{name: "a nested object of references",
 			source: "export const PostPairOutputSchema = Schema.output({\n" +
 				"    pair: Schema.object({ title: PostFields.title, views: PostFields.views }).nullable(),\n" +

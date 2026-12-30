@@ -98,13 +98,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		return runEnd{}, nil
 	}
 	location, locateError := locateProject(locationRequest{
-		WorkingDirectory:           workingDirectory,
-		Directory:                  options.directory,
-		ConfigurationFileName:      options.configurationFileName,
-		ConfigurationFileNameGiven: given["tsconfig"],
-		LintConfigFileName:         options.lintConfigFileName,
-		LintConfigFileNameGiven:    given["lint-configuration"],
-		Kind:                       projectKind(invocation.environmentValue(projectKindVariable)),
+		WorkingDirectory:               workingDirectory,
+		Directory:                      options.directory,
+		ConfigurationFileName:          options.configurationFileName,
+		ConfigurationFileNameGiven:     given["tsconfig"],
+		LintConfigurationFileName:      options.lintConfigurationFileName,
+		LintConfigurationFileNameGiven: given["lint-configuration"],
+		Kind:                           projectKind(invocation.environmentValue(projectKindVariable)),
 	})
 	invocation.streams.respell(location)
 	locateHandedCacheRoot(invocation, location, locateError)
@@ -151,7 +151,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	// The repository's own way of printing, from its settings, under whatever the command line named.
-	block, readOutputBlockError := readOutputBlock(location.LintConfigFileName)
+	block, readOutputBlockError := readOutputBlock(location.LintConfigurationFileName)
 	if readOutputBlockError != nil {
 		return runEnd{}, readOutputBlockError
 	}

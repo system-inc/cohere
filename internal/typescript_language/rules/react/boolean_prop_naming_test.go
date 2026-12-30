@@ -13,19 +13,19 @@ import (
 //
 // Seventeen of the eighty cases are excluded and each exclusion is recorded rather than dropped;
 // see TestBooleanPropNamingCasesThisPortCannotExpress for the reasons and the counts.
-const booleanPropNamingFile = "/repository/source/BooleanPropNaming.tsx"
+const booleanPropertyNamingFile = "/repository/source/BooleanPropNaming.tsx"
 
 func TestBooleanPropNamingStaysSilent(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
 		name, sourceText string
-		options          BooleanPropNamingOptions
+		options          BooleanPropertyNamingOptions
 	}{
 		{
 			"upstream valid 0",
 			"\n        var Hello = createReactClass({\n          propTypes: {isSomething: PropTypes.bool, hasValue: PropTypes.bool},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -35,7 +35,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 1",
 			"\n        var Hello = createReactClass({\n          propTypes: {isSomething: PropTypes.bool},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -45,7 +45,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 2",
 			"\n        var Hello = createReactClass({\n          propTypes: {isSomething: React.PropTypes.bool},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -55,7 +55,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 5",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {isSomething: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -65,7 +65,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 6",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = wrap({ a: PropTypes.bool })\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -75,7 +75,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 7",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {something: PropTypes.any}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -85,7 +85,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 8",
 			"\n        class Hello extends Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {isSomething: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -95,7 +95,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 9",
 			"\n        class Hello extends React.Component {\n          static propTypes = {isSomething: PropTypes.bool};\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -105,7 +105,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 10",
 			"\n        const spreadProps = { aSpreadProp: PropTypes.string };\n        class Hello extends React.Component {\n          static propTypes = {isSomething: PropTypes.bool, ...spreadProps};\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -115,7 +115,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 11",
 			"\n        const spreadProps = { aSpreadProp: PropTypes.string };\n        class Hello extends Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {isSomething: PropTypes.bool, ...spreadProps}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -125,7 +125,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 12",
 			"\n        class Hello extends React.Component {\n          static propTypes = {isSomething: React.PropTypes.bool};\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -135,7 +135,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 13",
 			"\n        class Hello extends React.Component {\n          static propTypes = {something: PropTypes.any};\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -145,7 +145,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 16",
 			"\n        var Hello = ({isSomething}) => { return <div /> }\n        Hello.propTypes = {isSomething: PropTypes.bool};\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -155,7 +155,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 18",
 			"\n        class Hello extends React.Component {\n          static propTypes = {\n            isSomething: PropTypes.mutuallyExclusiveTrueProps,\n            something: PropTypes.bool\n          };\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"mutuallyExclusiveTrueProps"},
 				ValidateNested:    false,
@@ -165,14 +165,14 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 19",
 			"\n        class Hello extends React.Component {\n          static propTypes = {\n            isSomething: mutuallyExclusiveTrueProps,\n            isSomethingElse: bool\n          };\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool", "mutuallyExclusiveTrueProps"},
 				ValidateNested:    false,
 				Message:           "",
 			},
 		},
-		{"upstream valid 20", "\n        var x = {a: 1}\n        var y = {...x}\n      ", BooleanPropNamingOptions{
+		{"upstream valid 20", "\n        var x = {a: 1}\n        var y = {...x}\n      ", BooleanPropertyNamingOptions{
 			Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 			PropertyTypeNames: []string{"bool"},
 			ValidateNested:    false,
@@ -181,7 +181,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 22",
 			"\n      function Card(props) {\n        return <div>{props.showScore ? 'yeh' : 'no'}</div>;\n      }\n      Card.propTypes = merge({}, Card.propTypes, {\n          showScore: PropTypes.bool\n      });",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -191,7 +191,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 23",
 			"\n        var Hello = createReactClass({\n          propTypes: {isSomething: PropTypes.bool.isRequired, hasValue: PropTypes.bool.isRequired},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -201,7 +201,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 24",
 			"\n        class Hello extends React.Component {\n          static propTypes = {\n            isSomething: PropTypes.bool.isRequired,\n            hasValue: PropTypes.bool.isRequired\n          };\n\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -211,7 +211,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 25",
 			"\n        class Hello extends React.Component {\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n\n        Hello.propTypes = {\n          isSomething: PropTypes.bool.isRequired,\n          hasValue: PropTypes.bool.isRequired\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -221,7 +221,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 26",
 			"\n        var Hello = createReactClass({\n          propTypes: {something: PropTypes.shape({}).isRequired},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -231,7 +231,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 28",
 			"\n        class Hello extends React.Component {\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n\n        Hello.propTypes = {\n          isSomething: PropTypes.bool.isRequired,\n          nested: PropTypes.shape({\n            isWorking: PropTypes.bool\n          })\n        };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -241,7 +241,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 29",
 			"\n        class Hello extends React.Component {\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n\n        Hello.propTypes = {\n          isSomething: PropTypes.bool.isRequired,\n          nested: PropTypes.shape({\n            nested: PropTypes.shape({\n              isWorking: PropTypes.bool\n            })\n          })\n        };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    true,
@@ -251,7 +251,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 30",
 			"\n        type TestFNType = {\n          isEnabled: boolean\n        }\n        const HelloNew = (props: TestFNType) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -261,7 +261,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 31",
 			"\n        type Props = {\n          isEnabled: boolean\n        } & OtherProps\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -271,7 +271,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 32",
 			"\n        type Props = {\n          isEnabled: boolean\n        } & {\n          hasLOL: boolean\n        } & OtherProps\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -281,7 +281,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 33",
 			"\n        type Props = {\n          isEnabled: boolean\n        }\n\n        const HelloNew: React.FC<Props> = (props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -291,7 +291,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 34",
 			"\n        type Props = {\n          isEnabled: boolean\n        } & {\n          hasLOL: boolean\n        }\n\n        const HelloNew: React.FC<Props> = (props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -301,7 +301,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 35",
 			"\n        type Props = {\n          isEnabled: boolean\n        } | {\n          hasLOL: boolean\n        }\n\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -311,7 +311,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 36",
 			"\n        type Props = {\n          isEnabled: boolean\n        } & ({\n          hasLOL: boolean\n        } | {\n          isLOL: boolean\n        })\n\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -321,7 +321,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 37",
 			"\n        export const DataRow = (props: { label: string; value: string; } & React.HTMLAttributes<HTMLDivElement>) => {\n            const { label, value, ...otherProps } = props;\n            return (\n                <div {...otherProps}>\n                    <span>{label}</span>\n                    <span>{value}</span>\n                </div>\n            );\n        };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "(^(is|has|should|without)[A-Z]([A-Za-z0-9]?)+|disabled|required|checked|defaultChecked)",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -331,7 +331,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"upstream valid 38",
 			"\n        // Strip @jsx comments, see https://github.com/microsoft/fluentui/issues/29126\n        const resultCode = result.code\n          .replace('/** @jsxRuntime automatic */', '')\n          .replace('/** @jsxImportSource @fluentui/react-jsx-runtime */', '');\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -344,7 +344,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"a lookahead pattern passes a matching name",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {isSomething: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(?=is[A-Z])",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -354,7 +354,7 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 		{
 			"a lookbehind pattern passes a matching name",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {isSomething: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "(?<=^is)[A-Z]",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -367,8 +367,8 @@ func TestBooleanPropNamingStaysSilent(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedWithOptions(
 				test,
-				BooleanPropNaming,
-				booleanPropNamingFile,
+				BooleanPropertyNaming,
+				booleanPropertyNamingFile,
 				testCase.sourceText,
 				testCase.options,
 			)
@@ -385,13 +385,13 @@ func TestBooleanPropNamingFires(test *testing.T) {
 
 	cases := []struct {
 		name, sourceText string
-		options          BooleanPropNamingOptions
+		options          BooleanPropertyNamingOptions
 		wantMessages     []string
 	}{
 		{
 			"upstream invalid 0",
 			"\n        var Hello = createReactClass({\n          propTypes: {something: PropTypes.bool},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -404,7 +404,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 1",
 			"\n        var Hello = createReactClass({\n          propTypes: {something: React.PropTypes.bool},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -417,7 +417,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 3",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {something: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -430,7 +430,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 4",
 			"\n        class Hello extends Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {something: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -443,7 +443,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 5",
 			"\n        class Hello extends React.Component {\n          static propTypes = {something: PropTypes.bool};\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -456,7 +456,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 6",
 			"\n        const spreadProps = { aSpreadProp: PropTypes.string };\n        class Hello extends Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {something: PropTypes.bool, ...spreadProps}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -469,7 +469,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 7",
 			"\n        const spreadProps = { aSpreadProp: PropTypes.string };\n        class Hello extends React.Component {\n          static propTypes = {something: PropTypes.bool, ...spreadProps};\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -482,7 +482,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 9",
 			"\n        var Hello = ({something}) => { return <div /> }\n        Hello.propTypes = {something: PropTypes.bool};\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -495,7 +495,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 10",
 			"\n        type Props = {\n          something: boolean;\n        };\n        function Hello(props: Props): React.Element { return <div /> }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -508,7 +508,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 12",
 			"\n        class Hello extends React.Component {\n          static propTypes = {\n            something: PropTypes.mutuallyExclusiveTrueProps,\n            somethingElse: PropTypes.bool\n          };\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool", "mutuallyExclusiveTrueProps"},
 				ValidateNested:    false,
@@ -522,7 +522,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 13",
 			"\n        class Hello extends React.Component {\n          static propTypes = {\n            something: mutuallyExclusiveTrueProps,\n            somethingElse: bool\n          };\n          render () { return <div />; }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool", "mutuallyExclusiveTrueProps"},
 				ValidateNested:    false,
@@ -536,7 +536,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 20",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {something: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -549,7 +549,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 21",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {something: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -564,7 +564,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"a lookahead pattern reports a name it does not match",
 			"\n        class Hello extends React.Component {\n          render () { return <div />; }\n        }\n        Hello.propTypes = {something: PropTypes.bool}\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(?=is[A-Z])",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -577,7 +577,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 22",
 			"\n        var Hello = createReactClass({\n          propTypes: {something: PropTypes.bool.isRequired},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -590,7 +590,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 23",
 			"\n        class Hello extends React.Component {\n          static propTypes = {\n            something: PropTypes.bool.isRequired\n          };\n\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -603,7 +603,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 24",
 			"\n        class Hello extends React.Component {\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n\n        Hello.propTypes = {\n          something: PropTypes.bool.isRequired\n        }\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -616,7 +616,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 26",
 			"\n        class Hello extends React.Component {\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n\n        Hello.propTypes = {\n          isSomething: PropTypes.bool.isRequired,\n          nested: PropTypes.shape({\n            failingItIs: PropTypes.bool\n          })\n        };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    true,
@@ -629,7 +629,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 27",
 			"\n        class Hello extends React.Component {\n          render() {\n            return (\n              <div />\n            );\n          }\n        }\n\n        Hello.propTypes = {\n          isSomething: PropTypes.bool.isRequired,\n          nested: PropTypes.shape({\n            nested: PropTypes.shape({\n              failingItIs: PropTypes.bool\n            })\n          })\n        };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    true,
@@ -642,7 +642,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 28",
 			"\n      import { bool } from 'prop-types';\n        var Hello = createReactClass({\n          propTypes: {something: bool},\n          render: function() { return <div />; }\n        });\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    true,
@@ -655,7 +655,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 29",
 			"\n        type TestConstType = {\n          enabled: boolean\n        }\n        const HelloNew = (props: TestConstType) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -668,7 +668,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 30",
 			"\n        type TestFNType = {\n          enabled: boolean\n        }\n        const HelloNew = (props: TestFNType) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -681,7 +681,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 31",
 			"\n        type Props = {\n          enabled: boolean\n        } & OtherProps\n\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -694,7 +694,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 32",
 			"\n        type Props = {\n          enabled: boolean\n        } & {\n          hasLOL: boolean\n        } & OtherProps\n\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -707,7 +707,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 33",
 			"\n        type Props = {\n          enabled: boolean\n        }\n\n        const HelloNew: React.FC<Props> = (props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -720,7 +720,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 34",
 			"\n        type Props = {\n          enabled: boolean\n        } & {\n          hasLOL: boolean\n        }\n\n        const HelloNew: React.FC<Props> = (props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -733,7 +733,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 35",
 			"\n        type Props = {\n          enabled: boolean\n        } | {\n          hasLOL: boolean\n        }\n\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -746,7 +746,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 36",
 			"\n        type Props = {\n          enabled: boolean\n        } & ({\n          hasLOL: boolean\n        } | {\n          lol: boolean\n        })\n\n        const HelloNew = (props: Props) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -760,7 +760,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 37",
 			"\n        interface TestFNType {\n          enabled: boolean\n        }\n        const HelloNew = (props: TestFNType) => { return <div /> };\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^is[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -770,7 +770,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 				"Prop name `enabled` doesn’t match rule `^is[A-Z]([A-Za-z0-9]?)+`",
 			},
 		},
-		{"upstream invalid 38", "const Hello = (props: {enabled:boolean}) => <div />;", BooleanPropNamingOptions{
+		{"upstream invalid 38", "const Hello = (props: {enabled:boolean}) => <div />;", BooleanPropertyNamingOptions{
 			Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 			PropertyTypeNames: []string{"bool"},
 			ValidateNested:    false,
@@ -781,7 +781,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 39",
 			"\n        type Props = {\n          enabled: boolean\n        };\n        type BaseProps = {\n          semi: boolean\n        };\n\n        const Hello = (props: Props & BaseProps) => <div />;\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -795,7 +795,7 @@ func TestBooleanPropNamingFires(test *testing.T) {
 		{
 			"upstream invalid 40",
 			"\n        type Props = {\n          enabled: boolean\n        };\n\n        const Hello = (props: Props & {\n          semi: boolean\n        }) => <div />;\n      ",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -812,8 +812,8 @@ func TestBooleanPropNamingFires(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedWithOptions(
 				test,
-				BooleanPropNaming,
-				booleanPropNamingFile,
+				BooleanPropertyNaming,
+				booleanPropertyNamingFile,
 				testCase.sourceText,
 				testCase.options,
 			)
@@ -857,37 +857,37 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 	cases := []struct {
 		name         string
 		sourceText   string
-		options      BooleanPropNamingOptions
+		options      BooleanPropertyNamingOptions
 		wantMessages []string
 	}{
 		{
 			"default pattern accepts isX",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { isEnabled: PropTypes.bool };",
-			DefaultBooleanPropNamingOptions(),
+			DefaultBooleanPropertyNamingOptions(),
 			[]string{},
 		},
 		{
 			"default pattern accepts hasX",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { hasThing: PropTypes.bool };",
-			DefaultBooleanPropNamingOptions(),
+			DefaultBooleanPropertyNamingOptions(),
 			[]string{},
 		},
 		{
 			"default pattern rejects a bare name",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: PropTypes.bool };",
-			DefaultBooleanPropNamingOptions(),
+			DefaultBooleanPropertyNamingOptions(),
 			[]string{"Prop name `enabled` doesn\u2019t match rule `^(is|has)[A-Z]([A-Za-z0-9]?)+`"},
 		},
 		{
 			"default pattern rejects isx lowercase",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { isenabled: PropTypes.bool };",
-			DefaultBooleanPropNamingOptions(),
+			DefaultBooleanPropertyNamingOptions(),
 			[]string{"Prop name `isenabled` doesn\u2019t match rule `^(is|has)[A-Z]([A-Za-z0-9]?)+`"},
 		},
 		{
 			"PropTypes.bool",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -897,7 +897,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"React.PropTypes.bool",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: React.PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -907,7 +907,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"bare bool identifier",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -917,7 +917,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"isRequired peel",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: PropTypes.bool.isRequired };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -927,7 +927,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"double isRequired",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: PropTypes.bool.isRequired.isRequired };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -937,7 +937,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"not boolean",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: PropTypes.string };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -947,7 +947,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"spread element",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { ...other, enabled: PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -957,7 +957,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"computed key renders the identifier",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { [k]: PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -967,7 +967,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"quoted invalid key",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { 'enabled': PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -977,7 +977,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"quoted VALID key still reports",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { 'isEnabled': PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -987,7 +987,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"numeric key",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { 1: PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -997,7 +997,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"valid name passes",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { isEnabled: PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1007,7 +1007,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"hasX passes",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { hasThing: PropTypes.bool };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1017,7 +1017,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"wrap call is silent",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = wrap({ enabled: PropTypes.bool });",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1027,7 +1027,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"forbidExtraProps is silent",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = forbidExtraProps({ enabled: PropTypes.bool });",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1037,7 +1037,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"shape nested off",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { nested: PropTypes.shape({ enabled: PropTypes.bool }) };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1047,7 +1047,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"shape nested on",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { nested: PropTypes.shape({ enabled: PropTypes.bool }) };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    true,
@@ -1057,7 +1057,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"arrayOf nested on",
 			"class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { n: PropTypes.arrayOf({ enabled: PropTypes.bool }) };",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    true,
@@ -1067,7 +1067,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"static propTypes",
 			"class C extends React.Component { static propTypes = { enabled: PropTypes.bool }; render(){return <div/>;} }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1077,7 +1077,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"interface reference",
 			"interface Props { enabled: boolean }\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1087,14 +1087,14 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"interface valid name",
 			"interface Props { isEnabled: boolean }\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
 			},
 			[]string{},
 		},
-		{"inline type literal", "function C(p: { enabled: boolean }) { return <div/>; }", BooleanPropNamingOptions{
+		{"inline type literal", "function C(p: { enabled: boolean }) { return <div/>; }", BooleanPropertyNamingOptions{
 			Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 			PropertyTypeNames: []string{"bool"},
 			ValidateNested:    false,
@@ -1102,7 +1102,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"type alias reference",
 			"type Props = { enabled: boolean };\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1112,7 +1112,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"parenthesized intersection",
 			"type Props = ({ a: boolean } & { b: boolean });\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1125,7 +1125,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"bare intersection",
 			"type Props = { a: boolean } & { b: boolean };\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1138,7 +1138,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"union",
 			"type Props = { a: boolean } | { b: boolean };\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1151,7 +1151,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"optional boolean",
 			"interface Props { enabled?: boolean }\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1161,7 +1161,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"boolean or undefined",
 			"interface Props { enabled: boolean | undefined }\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1171,7 +1171,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"non-boolean member",
 			"interface Props { enabled: string }\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1181,7 +1181,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"arrow component interface",
 			"interface Props { enabled: boolean }\nconst C = (p: Props) => <div/>;",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1191,7 +1191,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 		{
 			"self-referential interface",
 			"interface Props { enabled: boolean; self: Props }\nfunction C(p: Props) { return <div/>; }",
-			BooleanPropNamingOptions{
+			BooleanPropertyNamingOptions{
 				Rule:              "^(is|has)[A-Z]([A-Za-z0-9]?)+",
 				PropertyTypeNames: []string{"bool"},
 				ValidateNested:    false,
@@ -1203,7 +1203,7 @@ func TestBooleanPropNamingMatchesTheInstalledRuleOnInputsTheCorpusDoesNotWrite(t
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, BooleanPropNaming, booleanPropNamingFile,
+			result := rule_testing.RunTypedWithOptions(test, BooleanPropertyNaming, booleanPropertyNamingFile,
 				testCase.sourceText, testCase.options)
 			if len(result.Diagnostics) != len(testCase.wantMessages) {
 				test.Fatalf("installed build reports %d findings, this rule reports %d",
@@ -1233,13 +1233,13 @@ func TestDecodeBooleanPropNamingOptions(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
-		name              string
-		raw               string
-		wantRule          string
-		wantPropTypeNames []string
-		wantNested        bool
-		wantMessage       string
-		wantError         bool
+		name                  string
+		raw                   string
+		wantRule              string
+		wantPropertyTypeNames []string
+		wantNested            bool
+		wantMessage           string
+		wantError             bool
 	}{
 		{
 			// Empty input is a rule configured as a bare `"error"`. The decoder refuses it, which
@@ -1251,40 +1251,40 @@ func TestDecodeBooleanPropNamingOptions(test *testing.T) {
 		},
 		{
 			name: "empty object resolves to the documented defaults",
-			raw:  `{}`, wantRule: DefaultBooleanPropNamingRulePattern,
-			wantPropTypeNames: []string{"bool"},
+			raw:  `{}`, wantRule: DefaultBooleanPropertyNamingRulePattern,
+			wantPropertyTypeNames: []string{"bool"},
 		},
 		{
 			name: "an explicit pattern wins",
 			raw:  `{"rule": "^is[A-Z]"}`, wantRule: "^is[A-Z]",
-			wantPropTypeNames: []string{"bool"},
+			wantPropertyTypeNames: []string{"bool"},
 		},
 		{
-			name:              "explicit propTypeNames replace the default",
-			raw:               `{"propTypeNames": ["mutuallyExclusiveTrueProps"]}`,
-			wantRule:          DefaultBooleanPropNamingRulePattern,
-			wantPropTypeNames: []string{"mutuallyExclusiveTrueProps"},
+			name:                  "explicit propTypeNames replace the default",
+			raw:                   `{"propTypeNames": ["mutuallyExclusiveTrueProps"]}`,
+			wantRule:              DefaultBooleanPropertyNamingRulePattern,
+			wantPropertyTypeNames: []string{"mutuallyExclusiveTrueProps"},
 		},
 		{
 			name: "an explicitly empty propTypeNames list falls back, matching upstream's or",
-			raw:  `{"propTypeNames": []}`, wantRule: DefaultBooleanPropNamingRulePattern,
-			wantPropTypeNames: []string{"bool"},
+			raw:  `{"propTypeNames": []}`, wantRule: DefaultBooleanPropertyNamingRulePattern,
+			wantPropertyTypeNames: []string{"bool"},
 		},
 		{
 			name: "validateNested", raw: `{"validateNested": true}`,
-			wantRule: DefaultBooleanPropNamingRulePattern, wantPropTypeNames: []string{"bool"},
+			wantRule: DefaultBooleanPropertyNamingRulePattern, wantPropertyTypeNames: []string{"bool"},
 			wantNested: true,
 		},
 		{
 			name: "a custom message", raw: `{"message": "bad {{ propName }}"}`,
-			wantRule: DefaultBooleanPropNamingRulePattern, wantPropTypeNames: []string{"bool"},
+			wantRule: DefaultBooleanPropertyNamingRulePattern, wantPropertyTypeNames: []string{"bool"},
 			wantMessage: "bad {{ propName }}",
 		},
 		{
 			// #7mztrdd: RE2 refused a lookahead, so this was an error. Node compiles /^(?=is[A-Z])/.
 			name: "a lookahead pattern compiles as JavaScript reads it",
 			raw:  `{"rule": "^(?=is[A-Z])"}`, wantRule: "^(?=is[A-Z])",
-			wantPropTypeNames: []string{"bool"},
+			wantPropertyTypeNames: []string{"bool"},
 		},
 		{name: "an uncompilable pattern is an error", raw: `{"rule": "^(["}`, wantError: true},
 		{name: "a wrong type is an error", raw: `{"validateNested": "yes"}`, wantError: true},
@@ -1293,7 +1293,7 @@ func TestDecodeBooleanPropNamingOptions(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			decoded, decodeBooleanPropertyNamingOptionsError := DecodeBooleanPropNamingOptions([]byte(testCase.raw))
+			decoded, decodeBooleanPropertyNamingOptionsError := DecodeBooleanPropertyNamingOptions([]byte(testCase.raw))
 			if testCase.wantError {
 				if decodeBooleanPropertyNamingOptionsError == nil {
 					test.Fatalf("want an error, got %#v", decoded)
@@ -1306,10 +1306,10 @@ func TestDecodeBooleanPropNamingOptions(test *testing.T) {
 			if decoded.Rule != testCase.wantRule {
 				test.Errorf("Rule is %q, want %q", decoded.Rule, testCase.wantRule)
 			}
-			if len(decoded.PropertyTypeNames) != len(testCase.wantPropTypeNames) {
-				test.Fatalf("PropTypeNames is %v, want %v", decoded.PropertyTypeNames, testCase.wantPropTypeNames)
+			if len(decoded.PropertyTypeNames) != len(testCase.wantPropertyTypeNames) {
+				test.Fatalf("PropTypeNames is %v, want %v", decoded.PropertyTypeNames, testCase.wantPropertyTypeNames)
 			}
-			for index, wanted := range testCase.wantPropTypeNames {
+			for index, wanted := range testCase.wantPropertyTypeNames {
 				if decoded.PropertyTypeNames[index] != wanted {
 					test.Errorf("PropTypeNames[%d] is %q, want %q", index, decoded.PropertyTypeNames[index], wanted)
 				}
@@ -1341,11 +1341,11 @@ func TestBooleanPropNamingDeclinesWithoutOptions(test *testing.T) {
 
 	// The control. With options this input reports, so the zero below means the decline fired
 	// rather than that the input was uninteresting.
-	configured := rule_testing.RunTypedWithOptions(test, BooleanPropNaming, booleanPropNamingFile,
-		sourceText, DefaultBooleanPropNamingOptions())
+	configured := rule_testing.RunTypedWithOptions(test, BooleanPropertyNaming, booleanPropertyNamingFile,
+		sourceText, DefaultBooleanPropertyNamingOptions())
 	rule_testing.ExpectFindings(test, configured, "patternMismatch")
 
-	unconfigured := rule_testing.RunTyped(test, BooleanPropNaming, booleanPropNamingFile,
+	unconfigured := rule_testing.RunTyped(test, BooleanPropertyNaming, booleanPropertyNamingFile,
 		sourceText)
 	rule_testing.ExpectClean(test, unconfigured)
 }
@@ -1361,12 +1361,12 @@ func TestBooleanPropNamingRequiresTheTypedHarness(test *testing.T) {
 
 	sourceText := "class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: PropTypes.bool };"
 
-	typed := rule_testing.RunTypedWithOptions(test, BooleanPropNaming, booleanPropNamingFile,
-		sourceText, DefaultBooleanPropNamingOptions())
+	typed := rule_testing.RunTypedWithOptions(test, BooleanPropertyNaming, booleanPropertyNamingFile,
+		sourceText, DefaultBooleanPropertyNamingOptions())
 	rule_testing.ExpectFindings(test, typed, "patternMismatch")
 
-	untyped := rule_testing.RunWithOptions(test, BooleanPropNaming, booleanPropNamingFile,
-		sourceText, DefaultBooleanPropNamingOptions())
+	untyped := rule_testing.RunWithOptions(test, BooleanPropertyNaming, booleanPropertyNamingFile,
+		sourceText, DefaultBooleanPropertyNamingOptions())
 	rule_testing.ExpectClean(test, untyped)
 }
 
@@ -1403,8 +1403,8 @@ func TestBooleanPropNamingAnchorsOnTheWholeProperty(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedWithOptions(test, BooleanPropNaming, booleanPropNamingFile,
-				testCase.sourceText, DefaultBooleanPropNamingOptions())
+			result := rule_testing.RunTypedWithOptions(test, BooleanPropertyNaming, booleanPropertyNamingFile,
+				testCase.sourceText, DefaultBooleanPropertyNamingOptions())
 			if len(result.Diagnostics) != len(testCase.wantSpans) {
 				test.Fatalf("want %d findings, got %d", len(testCase.wantSpans), len(result.Diagnostics))
 			}
@@ -1432,8 +1432,8 @@ func TestBooleanPropNamingMessageUsesUpstreamsApostrophe(test *testing.T) {
 	test.Parallel()
 
 	sourceText := "class C extends React.Component { render(){return <div/>;} }\nC.propTypes = { enabled: PropTypes.bool };"
-	result := rule_testing.RunTypedWithOptions(test, BooleanPropNaming, booleanPropNamingFile,
-		sourceText, DefaultBooleanPropNamingOptions())
+	result := rule_testing.RunTypedWithOptions(test, BooleanPropertyNaming, booleanPropertyNamingFile,
+		sourceText, DefaultBooleanPropertyNamingOptions())
 	rule_testing.ExpectFindings(test, result, "patternMismatch")
 
 	want := "Prop name `enabled` doesn’t match rule `^(is|has)[A-Z]([A-Za-z0-9]?)+`"
@@ -1487,8 +1487,8 @@ func TestBooleanPropNamingDoesNotPanicOnNameShapesThatCannotBeRead(test *testing
 		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
 			// Reaching the next line without a panic is the assertion.
-			rule_testing.RunTypedWithOptions(test, BooleanPropNaming, booleanPropNamingFile,
-				sourceText, DefaultBooleanPropNamingOptions())
+			rule_testing.RunTypedWithOptions(test, BooleanPropertyNaming, booleanPropertyNamingFile,
+				sourceText, DefaultBooleanPropertyNamingOptions())
 		})
 	}
 }
@@ -1510,7 +1510,7 @@ const twoScriptsTsconfig = `{
 func TestBooleanPropNamingReportsNoMemberAnotherScriptWrites(test *testing.T) {
 	test.Parallel()
 
-	bound := rule.Bind(BooleanPropNaming, rule.Configured(DefaultBooleanPropNamingOptions()))
+	bound := rule.Bind(BooleanPropertyNaming, rule.Configured(DefaultBooleanPropertyNamingOptions()))
 	run := func(properties string, page string) rule_testing.Result {
 		return rule_testing.RunTypedVerbatimFilesBound(test, bound, map[string]string{
 			"tsconfig.json": twoScriptsTsconfig,

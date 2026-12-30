@@ -23,6 +23,9 @@ type Diagnostic struct {
 	// WouldDelete is the text of each comment a held fix would have deleted. Fixes is then empty. A rule leaves it
 	// unset.
 	WouldDelete []string
+	// WouldPart is why a fix was held that would take code off the line its disable comment covers
+	// (program.HoldFixesThatMoveSilencedCode). Fixes is then empty. A rule leaves it unset.
+	WouldPart string
 
 	// Parted is what a walk adds after the message where a disable comment and the code it may be meant for stand on
 	// different lines (program.PartedCode), empty for every other finding. It is apart from the message because the

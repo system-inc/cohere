@@ -93,10 +93,10 @@ import (
 
 // enumeration is what enumerate.mjs reports.
 type enumeration struct {
-	TailwindVersion string              `json:"tailwindVersion"`
-	Entries         []registryEntry     `json:"entries"`
-	CompareFnOrders []int               `json:"compareFnOrders"`
-	Comparisons     []groupedComparison `json:"comparisons"`
+	TailwindVersion       string              `json:"tailwindVersion"`
+	Entries               []registryEntry     `json:"entries"`
+	CompareFunctionOrders []int               `json:"compareFnOrders"`
+	Comparisons           []groupedComparison `json:"comparisons"`
 
 	// VerifiedAgainst is the design systems the registrations were re-measured against on this run,
 	// filled in by the Go side. Rendered into the generated header so a reader can tell a measured
@@ -486,7 +486,7 @@ func validate(result *enumeration) error {
 	for _, comparison := range result.Comparisons {
 		probed[comparison.Order] = true
 	}
-	for _, order := range result.CompareFnOrders {
+	for _, order := range result.CompareFunctionOrders {
 		if !probed[order] {
 			return fmt.Errorf("order %d carries a comparison function and was never probed for a direction", order)
 		}

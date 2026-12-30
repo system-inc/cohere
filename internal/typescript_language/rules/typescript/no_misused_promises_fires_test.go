@@ -251,7 +251,7 @@ f = async () => {
   return 3;
 };
       `,
-			options: rule.Configured(NoMisusedPromisesOptions{ChecksVoidReturnOpts: type_checking.Reference(
+			options: rule.Configured(NoMisusedPromisesOptions{ChecksVoidReturnOptions: type_checking.Reference(
 				NoMisusedPromisesChecksVoidReturnOptions{Variables: type_checking.Reference(true)},
 			)}),
 			wantIds: []string{"voidReturnVariable"},
@@ -301,7 +301,7 @@ const obj: O = {
   f: async () => 'foo',
 };
       `,
-			options: rule.Configured(NoMisusedPromisesOptions{ChecksVoidReturnOpts: type_checking.Reference(
+			options: rule.Configured(NoMisusedPromisesOptions{ChecksVoidReturnOptions: type_checking.Reference(
 				NoMisusedPromisesChecksVoidReturnOptions{Properties: type_checking.Reference(true)},
 			)}),
 			wantIds: []string{"voidReturnProperty"},
@@ -367,7 +367,7 @@ function f(): () => void {
   return async () => 0;
 }
       `,
-			options: rule.Configured(NoMisusedPromisesOptions{ChecksVoidReturnOpts: type_checking.Reference(
+			options: rule.Configured(NoMisusedPromisesOptions{ChecksVoidReturnOptions: type_checking.Reference(
 				NoMisusedPromisesChecksVoidReturnOptions{Returns: type_checking.Reference(true)},
 			)}),
 			wantIds: []string{"voidReturnReturnValue"},

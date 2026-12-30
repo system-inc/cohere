@@ -1,0 +1,33 @@
+The settings turn on a rule, so `Parses.ts` should be reported, and `Row.ts` stays clean: checked from the top, `Object.fromEntries` gives a record, and asked about alone it gives `any`.
+steady: a file is checked before any rule asks about it, so `values` is a record on every run
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-assignment': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Row.ts --
+type StoredRowType = Readonly<Record<string, unknown>> & { readonly history: string | undefined };
+
+export function rowsByName(
+    columns: readonly string[],
+    rows: readonly (readonly (string | null)[])[],
+): ReadonlyMap<string, StoredRowType> {
+    return new Map(
+        rows.map(function(row) {
+            const values = Object.fromEntries(columns.map((column, place) => [column, row[place]]));
+            const history = typeof values.history === 'string' ? values.history : undefined;
+            return [String(values.id), { ...values, history }];
+        }),
+    );
+}
+-- before/Parses.ts --
+export const parsed = parseInt('1', 10);
+-- after/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-assignment': 'error', 'no-restricted-globals': ['error', 'parseInt'] },
+} satisfies CohereConfigurationInterface;

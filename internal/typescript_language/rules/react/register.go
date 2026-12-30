@@ -39,20 +39,20 @@ func init() {
 			Rule:   ExhaustiveDeps,
 			Decode: rule.DecodeOptionsInto[ExhaustiveDepsOptions](),
 		},
-		rule.Registration[rule.NoOptions]{Rule: ForwardRefUsesReference},
+		rule.Registration[rule.NoOptions]{Rule: ForwardReferenceUsesReference},
 		rule.Registration[GatingOptions]{Rule: Gating, Decode: rule.DecodeOptionsInto[GatingOptions]()},
 		rule.Registration[CompilerRuleOptions]{Rule: Globals, Decode: DecodeCompilerRuleOptions},
 		rule.Registration[CompilerRuleOptions]{Rule: Immutability, Decode: DecodeCompilerRuleOptions},
 		rule.Registration[CompilerRuleOptions]{Rule: IncompatibleLibrary, Decode: DecodeCompilerRuleOptions},
-		rule.Registration[JsxNoDuplicatePropsOptions]{
+		rule.Registration[JsxNoDuplicatePropertiesOptions]{
 			Rule:   JsxNoDuplicateProperties,
-			Decode: rule.DecodeOptionsInto[JsxNoDuplicatePropsOptions](),
+			Decode: rule.DecodeOptionsInto[JsxNoDuplicatePropertiesOptions](),
 		},
 		rule.Registration[JsxNoUndefOptions]{Rule: JsxNoUndef, Decode: rule.DecodeOptionsInto[JsxNoUndefOptions]()},
-		rule.Registration[rule.NoOptions]{Rule: JsxPropsNoSpreadMulti},
-		rule.Registration[NoChildrenPropOptions]{
+		rule.Registration[rule.NoOptions]{Rule: JsxPropertiesNoSpreadMulti},
+		rule.Registration[NoChildrenPropertyOptions]{
 			Rule:   NoChildrenProperty,
-			Decode: rule.DecodeOptionsInto[NoChildrenPropOptions](),
+			Decode: rule.DecodeOptionsInto[NoChildrenPropertyOptions](),
 		},
 		rule.Registration[rule.NoOptions]{Rule: NoDangerWithChildren},
 		rule.Registration[NoMethodSetStateOptions]{Rule: NoDidMountSetState, Decode: DecodeNoMethodSetStateOptions},

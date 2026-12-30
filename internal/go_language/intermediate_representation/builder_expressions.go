@@ -367,7 +367,7 @@ func (packageBuilder *builder) address(function *Function, expression ast.Expr, 
 		var x Value
 		var et types.Type
 		switch mode {
-		case ixArrVariable: // array, array|slice, array|*array, or array|*array|slice.
+		case ixArrayVariable: // array, array|slice, array|*array, or array|*array|slice.
 			x = packageBuilder.address(function, typed.X, escaping).address(function)
 			et = types.NewPointer(elem)
 		case ixVariable: // *array, slice, *array|slice
@@ -760,7 +760,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 					function.instanceType(typed),
 				))
 			}
-			return &Builtin{name: typedObject.Name(), sig: signature}
+			return &Builtin{name: typedObject.Name(), signature: signature}
 		case *types.Nil:
 			return zeroConstant(function.instanceType(typed), typed)
 		}
@@ -803,7 +803,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 					// go/types records that call's signature as their type.
 					panic(fmt.Sprintf("unsafe.%s has type %s, not a signature", object.Name(), tv.Type))
 				}
-				return &Builtin{name: "Unsafe" + object.Name(), sig: signature}
+				return &Builtin{name: "Unsafe" + object.Name(), signature: signature}
 			}
 			// qualified identifier
 			return packageBuilder.expression(function, typed.Sel)
@@ -913,7 +913,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 			// Addressable slice/array; use IndexAddress and Load.
 			return packageBuilder.address(function, typed, false).load(function, typed)
 
-		case ixArrVariable, ixValue:
+		case ixArrayVariable, ixValue:
 			// An array in a register, a string or a combined type that contains
 			// either an [_]array (ixArrVar) or string (ixValue).
 
@@ -1067,11 +1067,11 @@ func (packageBuilder *builder) setCallFunction(function *Function, callExpressio
 }
 
 // emitCallArguments emits to f code for the actual parameters of call `expression` to
-// a (possibly built-in) function of effective type sig.
+// a (possibly built-in) function of effective type signature.
 // The argument values are appended to args, which is then returned.
 func (packageBuilder *builder) emitCallArguments(
 	function *Function,
-	sig *types.Signature,
+	signature *types.Signature,
 	expression *ast.CallExpr,
 	arguments []Value,
 ) []Value {
@@ -1083,7 +1083,7 @@ func (packageBuilder *builder) emitCallArguments(
 			value := emitConv(
 				function,
 				packageBuilder.expression(function, argument),
-				sig.Params().At(index).Type(),
+				signature.Params().At(index).Type(),
 				argument,
 			)
 			callArguments = append(callArguments, value)
@@ -1110,28 +1110,32 @@ func (packageBuilder *builder) emitCallArguments(
 	}
 
 	// Actual->formal assignability conversions for normal parameters.
-	np := sig.Params().Len() // number of normal parameters
-	if sig.Variadic() {
+	np := signature.Params().Len() // number of normal parameters
+	if signature.Variadic() {
 		np--
 	}
 	for index := 0; index < np; index++ {
 		callArguments[offset+index] = emitConv(
 			function,
 			callArguments[offset+index],
-			sig.Params().At(index).Type(),
+			signature.Params().At(index).Type(),
 			callArguments[offset+index].Source(),
 		)
 	}
 
 	// Actual->formal assignability conversions for variadic parameter,
 	// and construction of slice.
-	if sig.Variadic() {
+	if signature.Variadic() {
 		varargs := callArguments[offset+np:]
-		st, isSlice := sig.Params().At(np).Type().(*types.Slice)
+		st, isSlice := signature.Params().At(np).Type().(*types.Slice)
 		if !isSlice {
 			// Invariant: a variadic parameter has a slice type unless the call spreads a string into append with
 			// ..., and the ... form returned above.
-			panic(fmt.Sprintf("variadic parameter of %s has type %s, not a slice", sig, sig.Params().At(np).Type()))
+			panic(fmt.Sprintf(
+				"variadic parameter of %s has type %s, not a slice",
+				signature,
+				signature.Params().At(np).Type(),
+			))
 		}
 		vt := st.Elem()
 		if len(varargs) == 0 {
@@ -1167,13 +1171,13 @@ func (packageBuilder *builder) setCall(function *Function, expression *ast.CallE
 	packageBuilder.setCallFunction(function, expression, common)
 
 	// Then append the other actual parameters.
-	sig, _ := core_type.Of(function.typeOf(expression.Fun)).(*types.Signature)
-	if sig == nil {
+	signature, _ := core_type.Of(function.typeOf(expression.Fun)).(*types.Signature)
+	if signature == nil {
 		// Invariant: setCall is reached only for calls of functions, conversions having returned in expression0, and
 		// go/types records a signature as the core type of every callee, built-ins included.
 		panic(fmt.Sprintf("no signature for call of %s", expression.Fun))
 	}
-	common.Arguments = packageBuilder.emitCallArguments(function, sig, expression, common.Arguments)
+	common.Arguments = packageBuilder.emitCallArguments(function, signature, expression, common.Arguments)
 }
 
 // assignOperation emits to fn code to perform loc <op>= val.

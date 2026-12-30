@@ -604,7 +604,7 @@ func TestNoUnderscoreDangleFires(test *testing.T) {
 	}
 }
 
-// TestNoUnderscoreDangleDecoderAcceptsTheShapesTheConfigLayerDelivers crosses the config boundary.
+// TestNoUnderscoreDangleDecoderAcceptsTheShapesTheConfigurationLayerDelivers crosses the config boundary.
 //
 // Every fixture above reaches the decoder with bytes this test file built; the config layer builds
 // different bytes. `meta.schema` declares one element here, so the cohere spelling and upstream's
@@ -614,7 +614,7 @@ func TestNoUnderscoreDangleFires(test *testing.T) {
 // `allow` and two beginning `enforce`, and `allowInMethodNames` is a plausible thing to type for
 // `enforceInMethodNames`. A decoder ignoring it leaves a project believing it turned an arm off
 // when that arm was never on.
-func TestNoUnderscoreDangleDecoderAcceptsTheShapesTheConfigLayerDelivers(test *testing.T) {
+func TestNoUnderscoreDangleDecoderAcceptsTheShapesTheConfigurationLayerDelivers(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name      string

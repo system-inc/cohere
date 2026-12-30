@@ -38,16 +38,16 @@ func swiftSettingsFileName(contents []byte) string {
 // written only when no file holds it yet, so a walk of the cache directory never sees it move between runs that read
 // the same settings, and cohere-swift's inputs record never names it.
 func swiftSettingsArguments(cacheDirectory string, location projectLocation) ([]string, error) {
-	source := location.LintConfigFileName
+	source := location.LintConfigurationFileName
 	var arguments []string
-	if !location.LintConfigFileNameGiven {
-		for _, candidate := range settings_file.CandidatesIn(filepath.Dir(location.LintConfigFileName)) {
+	if !location.LintConfigurationFileNameGiven {
+		for _, candidate := range settings_file.CandidatesIn(filepath.Dir(location.LintConfigurationFileName)) {
 			arguments = append(arguments, "--settings-candidate", candidate)
 		}
 	}
 	contents, readError := settings_file.Read(source)
 	if errors.Is(readError, fs.ErrNotExist) {
-		if location.LintConfigFileNameGiven {
+		if location.LintConfigurationFileNameGiven {
 			return nil, fmt.Errorf("reading %s: no such file, and a config named by flag is never replaced by the "+
 				"defaults", source)
 		}

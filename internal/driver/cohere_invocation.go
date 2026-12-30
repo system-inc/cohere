@@ -101,8 +101,8 @@ type cohereInvocation struct {
 	// unparsed are the files the fix phase could not parse, until the types phase has said which of them it reports
 	// (reportUnparsed).
 	unparsed []uncheckedFile
-	// stdinCheckers is how many checkers the graph of an editor's save is built with, zero for the build's default of
-	// one per core. A batch of saves (stdin_files.go) sets it to one while several records run at once, so the records
+	// stdinCheckers is how many checkers the graph of an editor's save is built with, zero for the build's
+	// default. A batch of saves (stdin_files.go) sets it to one while several records run at once, so the records
 	// share the cores rather than each asking for all of them.
 	stdinCheckers int
 	// stdinShared is the disk and the parses the records of one batch share, nil for a save that is no batch's.

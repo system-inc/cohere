@@ -174,7 +174,7 @@ func writeResolvedConfiguration(
 		Departures:    departures,
 		RuleAliases:   resolved.RuleAliases(registeredRuleNames()),
 		UnusedDisable: int(resolved.UnusedDisableSeverity()),
-		Rules:         resolvedConfigRules(resolved),
+		Rules:         resolvedConfigurationRules(resolved),
 	}
 	document.LanguageOptions.SourceType = sourceType
 	document.LanguageOptions.Target = strings.ToLower(graph.Program.Options().GetEmitScriptTarget().String())
@@ -229,9 +229,9 @@ func settingsForFile(
 	return settings, nil
 }
 
-// resolvedConfigRules preserves the registered-rule view and adds this file's alternate configuration
+// resolvedConfigurationRules preserves the registered-rule view and adds this file's alternate configuration
 // spellings. Every name in it is a registered rule or reaches one.
-func resolvedConfigRules(resolved settings.Resolved) map[string][]json.RawMessage {
+func resolvedConfigurationRules(resolved settings.Resolved) map[string][]json.RawMessage {
 	rules := map[string][]json.RawMessage{}
 	for _, registered := range registry.All() {
 		status, setting := resolved.StatusOf(registered.Name)

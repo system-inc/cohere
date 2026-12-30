@@ -66,15 +66,15 @@ func printMemberChain(path *Path, options *Options, print PrintFunction) Doc {
 	// the first group whether it is in parentheses or not
 	shouldInsertEmptyLineAfter := func(node Node) bool {
 		originalText := options.OriginalText
-		nextCharIndex := getNextNonSpaceNonCommentCharacterIndex(originalText, locEnd(node))
-		nextCharacter := characterAt(originalText, nextCharIndex)
+		nextCharacterIndex := getNextNonSpaceNonCommentCharacterIndex(originalText, locEnd(node))
+		nextCharacter := characterAt(originalText, nextCharacterIndex)
 
 		// if it is cut off by a parenthesis, we only account for one typed empty
 		// line after that parenthesis
 		if nextCharacter == ")" {
 			// upstream's `nextCharIndex !== false`: the core's false position is notFound.
-			return nextCharIndex != notFound &&
-				isNextLineEmpty(originalText, nextCharIndex+1)
+			return nextCharacterIndex != notFound &&
+				isNextLineEmpty(originalText, nextCharacterIndex+1)
 		}
 
 		return isNextLineEmptyAfter(node, options)

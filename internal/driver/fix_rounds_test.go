@@ -103,6 +103,38 @@ func TestFixesGoRoundUntilNoneLands(test *testing.T) {
 	}
 }
 
+// A fix held in what a round only formatted is said by the walk of the round after, so there is one. Rounds that each
+// leave such a hold end like any that don't settle.
+func TestAFixHeldInFormattedTextIsWalkedOnceMore(test *testing.T) {
+	test.Parallel()
+	formatted := []edit.FileResult{{FileName: "a.ts", Text: "formatted", Changed: true, Transformed: true}}
+	for name, testCase := range map[string]struct {
+		write bool
+		// old is how many rounds hold a fix in what they formatted.
+		old, wantRounds, wantHeld, wantUnsettled int
+	}{
+		"a run that writes":         {true, 1, 2, 1, 0},
+		"a run that writes nothing": {false, 1, 1, 0, 0},
+		"rounds that never settle":  {true, FixRoundLimit, FixRoundLimit, 0, 1},
+	} {
+		applied := 0
+		joined, _, settleError := settleFixes(fixedProgram{}, testCase.write,
+			func(_ fixedProgram, round int) (fixOutcome, error) {
+				applied++
+				if round > testCase.old {
+					return fixOutcome{held: []heldRepair{{fileName: "a.ts"}}}, nil
+				}
+				return fixOutcome{results: formatted, hasOldHolds: true}, nil
+			},
+			func(over fixedProgram, _ int) (fixedProgram, error) { return over, nil })
+		if settleError != nil || applied != testCase.wantRounds || len(joined.held) != testCase.wantHeld ||
+			len(joined.unsettled) != testCase.wantUnsettled {
+			test.Errorf("%s: %v after %d rounds, %d held and %d unsettled, want %+v", name, settleError, applied,
+				len(joined.held), len(joined.unsettled), testCase)
+		}
+	}
+}
+
 // A program no guard checked is walked whole after a fix, since that walk is what type-checks it, and walking part
 // of it would leave the rest unchecked.
 func TestARoundOverAnUncheckedProgramWalksItWhole(test *testing.T) {
