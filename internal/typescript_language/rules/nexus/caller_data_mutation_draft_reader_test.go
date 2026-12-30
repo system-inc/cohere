@@ -58,6 +58,16 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
     export function answers<S>(options: { state: S; step(state: S): Draft<S> | number }): S;
     export function beside<S>(options: { state: S; step(state: S, draft: Draft<S>): number }): S;
     export function usually<S, D = Draft<S>>(options: { state: S; step(state: D): number }): S;
+    export function begun<S, D = Draft<S>>(options: { state: D; step(state: D): number }): S;
+    export function madeBy<S, D = Draft<S>>(options: { make(): D; step(state: D): number }): S;
+    export function bound<D = Draft<object>, E extends D = D>(options: { state: E; step(state: D): number }): E;
+    export function itself<S, D = D>(options: { state: S; step(state: D): number }): S;
+    export function untold<S, D>(options: { state: S; step(state: D): number }): S;
+    export type Taking = <D extends { tasks: unknown[] } = Draft<{ tasks: unknown[] }>>(state: D) => number;
+    export function merged<S>(options: { state: S; step(state: S, next: S): S | number | void }): S;
+    export function returned<S>(options: { state: S; step(state: S): S | number | undefined }): S;
+    export function heard<S>(options: { state: S; step(state: S): number | void }): S;
+    export function paged<S>(options: { state: S; step(states: S[]): S | S[] | number | void }): S;
     export function either<S>(options: { state: S; step(state: S | Draft<S>): number }): S;
     export function eitherStep<S>(options: {
         state: S; step: { (state: Draft<S>): number } | { (state: S): number }
@@ -76,9 +86,10 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
 // callerDataMutationDraftImports are the names a row may use of the library, and the shapes of its state.
 const callerDataMutationDraftImports = `import { createSlice, inOrder, reducersOf, Slice, oneOf } from 'drafts';
 import { inSteps, named, mixed, Store } from 'drafts';
-import { answers, beside, usually } from 'drafts';
+import { merged, returned, heard, paged } from 'drafts';
+import { answers, beside, usually, begun, madeBy, bound, itself, untold } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
-import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Writable } from 'drafts';
+import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Taking, Writable } from 'drafts';
 interface TaskType { id: string; done: boolean; tags: string[] }
 interface BoardType { title: string; tasks: TaskType[] }
 declare const board: BoardType;
@@ -212,6 +223,10 @@ func TestALibrarysDraftMayBeWrittenTo(test *testing.T) {
 		"a type that names itself on the way": {
 			"export const next = again({ state: board, step: (state: BoardType) => state.tasks.push(more) });", push,
 		},
+		"a draft that a type parameter stands for": {
+			"export const next = usually({ state: board, step(state: BoardType) { return state.tasks.push(more); } });",
+			push,
+		},
 		"options handed to a class": {
 			"export const store = new Store({ state: board, step: (state: BoardType) => " +
 				"state.tasks.push(more) });", push,
@@ -275,13 +290,24 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 		source string
 		want   []string
 	}{
-		"a draft that is given back":     {"answers(" + step + ");", []string{push}},
-		"a draft beside it":              {"beside(" + step + ");", []string{push}},
-		"a draft that is only the usual": {"usually(" + step + ");", []string{push}},
-		"a draft or the state":           {"either(" + step + ");", []string{push}},
-		"a step that may take either":    {"eitherStep(" + step + ");", []string{push}},
-		"a draft in another type":        {"held(" + step + ");", []string{push}},
-		"a state that can only be read":  {"frozen(" + step + ");", []string{push}},
+		"a draft that is given back":                      {"answers(" + step + ");", []string{push}},
+		"a draft beside it":                               {"beside(" + step + ");", []string{push}},
+		"a type parameter that the caller's own state is": {"begun(" + step + ");", []string{push}},
+		"a type parameter that another function makes": {
+			"madeBy({ make: () => board, step(state: BoardType) { return state.tasks.push(more); } });", []string{push},
+		},
+		"a type parameter that bounds the state": {
+			"bound(" + step + ");", []string{push},
+		},
+		"a type parameter that stands for itself":  {"itself(" + step + ");", []string{push}},
+		"a type parameter that stands for nothing": {"untold(" + step + ");", []string{push}},
+		"a type parameter that whoever calls the function picks": {
+			"export const take: Taking = (state: { tasks: unknown[] }) => state.tasks.push(more);", []string{push},
+		},
+		"a draft or the state":          {"either(" + step + ");", []string{push}},
+		"a step that may take either":   {"eitherStep(" + step + ");", []string{push}},
+		"a draft in another type":       {"held(" + step + ");", []string{push}},
+		"a state that can only be read": {"frozen(" + step + ");", []string{push}},
 		"a list the library made of them": {"listed({ state: board, step: (states: BoardType[]) => " +
 			"states.push(board) });", []string{"states.push"}},
 		"the draft beside it, and the state": {
@@ -375,6 +401,46 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 			"});", "states[0]!.tasks.push")
 }
 
+// TestWhatALibraryTakesBackOrNothing: a library that takes back what it handed over, or `void`, has the function change
+// that, as Redux Toolkit's `merge` does (#90sahcq). Only the first thing it hands over, and only where giving nothing
+// back is `void`: `undefined` is given back as a value.
+func TestWhatALibraryTakesBackOrNothing(test *testing.T) {
+	test.Parallel()
+	const push = "state.tasks.push"
+	const step = "{ state: board, step(state: BoardType) { return state.tasks.push(more); } }"
+	const added = "function added(state: BoardType): number { return state.tasks.push(more); }\n"
+	for name, row := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"the state or nothing": {"merged(" + step + ");", nil},
+		"the state or nothing, from a function that gives nothing back": {
+			"merged({ state: board, step(state, next) { state.tasks.push(...next.tasks); } });", nil,
+		},
+		"the state or nothing, by its name": {added + "merged({ state: board, step: added });", nil},
+		"the state or nothing, by its name, and called by hand": {
+			added + "merged({ state: board, step: added });\n" +
+				"export function planned(plan: BoardType): BoardType { added(plan); return plan; }", []string{push},
+		},
+		"what's handed over beside the state": {
+			"merged({ state: board, step(state, next) { next.tasks.push(more); state.title = next.title; } });",
+			[]string{"next.tasks.push"},
+		},
+		"the state or undefined":    {"returned(" + step + ");", []string{push}},
+		"something else or nothing": {"heard(" + step + ");", []string{push}},
+		"a list or nothing": {
+			"paged({ state: board, step(states: BoardType[]) { return states.push(board); } });",
+			[]string{"states.push"},
+		},
+		"a type of the project's own": {
+			"declare function own(options: { step(state: BoardType): BoardType | number | void }): void;\n" +
+				"own({ step(state: BoardType) { return state.tasks.push(more); } });", []string{push},
+		},
+	} {
+		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, row.source, row.want...)
+	}
+}
+
 // TestAReducerPutInByItsName: a function whose name stands only where a library hands over a draft is handed one
 // (#90sahcq). Each quiet row has a twin whose function is also called by hand, with a caller's own data.
 func TestAReducerPutInByItsName(test *testing.T) {
@@ -386,9 +452,10 @@ func TestAReducerPutInByItsName(test *testing.T) {
 	const byHand = "\nexport function planned(plan: BoardType): BoardType { added(plan); return plan; }"
 	written := []string{"state.tasks.push"}
 	for name, source := range map[string]string{
-		"a function, by its name": added + "inSteps(board, [added]);",
-		"an arrow, by its name":   arrow + "inSteps(board, [added]);",
-		"in options, by its name": added + "named('board', board, { step: added });",
+		"a function, by its name":                     added + "inSteps(board, [added]);",
+		"an arrow, by its name":                       arrow + "inSteps(board, [added]);",
+		"in options, by its name":                     added + "named('board', board, { step: added });",
+		"where a type parameter stands for the draft": added + "usually({ state: board, step: added });",
 		"among reducers, under its name": reducer +
 			"createSlice({ name: 'board', initialState: board, reducers: { added } });",
 		"among reducers, under another one": "const added = " +

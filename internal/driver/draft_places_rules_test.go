@@ -43,7 +43,9 @@ func TestWhereADeclarationStandsMovesNoDraft(test *testing.T) {
 	fixture.write("node_modules/drafts/index.d.ts", draftPlacesPackage)
 	fixture.write("source/Shared.ts", draftPlacesShared)
 	fixture.write("source/nested/b.ts", "export const b = 1;\n")
-	const own, other, first = "source/a.ts", "source/c.ts", "source/A0.ts"
+	const own = "source/a.ts"
+	const other = "source/c.ts"
+	const first = "source/A0.ts"
 	write := func(ownText, otherText, firstText string) {
 		fixture.write(own, ownText)
 		fixture.write(other, otherText)

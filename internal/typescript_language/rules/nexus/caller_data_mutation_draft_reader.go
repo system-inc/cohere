@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/wanted_signature"
@@ -16,7 +17,8 @@ import (
 //
 // A library says so in the type, by taking `readonly` off what the value holds,
 // `{ -readonly [Key in keyof State]: ... }`, so no library is known here by its name. One of the project's own doesn't
-// count: `MutatedType` is there for that.
+// count: `MutatedType` is there for that. Another way to say it is to take back what was handed over, or nothing at all
+// (isGivenBackOrNothing).
 //
 // It's the type as it's written that is read, `state: Draft<State>`, and never the finished one, where a draft of a
 // list is a plain list and one of a Map a plain Map. It's looked for in two places:
@@ -29,7 +31,8 @@ import (
 //
 // A function that's put there by its name, `reducers: { added }`, is asked about where the name stands.
 type callerDataMutationDraftReader struct {
-	markers *type_checking.ContractMarkers
+	markers     *type_checking.ContractMarkers
+	typeChecker *checker.Checker
 }
 
 // callerDataMutationIsDraft says whether a parameter is a draft, by either of the two places. mentions are the places
@@ -41,7 +44,7 @@ func callerDataMutationIsDraft(
 	parameter *ast.Node,
 	mentions []*ast.Node,
 ) bool {
-	reader := callerDataMutationDraftReader{markers: markers}
+	reader := callerDataMutationDraftReader{markers: markers, typeChecker: ruleContext.TypeChecker}
 	place, isRest := callerDataMutationPlaceOf(parameter)
 	if place < 0 || isRest {
 		return false
@@ -58,16 +61,40 @@ func (reader callerDataMutationDraftReader) isDraftIn(signatures []*ast.Node, pl
 	return len(signatures) != 0 && !slices.ContainsFunc(signatures, func(signature *ast.Node) bool {
 		return !slices.ContainsFunc(signature.Parameters(), func(parameter *ast.Node) bool {
 			at, _ := callerDataMutationPlaceOf(parameter)
-			return at == place && reader.isDraftType(parameter.Type(), map[*ast.Node]bool{})
+			return at == place && (reader.isDraftType(parameter.Type(), map[*ast.Node]bool{}) ||
+				place == 0 && reader.isGivenBackOrNothing(signature, parameter))
 		})
 	})
 }
 
+// isGivenBackOrNothing says whether a library takes back what it hands over first, or `void`, as Redux Toolkit's
+// `merge(current: Result, response: Result, ...): Result | void` does. A function that gives nothing back there has
+// changed what it was handed: nothing else could come of it. `undefined` in the place of `void` is a value that is
+// given back, and says nothing.
+func (reader callerDataMutationDraftReader) isGivenBackOrNothing(signature *ast.Node, parameter *ast.Node) bool {
+	given, handed := signature.Type(), reader.namedBy(parameter.Type())
+	if handed == nil || given == nil || given.Kind != ast.KindUnionType ||
+		!ast.GetSourceFileOfNode(signature).IsDeclarationFile {
+		return false
+	}
+	parts := given.AsUnionTypeNode().Types.Nodes
+	return slices.ContainsFunc(parts, func(part *ast.Node) bool { return part.Kind == ast.KindVoidKeyword }) &&
+		slices.ContainsFunc(parts, func(part *ast.Node) bool { return reader.namedBy(part) == handed })
+}
+
+// namedBy is what a type names, nil for one that is more than a name: `Result`, and not `Result[]` or `Page<Result>`.
+func (reader callerDataMutationDraftReader) namedBy(written *ast.Node) *ast.Symbol {
+	if written == nil || written.Kind != ast.KindTypeReference || len(written.TypeArguments()) != 0 {
+		return nil
+	}
+	return reader.typeChecker.GetSymbolAtLocation(written.AsTypeReferenceNode().TypeName)
+}
+
 // isDraftType says whether a type as it's written leads to one that takes `readonly` off in a declaration file: by
-// itself, through the aliases it names, in either branch of a condition, or in every part of a union, `null` and
+// itself, through the names it goes by, in either branch of a condition, or in every part of a union, `null` and
 // `undefined` aside. What stands in an alias's brackets isn't handed over by itself, and isn't followed.
 //
-// Mutates: known each alias is asked once, and one that leads back to itself adds nothing
+// Mutates: known each name is asked once, and one that leads back to itself adds nothing
 func (reader callerDataMutationDraftReader) isDraftType(written *ast.Node, known map[*ast.Node]bool) bool {
 	if written == nil {
 		return false
@@ -94,15 +121,50 @@ func (reader callerDataMutationDraftReader) isDraftType(written *ast.Node, known
 		}
 		return isDraft
 	case ast.KindTypeReference:
-		alias := reader.markers.AliasDeclarationOf(written)
-		if alias == nil {
+		named, meaning := reader.meaningOf(written)
+		if named == nil {
 			return false
 		}
-		if _, isKnown := known[alias]; !isKnown {
-			known[alias] = false
-			known[alias] = reader.isDraftType(alias.Type(), known)
+		if _, isKnown := known[named]; !isKnown {
+			known[named] = false
+			known[named] = reader.isDraftType(meaning, known)
 		}
-		return known[alias]
+		return known[named]
 	}
 	return false
+}
+
+// meaningOf is the declaration a type goes by the name of, and the type written there: an alias and what it stands for,
+// or a type parameter and its default. Immer's recipe is handed the second,
+//
+//	produce<Base, D = Draft<Base>>(base: Base, recipe: (draft: D) => ...): Base
+//
+// A library can only hand over its own default there, since nothing that the caller gives is a `D`. Where the signature
+// names it anywhere else, `run<State, D = Draft<State>>(state: D, step: (state: D) => void)`, it may be the caller's
+// own data, and it's no draft.
+func (reader callerDataMutationDraftReader) meaningOf(written *ast.Node) (named *ast.Node, meaning *ast.Node) {
+	if alias := reader.markers.AliasDeclarationOf(written); alias != nil {
+		return alias, alias.Type()
+	}
+	symbol := reader.namedBy(written)
+	if symbol == nil || len(symbol.Declarations()) != 1 || !ast.IsTypeParameterDeclaration(symbol.Declarations()[0]) {
+		return nil, nil
+	}
+	parameter := symbol.Declarations()[0]
+	signature, taker := parameter.Parent, ast.GetContainingFunction(written)
+	if !ast.IsFunctionLike(signature) || taker == signature || !ast.GetSourceFileOfNode(parameter).IsDeclarationFile {
+		return nil, nil
+	}
+	var isNamedIn func(node *ast.Node) bool
+	isNamedIn = func(node *ast.Node) bool {
+		if node == parameter || node == taker || node == signature.Type() {
+			return false
+		}
+		return ast.IsIdentifier(node) && reader.typeChecker.GetSymbolAtLocation(node) == symbol ||
+			node.ForEachChild(isNamedIn)
+	}
+	if signature.ForEachChild(isNamedIn) {
+		return nil, nil
+	}
+	return parameter, parameter.AsTypeParameterDeclaration().DefaultType
 }

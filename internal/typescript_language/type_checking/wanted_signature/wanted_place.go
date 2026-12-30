@@ -266,18 +266,18 @@ func (place *wantedPlace) declaredAt(call *ast.Node, position int) []*ast.Node {
 // of its own. `getOurs().run(mine)` may give back a choice as well, and isn't looked into.
 func (place *wantedPlace) isChosen(called *ast.Node) bool {
 	seen := map[*ast.Node]bool{}
-	for called != nil && !seen[called] {
-		seen[called] = true
-		switch called.Kind {
+	for value := called; value != nil && !seen[value]; {
+		seen[value] = true
+		switch value.Kind {
 		case ast.KindParenthesizedExpression, ast.KindNonNullExpression, ast.KindSatisfiesExpression,
 			ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
-			called = called.Expression()
+			value = value.Expression()
 		case ast.KindIdentifier:
-			called = place.valueOf(called)
+			value = place.valueOf(value)
 		case ast.KindConditionalExpression:
 			return true
 		case ast.KindBinaryExpression:
-			operator := called.AsBinaryExpression().OperatorToken.Kind
+			operator := value.AsBinaryExpression().OperatorToken.Kind
 			return operator == ast.KindBarBarToken || operator == ast.KindQuestionQuestionToken ||
 				operator == ast.KindAmpersandAmpersandToken
 		default:
@@ -310,14 +310,15 @@ func (place *wantedPlace) takenBy(called *checker.Signature, position int) []*as
 		return nil
 	}
 	parameters, path := called.Parameters(), place.path
+	taking := position
 	if last := len(parameters) - 1; called.HasRestParameter() && position >= last {
 		path = append(slices.Clip(path), wantedStep{kind: elementStep})
-		position = last
+		taking = last
 	}
-	if position >= len(parameters) || !isTypeWritten(parameters[position]) {
+	if taking >= len(parameters) || !isTypeWritten(parameters[taking]) {
 		return nil
 	}
-	wanted := []*checker.Type{checker.CheckerGetTypeOfSymbol(place.typeChecker, parameters[position])}
+	wanted := []*checker.Type{checker.CheckerGetTypeOfSymbol(place.typeChecker, parameters[taking])}
 	for _, step := range slices.Backward(path) {
 		var within []*checker.Type
 		for _, holder := range wanted {

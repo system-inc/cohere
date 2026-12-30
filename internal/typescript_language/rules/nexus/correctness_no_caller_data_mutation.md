@@ -532,8 +532,8 @@ Each is a missed finding, never a false one.
     declared first.
 
     A function put in by its name, `reducers: { added }`, counts where its name stands nowhere but in such places. These
-    are reported all the same: one put in from a table of the project's own, `reducers: { ...kept }`, one that Immer's
-    `produce` is handed by its name, and one that a function gives back, `const toggles = (key) => (state) => { ... }` with
+    are reported all the same: one put in from a table of the project's own, `reducers: { ...kept }`, and one that a
+    function gives back, `const toggles = (key) => (state) => { ... }` with
     `reducers: { toggled: toggles('isOpen') }`. Give the parameter the library's type, `state: Draft<BoardType>`. A type of
     the project's own that takes `readonly` off is no draft, since `MutatedType` says it there.
 

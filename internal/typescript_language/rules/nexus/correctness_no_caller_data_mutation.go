@@ -1116,16 +1116,27 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 	// the variable, which a source file declares, and would make every element write look like data.
 	if written.Kind == ast.KindPropertyAccessExpression || ast.IsStringOrNumericLiteralLike(key) {
 		if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(key); symbol != nil && len(symbol.Declarations()) > 0 {
-			return correctnessNoCallerDataMutationIsDataProperty(symbol)
+			return correctnessNoCallerDataMutationIsDataProperty(ruleContext.TypeChecker, symbol)
 		}
 	}
 	return correctnessNoCallerDataMutationHoldsData(ruleContext, receiver)
 }
 
 // correctnessNoCallerDataMutationIsDataProperty says whether a declared property is data of the project's: one a
-// source file declares, and no setter, whose code the project wrote to be run that way.
-func correctnessNoCallerDataMutationIsDataProperty(property *ast.Symbol) bool {
-	return property.Flags()&ast.SymbolFlagsSetAccessor == 0 && rule.IsDeclaredInASourceFile(property)
+// source file declares, and no setter, whose code the project wrote to be run that way. One that the project adds to a
+// library's own interface isn't:
+//
+//	declare global { namespace Express { interface Request { user?: UserType } } }
+//
+// The object is the library's, and the library knows nothing of `user`. It's there for the project to pass something
+// along in, `request.user = user`, and nobody else has it to lose.
+func correctnessNoCallerDataMutationIsDataProperty(typeChecker *checker.Checker, property *ast.Symbol) bool {
+	return property.Flags()&ast.SymbolFlagsSetAccessor == 0 && rule.IsDeclaredInASourceFile(property) &&
+		!slices.ContainsFunc(property.Declarations(), func(declaration *ast.Node) bool {
+			owner := declaration.Parent
+			return owner != nil && owner.Kind == ast.KindInterfaceDeclaration &&
+				rule.IsDeclaredInADeclarationFile(typeChecker.GetSymbolAtLocation(owner.Name()))
+		})
 }
 
 // correctnessNoCallerDataMutationHoldsData says whether what is written in a receiver with no declared property for it

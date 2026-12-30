@@ -62,6 +62,15 @@ func IsDeclaredInASourceFile(symbol *ast.Symbol) bool {
 	return false
 }
 
+// IsDeclaredInADeclarationFile reports whether any declaration of symbol is in a declaration file, one of a library's
+// that a source file adds to among them. Like IsDeclaredInASourceFile it answers about files and hands back no node.
+func IsDeclaredInADeclarationFile(symbol *ast.Symbol) bool {
+	return symbol != nil && slices.ContainsFunc(symbol.Declarations(), func(declaration *ast.Node) bool {
+		sourceFile := ast.GetSourceFileOfNode(declaration)
+		return sourceFile != nil && sourceFile.IsDeclarationFile
+	})
+}
+
 // IsFirstDeclaredInDeclarationFile reports the source-file kind of symbol's first declaration.
 // It returns only file metadata, never syntax a caller could descend into. In particular this is
 // not IsDeclaredOnlyInDeclarationFiles: a merged symbol can start in a declaration file and also

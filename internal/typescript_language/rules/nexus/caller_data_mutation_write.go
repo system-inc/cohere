@@ -304,7 +304,7 @@ func (write callerDataMutationWrite) landsInData(
 			}
 			continue
 		}
-		if !correctnessNoCallerDataMutationIsDataProperty(member) {
+		if !correctnessNoCallerDataMutationIsDataProperty(ruleContext.TypeChecker, member) {
 			continue
 		}
 		note, isInstalled := write.installedAccessorOn(ruleContext, markers, member)
