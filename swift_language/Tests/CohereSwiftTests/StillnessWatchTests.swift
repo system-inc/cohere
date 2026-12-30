@@ -57,10 +57,13 @@ struct StillnessWatchTests {
         )
     }
 
-    /* A waiting process wakes now and then, so a little processor time is still. Red when any at all is movement. */
+    /*
+     A waiting process wakes now and then, so a little processor time is still: here 1% of a processor, the most a stuck
+     xcodebuild was measured to use. Red when that much is movement, which would let a stuck build run on.
+     */
     @Test func aToolThatOnlyWakesNowAndThenIsStill() {
         var judge = Self.judge()
-        let looks = (0..<4).map { Self.look(processorSeconds: 1 + Double($0) * 0.02) }
+        let looks = (0..<4).map { Self.look(processorSeconds: 1 + Double($0) * 0.05) }
         #expect(looks.compactMap { judge.observe($0) }.count == 1)
     }
 

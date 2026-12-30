@@ -28,8 +28,12 @@ final class StillnessWatch: Sendable {
         let limit: Double
         /* How long between two looks. */
         let interval: Double
-        /* The share of one processor an idle tree may use and still be idle: a waiting process wakes now and then. */
-        static let idleShare = 0.01
+        /*
+         The share of one processor a tree may use and still be idle, since a waiting process wakes now and then. An
+         xcodebuild waiting on a script that slept used 0.3% to 1% over ten seconds at a time (measured 2026-12-30, Xcode
+         27.2, a Mac at load 16).
+         */
+        static let idleShare = 0.05
 
         private var last: ProcessActivity?
         private(set) var stillSeconds = 0.0
