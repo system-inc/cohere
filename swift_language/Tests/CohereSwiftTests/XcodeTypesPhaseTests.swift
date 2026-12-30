@@ -105,7 +105,7 @@ struct XcodeTypesPhaseTests {
         }
     }
 
-    /* Every write in the scratch, nothing signed, and run scripts held to their declared files. */
+    /* Every write in the scratch, nothing signed, run scripts held to their declared files, and the SDK's stat cache off. */
     @Test func buildsIntoTheScratchWithoutSigning() throws {
         try Self.withFolder { folder in
             let phase = Self.phase([Self.target("App", "application", sdkRoot: "iphoneos")], in: folder)
@@ -117,7 +117,7 @@ struct XcodeTypesPhaseTests {
                     "generic/platform=iOS", "-derivedDataPath", scratch + "/xcode-build",
                     "-clonedSourcePackagesDirPath",
                     scratch + "/xcode-packages", "-configuration", "Debug", "CODE_SIGNING_ALLOWED=NO",
-                    "ENABLE_USER_SCRIPT_SANDBOXING=YES", "build",
+                    "ENABLE_USER_SCRIPT_SANDBOXING=YES", "SDK_STAT_CACHE_ENABLE=NO", "build",
                 ]
             )
         }
@@ -473,6 +473,26 @@ struct XcodeTypesPhaseTests {
         #expect(
             XcodeTypesPhase.failedStep(of: crashed, heldTo: nil)
                 == "xcodebuild was ended by signal 6 (abort) and printed no error; it printed nothing on standard output; on standard error: Assertion failed: (graph != nil)"
+        )
+    }
+
+    /*
+     A build ended because it stood still says so and what it was waiting on, in place of the signal cohere sent it,
+     which would read as one ended from outside.
+     */
+    @Test func aBuildThatStoodStillSaysWhatItWaitedOn() {
+        let still = ProcessRunner.Result(
+            exitCode: 15,
+            standardOutput: Data("ClangStatCache clang-stat-cache MacOSX.sdk\n".utf8),
+            standardError: "",
+            terminatingSignal: 15,
+            elapsedSeconds: 200,
+            processIdentifier: 4242,
+            stoodStill: Stillness(seconds: 180, waitingOn: ["clang-stat-cache (pid 4250)"]),
+        )
+        #expect(
+            XcodeTypesPhase.failedStep(of: still, heldTo: nil)
+                == "xcodebuild (pid 4242) stood still for 180.0s, with no processor time used, no disk read or written and nothing printed, so cohere ended it after 200.0s, while it waited on clang-stat-cache (pid 4250), and printed no error; its last output: ClangStatCache clang-stat-cache MacOSX.sdk"
         )
     }
 
