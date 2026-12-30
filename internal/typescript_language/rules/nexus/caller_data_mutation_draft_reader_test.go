@@ -82,6 +82,8 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
         <S>(step: (state: Draft<S>) => number): (state: S) => S;
         <S>(step: (state: S) => number, name?: string): (state: S) => S;
     };
+    export function change<S, D = Draft<S>>(state: S, step: (state: D) => void): S;
+    export function look<S>(state: S, step: (state: S) => void): S;
     export function bounded<F extends (...given: any[]) => any>(step: F): F;
     export function either<S>(options: { state: S; step(state: S | Draft<S>): number }): S;
     export function eitherStep<S>(options: {
@@ -101,7 +103,7 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
 // callerDataMutationDraftImports are the names a row may use of the library, and the shapes of its state.
 const callerDataMutationDraftImports = `import { createSlice, inOrder, reducersOf, Slice, oneOf } from 'drafts';
 import { inSteps, named, mixed, Store } from 'drafts';
-import { merged, returned, heard, paged, curried, plainly, mostly, bounded } from 'drafts';
+import { merged, returned, heard, paged, curried, plainly, mostly, bounded, change, look } from 'drafts';
 import { answers, beside, usually, begun, madeBy, bound, itself, untold } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Taking, Writable } from 'drafts';
@@ -493,6 +495,11 @@ func TestAReducerPutInByItsName(test *testing.T) {
 			"inSteps(board, [(state: BoardType) => added(state)]);",
 		"and called by a function that is only handed drafts": added + step +
 			"function put(state: BoardType): number { return added(state); }\ninSteps(board, [put]);",
+		"and called with a draft that a callback is handed": added + step +
+			"change(board, (state) => { added(state); });",
+		"and called with each of a draft's parts": "function close(task: TaskType): number { task.done = true; " +
+			"return 1; }\ninSteps(more, [close]);\n" +
+			"change(board, (state) => { state.tasks.forEach((task) => close(task)); });",
 		"and called by itself": "function added(state: BoardType): number { state.tasks.push(more); " +
 			"return state.title ? 0 : added(state); }\n" + step,
 		"and called with a part of another's draft": "function added(tasks: TaskType[]): number { " +
@@ -509,6 +516,8 @@ func TestAReducerPutInByItsName(test *testing.T) {
 			"function put(state: BoardType): number { return added(state); }\ninSteps(board, [put]);\n" +
 			planned + "put(plan); return plan; }",
 		"and called with a copy of a caller's own": added + step + planned + "added({ ...plan }); return plan; }",
+		"and called with what a callback is handed that's no draft": added + step +
+			"look(board, (state) => { added(state); });",
 		"and called with something new": added + step +
 			"export function made(): number { return added({ title: '', tasks: board.tasks }); }",
 		"handed on elsewhere as well": added + "inSteps(board, [added]); use(added);",
@@ -523,6 +532,64 @@ func TestAReducerPutInByItsName(test *testing.T) {
 			"state.tasks.push(more);",
 	} {
 		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, source, written...)
+	}
+}
+
+// TestARecipeCalledWithinAnother: a recipe that is given to a library by its name, and called in the file as well, is
+// judged there by what the call hands over: a draft, or anything found in one (#90sahcq).
+func TestARecipeCalledWithinAnother(test *testing.T) {
+	test.Parallel()
+	const tree = "interface TreeType { open: boolean; kids: TreeType[] }\ndeclare const tree: TreeType;\n"
+	const shut = tree + "function shut(node: TreeType): number { node.open = false; return 1; }\n" +
+		"change(tree, shut);\n"
+	written := []string{"node.open"}
+	for name, row := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"on the whole draft":  {shut + "change(tree, (draft) => { shut(draft); });", nil},
+		"on a part of it":     {shut + "change(tree, (draft) => { shut(draft.kids[0]!); });", nil},
+		"on an item found in": {shut + "change(tree, (draft) => { shut(draft.kids.find((kid) => kid.open)!); });", nil},
+		"on an item found in it, under a name": {
+			shut + "change(tree, (draft) => { const kid = draft.kids.find((one) => one.open); if(kid) shut(kid); });",
+			nil,
+		},
+		"in a loop over it": {
+			shut + "change(tree, (draft) => { for(const kid of draft.kids) shut(kid); });", nil,
+		},
+		"by a callback for each of its items": {
+			shut + "change(tree, (draft) => { draft.kids.forEach((kid) => shut(kid)); });", nil,
+		},
+		"by its name for each of its items": {
+			shut + "change(tree, (draft) => { draft.kids.forEach(shut); });", nil,
+		},
+		"from another named recipe": {
+			shut + "function reset(node: TreeType): number { return shut(node); }\nchange(tree, reset);", nil,
+		},
+		"by itself, down a tree": {
+			tree + "function shut(node: TreeType): number { node.open = false; " +
+				"for(const kid of node.kids) shut(kid); return 1; }\nchange(tree, shut);", nil,
+		},
+		"by itself, by its name": {
+			tree + "function shut(node: TreeType): number { node.open = false; node.kids.forEach(shut); " +
+				"return 1; }\nchange(tree, shut);", nil,
+		},
+		"on what the recipe was made from": {
+			shut + "export function closed(base: TreeType) { return change(base, () => { shut(base); }); }", written,
+		},
+		"for each of a caller's own": {
+			shut + "export function closed(nodes: TreeType[]) { nodes.forEach((node) => shut(node)); return nodes; }",
+			written,
+		},
+		"by its name for each of a caller's own": {
+			shut + "export function closed(nodes: TreeType[]) { nodes.forEach(shut); return nodes; }", written,
+		},
+		"by itself, and never by a library": {
+			tree + "function shut(node: TreeType): number { node.open = false; use(shut); " +
+				"for(const kid of node.kids) shut(kid); return 1; }", written,
+		},
+	} {
+		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, row.source, row.want...)
 	}
 }
 

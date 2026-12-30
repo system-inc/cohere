@@ -582,7 +582,11 @@ func callerDataMutationOriginsThrough(
 		}
 		for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
 			if declaration.Kind == ast.KindParameter {
-				return next(declaration, depth)
+				taken := next(declaration, depth)
+				if len(taken) == 0 && walk.isCallbackAsked {
+					return []callerDataMutationReached{{parameter: symbol, depth: depth, property: property}}
+				}
+				return taken
 			}
 			isInPattern := declaration.Kind == ast.KindBindingElement
 			if !isInPattern &&

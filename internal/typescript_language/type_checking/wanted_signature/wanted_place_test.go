@@ -276,8 +276,14 @@ class Yours { constructor(readonly step: Step) {} }
 		"in a let":        `let api = flag ? ours : yours; api.run((mine: Plain) => {});`,
 		"in a pattern":    `const { run } = flag ? ours : yours; run((mine: Plain) => {});`,
 		"in another file": `import { picked } from './picked'; picked.run((mine: Plain) => {});`,
-		"in a satisfies":  `((flag ? ours : yours) satisfies object).run((mine: Plain) => {});`,
-		"a class":         `new (flag ? Ours : Yours)((mine: Plain) => {});`,
+		"in a parameter's default": `function start(api = flag ? ours : yours) { ` +
+			`api.run((mine: Plain) => {}); }`,
+		"in a parameter's default, turned": `function start(api = flag ? yours : ours) { ` +
+			`api.run((mine: Plain) => {}); }`,
+		"in the default of a parameter's pattern": `function start({ run } = flag ? ours : yours) { ` +
+			`run((mine: Plain) => {}); }`,
+		"in a satisfies": `((flag ? ours : yours) satisfies object).run((mine: Plain) => {});`,
+		"a class":        `new (flag ? Ours : Yours)((mine: Plain) => {});`,
 		"a component": `const Any = flag ? List : Shown; ` +
 			`const held = <Any onStep={(mine: Plain) => {}} />;`,
 		"the types written on it": `(flag ? keep : keep)<Step>((mine: Plain) => {});`,
@@ -292,6 +298,7 @@ class Yours { constructor(readonly step: Step) {} }
 		"a constant for another":   `const api = yours; api.run((mine) => {});`,
 		"a choice that has a type": `(((flag ? ours : yours) as typeof yours)).run((mine) => {});`,
 		"a parameter":              `function start(api: typeof yours) { api.run((mine) => {}); }`,
+		"a parameter's default":    `function start(api = yours) { api.run((mine) => {}); }`,
 	} {
 		theirs[name] = apis + program
 	}

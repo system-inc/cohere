@@ -365,8 +365,8 @@ func (place *wantedPlace) isChosen(called *ast.Node) bool {
 	return false
 }
 
-// valueOf is what a variable starts as, or what a pattern takes it from, where no type is written on it. It's nil for
-// any other name.
+// valueOf is what a variable starts as, a parameter is when nothing is given, or a pattern takes either from, where no
+// type is written on it. It's nil for any other name.
 func (place *wantedPlace) valueOf(name *ast.Node) *ast.Node {
 	symbol := place.typeChecker.GetSymbolAtLocation(name)
 	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
@@ -376,7 +376,7 @@ func (place *wantedPlace) valueOf(name *ast.Node) *ast.Node {
 		return nil
 	}
 	variable := ast.GetRootDeclaration(symbol.ValueDeclaration())
-	if !ast.IsVariableDeclaration(variable) || variable.Type() != nil {
+	if !ast.IsVariableDeclaration(variable) && !ast.IsParameterDeclaration(variable) || variable.Type() != nil {
 		return nil
 	}
 	return variable.Initializer()

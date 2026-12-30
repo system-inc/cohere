@@ -24,6 +24,10 @@ type callerDataMutationWalk struct {
 	// isStateAsked says the walk ends at React's state (callerDataMutationIsStateCall) and not at a parameter. It asks
 	// only of a value that is handed over.
 	isStateAsked bool
+	// isCallbackAsked says the walk ends at a callback's parameter as well, where that stands for nothing it can
+	// follow: `draft` in `change(plan, (draft) => clear(draft))`. It's quiet by itself, and is asked whether it's a
+	// draft.
+	isCallbackAsked bool
 	// call is the call that hands the value over, nil for a value that isn't. What a name is given only after it runs
 	// doesn't count (isYetToRun).
 	call *ast.Node
@@ -73,12 +77,13 @@ type callerDataMutationAnswer struct {
 	passed  map[callerDataMutationAsked]bool
 }
 
-// callerDataMutationSettledName is a name written again at a place, which of the two a walk ends at was asked, and of
+// callerDataMutationSettledName is a name written again at a place, what the walk that asked ends at, and of
 // which call.
 type callerDataMutationSettledName struct {
-	place        callerDataMutationPlace
-	isStateAsked bool
-	call         *ast.Node
+	place           callerDataMutationPlace
+	isStateAsked    bool
+	isCallbackAsked bool
+	call            *ast.Node
 }
 
 // callerDataMutationNewWalk is a walk from a value handed to a helper, or from one that is written where it stands.
@@ -246,7 +251,7 @@ func (walk *callerDataMutationWalk) sourcesOfWrittenAgain(
 		func() map[callerDataMutationSettledName]callerDataMutationAnswer {
 			return map[callerDataMutationSettledName]callerDataMutationAnswer{}
 		})
-	name := callerDataMutationSettledName{place, walk.isStateAsked, walk.call}
+	name := callerDataMutationSettledName{place, walk.isStateAsked, walk.isCallbackAsked, walk.call}
 	isUnderWay := walk.underWay[place.asked]
 	if answer, isKnown := settled[name]; isKnown && !isUnderWay && walk.isGood(answer) {
 		return walk.takes(answer).sources

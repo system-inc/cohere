@@ -171,7 +171,7 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 			handedOver = callerDataMutationHandedByMethod(call, parameter, change.depth, change.property)
 		}
 		for _, handed := range handedOver {
-			sources := helpers.sourcesHanded(ruleContext, call, handed)
+			sources := helpers.sourcesHanded(ruleContext, call, handed, false)
 			for _, reached := range callerDataMutationNotExempt(ruleContext, helpers.markers, sources) {
 				owner := reached.state
 				if owner == nil {
@@ -253,16 +253,23 @@ func (helpers *callerDataMutationHelpers) draftGivers(
 	whole := callerDataMutationChange{helper: function, position: slices.Index(function.Parameters(), parameter)}
 	mentions := callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(name))
 	for _, mention := range mentions {
-		if call := mention.Parent; !ast.IsCallExpression(call) || call.Expression() != mention {
-			if !reader.isHandedDraft(mention, place) {
-				return nil, false, false
-			}
+		call := mention.Parent
+		var handedOver []callerDataMutationHanded
+		switch {
+		case ast.IsCallExpression(call) && call.Expression() == mention:
+			handedOver = callerDataMutationHandedOver(call, whole)
+		case slices.Contains(helpers.graph.runs[function], call):
+			// `draft.kids.forEach(clear)`, whose method calls the function it's handed.
+			handedOver = callerDataMutationHandedByMethod(call, parameter, 0, "")
+		case reader.isHandedDraft(mention, place):
 			isHanded = true
 			continue
+		default:
+			return nil, false, false
 		}
 		var sources []callerDataMutationReached
-		for _, handed := range callerDataMutationHandedOver(mention.Parent, whole) {
-			sources = append(sources, helpers.sourcesHanded(ruleContext, mention.Parent, handed)...)
+		for _, handed := range handedOver {
+			sources = append(sources, helpers.sourcesHanded(ruleContext, call, handed, true)...)
 		}
 		if len(sources) == 0 {
 			return nil, false, false
@@ -278,11 +285,12 @@ func (helpers *callerDataMutationHelpers) draftGivers(
 }
 
 // sourcesHanded is everything a value that a call hands over is reached from: React's state, where the file may hold
-// some, and then the parameters of the functions around the call.
+// some, and then the parameters of the functions around the call, a callback's among them where those are asked for.
 func (helpers *callerDataMutationHelpers) sourcesHanded(
 	ruleContext rule.Context,
 	call *ast.Node,
 	handed callerDataMutationHanded,
+	isCallbackAsked bool,
 ) []callerDataMutationReached {
 	var sources []callerDataMutationReached
 	if helpers.mayHoldState {
@@ -291,7 +299,7 @@ func (helpers *callerDataMutationHelpers) sourcesHanded(
 		sources = callerDataMutationJoined(sources, handed.origins(ruleContext, toState))
 	}
 	toParameter := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
-	toParameter.call = call
+	toParameter.call, toParameter.isCallbackAsked = call, isCallbackAsked
 	return callerDataMutationJoined(sources, handed.origins(ruleContext, toParameter))
 }
 
