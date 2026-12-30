@@ -120,13 +120,13 @@ struct StillnessWatchTests {
     }
 
     /*
-     This process's own activity is read, its time in seconds: it rises while this test works, however slowly a busy Mac
-     lets it. Red when the time read never moves, which would call every tool still.
+     The processor time read is a process's own, in seconds: this one's rises while the test works, however slowly a busy
+     Mac lets it. This process alone is asked, never its tree, which other tests' tools join and leave as they run. Red
+     when the time read never moves, which would call every tool still.
      */
     @Test func theProcessorTimeReadRisesWithWork() throws {
-        let this = ProcessInfo.processInfo.processIdentifier
         func seconds() throws -> Double {
-            try #require(ProcessActivity.read(of: this, output: [])?.members.first).processorSeconds
+            try #require(ProcessActivity.usage(of: ProcessInfo.processInfo.processIdentifier)).processorSeconds
         }
         let before = try seconds()
         var sum = 0.0
@@ -136,10 +136,23 @@ struct StillnessWatchTests {
         #expect(sum >= 0)
     }
 
-    /* A process another account runs, or none at all, cannot be read, so nothing is said of it. */
-    @Test func aProcessThatCannotBeReadIsNoActivity() {
+    /*
+     A process another account runs cannot be read, and neither can an output file that is not there, so nothing is said of
+     either. The tool this test starts can be, which is what makes the missing file the reason. Red when a part that could
+     not be read is left out of the look.
+     */
+    @Test func whatCannotBeReadIsNoActivity() throws {
         #expect(ProcessActivity.read(of: 1, output: []) == nil)
+
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        tool.arguments = ["600"]
+        try tool.run()
+        defer { tool.terminate() }
+        let activity = try #require(ProcessActivity.read(of: tool.processIdentifier, output: []))
+        #expect(activity.members.map(\.processIdentifier) == [tool.processIdentifier])
+        #expect(activity.members.map(\.isLeaf) == [true])
         let missing = URL(fileURLWithPath: "/nowhere/cohere-swift.out")
-        #expect(ProcessActivity.read(of: ProcessInfo.processInfo.processIdentifier, output: [missing]) == nil)
+        #expect(ProcessActivity.read(of: tool.processIdentifier, output: [missing]) == nil)
     }
 }

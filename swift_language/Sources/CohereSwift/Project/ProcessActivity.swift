@@ -69,7 +69,7 @@ struct ProcessActivity: Equatable, Sendable {
     }
 
     /* The processor time a process has used, its own alone, and the bytes it moved to and from a disk. */
-    private static func usage(of processIdentifier: Int32) -> (processorSeconds: Double, diskBytes: UInt64)? {
+    static func usage(of processIdentifier: Int32) -> (processorSeconds: Double, diskBytes: UInt64)? {
         /* The call is declared to take a pointer to a pointer and fills the structure that is there, so it is handed one typed so. */
         let memory = UnsafeMutableRawPointer.allocate(
             byteCount: MemoryLayout<rusage_info_v2>.size,
