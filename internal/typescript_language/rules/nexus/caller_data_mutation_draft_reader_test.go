@@ -85,6 +85,8 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
     export function change<S, D = Draft<S>>(state: S, step: (state: D) => void): S;
     export function look<S>(state: S, step: (state: S) => void): S;
     export function bounded<F extends (...given: any[]) => any>(step: F): F;
+    export function build<S>(state: S, step: ((state: Draft<S>) => number) | (new (state: S) => object)): S;
+    export function tied<S>(options: { state: S; step(this: Draft<S>, state: S): number }): S;
     export function either<S>(options: { state: S; step(state: S | Draft<S>): number }): S;
     export function eitherStep<S>(options: {
         state: S; step: { (state: Draft<S>): number } | { (state: S): number }
@@ -103,7 +105,7 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
 // callerDataMutationDraftImports are the names a row may use of the library, and the shapes of its state.
 const callerDataMutationDraftImports = `import { createSlice, inOrder, reducersOf, Slice, oneOf } from 'drafts';
 import { inSteps, named, mixed, Store } from 'drafts';
-import { merged, returned, heard, paged, curried, plainly, mostly, bounded, change, look } from 'drafts';
+import { merged, returned, heard, paged, curried, plainly, mostly, bounded, change, look, build, tied } from 'drafts';
 import { answers, beside, usually, begun, madeBy, bound, itself, untold } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Taking, Writable } from 'drafts';
@@ -325,6 +327,25 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 		"a step that may take either":   {"eitherStep(" + step + ");", []string{push}},
 		"a draft in another type":       {"held(" + step + ");", []string{push}},
 		"a state that can only be read": {"frozen(" + step + ");", []string{push}},
+		"a draft that is handed over as `this`": {
+			"tied(" + step + ");", []string{push},
+		},
+		"a draft or a word": {
+			"export function add(state: Draft<BoardType> | 'none'): number { " +
+				"return state === 'none' ? 0 : state.tasks.push(more); }", []string{push},
+		},
+		"a type that names itself": {
+			"type AgainType<T> = T extends string ? AgainType<number> : T;\n" +
+				"export function add(state: AgainType<BoardType>): number { return state.tasks.push(more); }",
+			[]string{push},
+		},
+		"a class, where a function would be handed a draft": {
+			"class Added { constructor(state: BoardType) { state.tasks.push(more); } }\nbuild(board, Added);",
+			[]string{push},
+		},
+		"a function with no name": {
+			"export default function(state: BoardType): number { return state.tasks.push(more); }", []string{push},
+		},
 		"a list the library made of them": {"listed({ state: board, step: (states: BoardType[]) => " +
 			"states.push(board) });", []string{"states.push"}},
 		"the draft beside it, and the state": {

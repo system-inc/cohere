@@ -85,11 +85,15 @@ func callerDataMutationTelling(signatures []*ast.Node) []*ast.Node {
 	return telling
 }
 
-// isDraftIn says whether each of the signatures, one or more, takes a draft at a place.
+// isDraftIn says whether each of the signatures, one or more, takes a draft at a place. What it takes as `this` is at
+// none.
 func (reader callerDataMutationDraftReader) isDraftIn(signatures []*ast.Node, place int) bool {
 	return len(signatures) != 0 && !slices.ContainsFunc(signatures, func(signature *ast.Node) bool {
 		return !slices.ContainsFunc(signature.Parameters(), func(parameter *ast.Node) bool {
 			at, _ := callerDataMutationPlaceOf(parameter)
+			if ast.IsThisParameter(parameter) {
+				return false
+			}
 			return at == place && (reader.isDraftType(parameter.Type(), map[*ast.Node]bool{}) ||
 				place == 0 && reader.isGivenBackOrNothing(signature, parameter))
 		})

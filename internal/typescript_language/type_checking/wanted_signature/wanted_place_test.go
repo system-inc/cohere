@@ -235,9 +235,11 @@ func TestNothingIsWantedWhereNobodyWroteIt(test *testing.T) {
 		"the left of a comma": `step((((mine: Plain) => {}), other));`,
 		"the question of ? :": `step(((mine: Plain) => {}) ? other : other);`,
 
-		"a variable with no type": `let held = other; held = (mine) => {};`,
-		"a field nobody typed":    `const held = { step: other }; held.step = (mine) => {};`,
-		"compared":                `const held: boolean = ((mine: Plain) => {}) === other;`,
+		"a variable with no type":  `let held = other; held = (mine) => {};`,
+		"a field nobody typed":     `const held = { step: other }; held.step = (mine) => {};`,
+		"a name nobody declared":   `nowhere.run((mine: Plain) => {});`,
+		"a name the library lacks": `import { missing } from 'steps'; missing((mine: Plain) => {});`,
+		"compared":                 `const held: boolean = ((mine: Plain) => {}) === other;`,
 		"a parameter nobody typed": `function start(run = other) { run({ count: 1 }); } start((mine: Plain) => ` +
 			`{});`,
 		"a default of nobody's type":      `function start(run = (mine: Plain) => {}) { void run; }`,
@@ -298,7 +300,11 @@ class Yours { constructor(readonly step: Step) {} }
 		"a constant for another":   `const api = yours; api.run((mine) => {});`,
 		"a choice that has a type": `(((flag ? ours : yours) as typeof yours)).run((mine) => {});`,
 		"a parameter":              `function start(api: typeof yours) { api.run((mine) => {}); }`,
-		"a parameter's default":    `function start(api = yours) { api.run((mine) => {}); }`,
+		"after a comma":            `(void 0, yours).run((mine) => {});`,
+		"what was just assigned":   `let api = yours; (api = yours).run((mine) => {});`,
+		"a function of every file's": `declare global { function begin(run: Step): void } ` +
+			`globalThis.begin((mine) => {});`,
+		"a parameter's default": `function start(api = yours) { api.run((mine) => {}); }`,
 	} {
 		theirs[name] = apis + program
 	}

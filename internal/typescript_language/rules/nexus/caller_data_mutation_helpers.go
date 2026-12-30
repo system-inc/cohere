@@ -258,9 +258,10 @@ func (helpers *callerDataMutationHelpers) giversOf(
 	if callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, heldAt) {
 		return callerDataMutationGivers{isHanded: true, isOnly: true}
 	}
+	// A class that's named where a library takes a function isn't called as one, so a constructor is handed no draft.
 	name := callerDataMutationNameOf(function)
-	if name == nil || !callerDataMutationIsReferenceName(name) || !helpers.graph.holds(function) ||
-		!helpers.graph.isKeptInFile(ruleContext, function) {
+	if name == nil || function.Kind == ast.KindConstructor || !callerDataMutationIsReferenceName(name) ||
+		!helpers.graph.holds(function) || !helpers.graph.isKeptInFile(ruleContext, function) {
 		return anything
 	}
 	reader := callerDataMutationDraftReader{markers: helpers.markers, typeChecker: ruleContext.TypeChecker}
