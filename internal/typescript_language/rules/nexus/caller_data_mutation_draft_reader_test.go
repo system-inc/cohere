@@ -502,8 +502,8 @@ func TestAReducerPutInByItsName(test *testing.T) {
 	}
 }
 
-// TestReducersKeptInAnObject: reducers written in an object of their own, under a `const`, are handed drafts where every
-// place that names the `const` hands them over (#90sahcq).
+// TestReducersKeptInAnObject: reducers written in an object of their own, under a `const`, are handed drafts where
+// every place that names the `const` hands them over (#90sahcq).
 func TestReducersKeptInAnObject(test *testing.T) {
 	test.Parallel()
 	const reducers = "const reducers = { added(state: BoardType) { state.tasks.push(more); } };\n"
@@ -544,7 +544,8 @@ func TestReducersKeptInAnObject(test *testing.T) {
 				"export const typed: Record<string, (state: BoardType) => number> = steps;", written,
 		},
 		"called by hand as well": {
-			reducers + slice + "export function planned(plan: BoardType) { reducers.added(plan); return plan; }", written,
+			reducers + slice + "export function planned(plan: BoardType) { reducers.added(plan); return plan; }",
+			written,
 		},
 		"handed on elsewhere as well": {reducers + slice + "use(reducers);", written},
 		"exported":                    {"export " + reducers + slice, written},

@@ -206,7 +206,8 @@ func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, para
 		if holding := wanted_signature.VariableHolding(parameter.Parent); holding != nil &&
 			ast.GetCombinedModifierFlags(holding)&ast.ModifierFlagsExport == 0 &&
 			ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) {
-			heldAt = callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(holding.Name()))
+			heldAt = callerDataMutationMentionsOf(
+				ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(holding.Name()))
 		}
 		isDraft = callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, mentions, heldAt)
 		helpers.drafts[parameter] = isDraft

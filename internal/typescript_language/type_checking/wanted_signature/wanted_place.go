@@ -40,7 +40,8 @@ func DeclarationsThrough(typeChecker *checker.Checker, function *ast.Node, menti
 }
 
 // DeclarationsOfOverloads are what the other overloads want where a function stands in a call. The one that TypeScript
-// chose decides, so this is for a caller that found it to say nothing: `on<Run extends (...given: any[]) => any>(run: Run)`.
+// chose decides, so this is for a caller that found it to say nothing, as one that takes any function does:
+// `on<Run extends (...given: any[]) => any>(run: Run)`.
 func DeclarationsOfOverloads(typeChecker *checker.Checker, function *ast.Node) []*ast.Node {
 	place := wantedPlace{typeChecker: typeChecker, function: function, isOfOthers: true}
 	return place.declarations()
@@ -54,7 +55,8 @@ func VariableHolding(function *ast.Node) *ast.Node {
 		around := node.Parent
 		switch around.Kind {
 		case ast.KindVariableDeclaration:
-			if len(place.path) != 0 && around.Type() == nil && ast.IsIdentifier(around.Name()) && ast.IsVarConst(around) {
+			if len(place.path) != 0 && around.Type() == nil && ast.IsIdentifier(around.Name()) &&
+				ast.IsVarConst(around) {
 				return around
 			}
 			return nil
