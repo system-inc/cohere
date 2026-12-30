@@ -262,8 +262,8 @@ func (reader declaredPlaceReader) inferredAlone(
 // joined is what in types an object may fill, as one union that keeps them all and never for nothing, with the plain
 // functions among them as one function. A union of functions with unlike parameters says nothing of what a callback
 // returns, so theirs returns what any of them does, and takes what the one with the most parameters does. A function
-// with properties stays as it is, since a key may be one of those. `object` and an empty type aren't in it, since they
-// say that anything may stand there and nothing of its keys.
+// with properties stays as it is, since a key may be one of those. `unknown`, `object` and an empty type aren't in it,
+// since they say that anything may stand there and nothing of its keys.
 func (reader declaredPlaceReader) joined(types []*checker.Type) *checker.Type {
 	var kept []*checker.Type
 	var returned []*checker.Type
@@ -302,9 +302,10 @@ func (reader declaredPlaceReader) objectsOf(wanted *checker.Type) *checker.Type 
 	)
 }
 
-// saysNothingOfKeys reports `object`, and an object type with no property, index signature or call of its own.
+// saysNothingOfKeys reports `unknown`, `object`, and an object type with no property, index signature or call of its
+// own.
 func (reader declaredPlaceReader) saysNothingOfKeys(wanted *checker.Type) bool {
-	if wanted.Flags()&checker.TypeFlagsNonPrimitive != 0 {
+	if wanted.Flags()&(checker.TypeFlagsUnknown|checker.TypeFlagsNonPrimitive) != 0 {
 		return true
 	}
 	return wanted.Flags()&checker.TypeFlagsObject != 0 &&

@@ -200,11 +200,13 @@ const (
 // rather than a better name, so it is left to that rule (isBooleanOutcomeFlag). One that rule leaves alone, a job's
 // `failed`, is asked for a question here. That rule's allowedTypeNames option is its own: a type a consumer lists
 // there is still met by this rule, which reads no other rule's options. Data under test is judged too, since a test's
-// payload is typed from the shape it stands for and a case table's column is a name of ours, but
-// for a key no type can name: one of a value test material, a test or any file in a `tests` folder, hands to a
+// payload is typed from the shape it stands for and a case table's column is a name of ours, but for a key no type can
+// name: one of a value test material, a test or any file in a `tests` folder, hands to a
 // parameter typed `unknown` or `any`, or to a type parameter with no constraint, `extra` in
 // `frame.isValid({ extra: true })` and `private` in the package.json a test writes by
-// `JSON.stringify({ private: true })`, straight or by a const only ever handed over (isMadeUpTestKey).
+// `JSON.stringify({ private: true })`, straight or by a const only ever handed over (isMadeUpTestKey). A key that is a
+// boolean in one row of a list and something else in another, `[{ asks: 5000 }, { asks: false }]`, names no state, so
+// it is left alone (holdsMoreThanBooleans).
 //
 // Two members' names are no words about their container. One named exactly `value` holds whatever the container holds,
 // as a JSON node's does; `defaultValue` is judged. One that opens with a capital, `Boolean` in a map of scalars or a
@@ -280,7 +282,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			if isBooleanOutcomeFlag(ruleContext.Program, fields, node) ||
 				repeatsJudgedDeclaration(ruleContext, ruleContext.Program, node) ||
 				(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) ||
-				isMadeUpTestKey(ruleContext, ruleContext.Program, node) {
+				isMadeUpTestKey(ruleContext, ruleContext.Program, node) || holdsMoreThanBooleans(ruleContext, node) {
 				return
 			}
 			text := finding.text

@@ -677,6 +677,7 @@ func TestAnEntryOfAnIndexSignatureInAGenericCall(test *testing.T) {
 			"Object.freeze({ inner: Object.freeze({ claimed: true } as const) } as const);", nil,
 		},
 		{"a record's inside any object", record + anyObject + "anyObject(record({ claimed: true }));", nil},
+		{"a record's inside another's", record + "record({ inner: record({ claimed: true }) });", nil},
 		{"any object's inside a record's", record + anyObject + "record(anyObject({ claimed: true }));", nil},
 		{
 			"a record's beside an empty value",
