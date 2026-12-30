@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 
+	"honnef.co/go/tools/config"
+
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/settings"
@@ -29,8 +31,9 @@ import (
 // Cohere.ts looked for on the way there, and each file of ours that could not be read, named as a file, so a replay
 // that cannot read it either runs cold.
 //
-// The rules read more: staticcheck's config analyzer reads a staticcheck.conf in each analyzed package's directory
-// and every directory above it, to the filesystem's root, so each is named, there or absent.
+// The rules read more: staticcheck's config analyzer reads a staticcheck.conf in each analyzed package's directory,
+// or where a `//line` directive above its package clause says the file is, and every directory above it, to the
+// filesystem's root, so each is named, there or absent.
 //
 // In a run of every build the record is every build's (#e4b08k7): each build's load is named, and the directories of
 // the files each build compiled are read for staticcheck.conf, so a replay misses when anything any build read moves.
@@ -133,35 +136,31 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 		}
 	}
 
-	analyzedDirectories := map[string]bool{}
+	// Where the config analyzer starts from for each analyzed package, as its key reads it (clauseFiles): its
+	// files' directories, and where a `//line` above a package clause says one is.
+	var starts []string
 	for _, analyzed := range loaded.Packages {
 		if analyzed.Dir != "" {
-			analyzedDirectories[filepath.Clean(analyzed.Dir)] = true
+			starts = append(starts, filepath.Clean(analyzed.Dir))
 		}
+		starts = append(starts, pipeline.clauses.configurationStarts(analyzed.GoFiles, analyzed.OtherFiles)...)
 	}
 	// Another build analyzes a package of ours the host's never loads when every file of it is one only that build
 	// compiles, so the directory of each file it compiled is one the rules read staticcheck.conf from too.
 	for _, run := range pipeline.buildRuns {
-		for file := range run.compiled {
-			analyzedDirectories[filepath.Dir(filepath.Clean(file))] = true
-		}
+		starts = append(starts, pipeline.clauses.configurationStarts(slices.Sorted(maps.Keys(run.compiled)), nil)...)
 	}
 	// A placed package is analyzed at its directory, while the config analyzer starts from the directory of its first
 	// file on the disk, so each is read from. Its directory is named absent (placedInputs), and a staticcheck.conf
 	// there would have to create it, so its chain is named from its module's directory up.
 	for _, placed := range pipeline.described.placed {
-		analyzedDirectories[placed.ModuleDirectory] = true
+		starts = append(starts, placed.ModuleDirectory)
 		for _, file := range placed.Files {
-			analyzedDirectories[filepath.Dir(file.Real)] = true
+			starts = append(starts, filepath.Dir(file.Real))
 		}
 	}
-	for start := range analyzedDirectories {
-		for directory := start; ; directory = filepath.Dir(directory) {
-			fileOrAbsent(filepath.Join(directory, "staticcheck.conf"))
-			if filepath.Dir(directory) == directory {
-				break
-			}
-		}
+	for _, directory := range configurationDirectories(starts) {
+		fileOrAbsent(filepath.Join(directory, config.ConfigName))
 	}
 
 	// A path in a directory whose listing is named needs no entry of its own to be absent: its appearing moves the

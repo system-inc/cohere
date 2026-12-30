@@ -11,8 +11,6 @@ import (
 
 	"golang.org/x/tools/go/packages"
 	"honnef.co/go/tools/config"
-
-	"github.com/system-inc/cohere/internal/go_language/staticcheck_configuration"
 )
 
 // staticcheckConfigurationInputs is what the findings cache keys a package on beyond its own files: the
@@ -20,37 +18,58 @@ import (
 // reads one in the package's directory and in every directory above it up to the root of the file system, outside the
 // repository too, merging what it finds, and a malformed one fails the pass. So a package's inputs are each of those
 // directories' staticcheck.conf, absent or by its sha256, and an edit to any of them misses every package below it.
-// Packages share their ancestors, so each directory is read once.
+// Packages share their ancestors, so each directory is read once, and the inputs of all of them that start from one
+// directory are made once.
 type staticcheckConfigurationInputs struct {
-	mutex       sync.Mutex
+	// clauses says where a package's files are, the run's, read once for every build's inputs.
+	clauses *clauseFiles
+
+	mutex sync.Mutex
+
+	// directories is the input for each directory's staticcheck.conf, and chains the inputs of a package that starts
+	// from a directory, its own and every one's above it.
 	directories map[string]string
+	chains      map[string][]string
 }
 
 // newStaticcheckConfigurationInputs reads nothing until a package asks.
-func newStaticcheckConfigurationInputs() *staticcheckConfigurationInputs {
-	return &staticcheckConfigurationInputs{directories: map[string]string{}}
+func newStaticcheckConfigurationInputs(clauses *clauseFiles) *staticcheckConfigurationInputs {
+	return &staticcheckConfigurationInputs{clauses: clauses, directories: map[string]string{},
+		chains: map[string][]string{}}
 }
 
 // inputs is every staticcheck.conf the config analyzer would read for keyed, as cache.Keys' extraInputs hook. It
-// never fails: a file it cannot read is an input saying so, which the analyzer fails on too.
+// never fails: a file it cannot read is an input saying so, which the analyzer fails on too. A package's key is made
+// before any of its files is parsed, and an extra build's equals the host's only when both read the same, so its
+// directories are read from its files' bytes whether or not it has been parsed since. The inputs it returns may be
+// another package's too, so no caller may change them.
 func (configurationInputs *staticcheckConfigurationInputs) inputs(keyed *packages.Package) ([]string, error) {
-	var inputs []string
-	directory := configurationDirectory(keyed)
-	for directory != "" {
-		inputs = append(inputs, configurationInputs.read(directory))
-		parent := filepath.Dir(directory)
-		if parent == directory {
-			break
-		}
-		directory = parent
-	}
-	return inputs, nil
-}
-
-// read is the input for the staticcheck.conf in one directory, read once.
-func (configurationInputs *staticcheckConfigurationInputs) read(directory string) string {
+	starts := configurationInputs.clauses.configurationStarts(keyed.GoFiles, keyed.OtherFiles)
 	configurationInputs.mutex.Lock()
 	defer configurationInputs.mutex.Unlock()
+	if len(starts) != 1 {
+		return configurationInputs.readAll(starts), nil
+	}
+	chain, made := configurationInputs.chains[starts[0]]
+	if !made {
+		chain = configurationInputs.readAll(starts)
+		configurationInputs.chains[starts[0]] = chain
+	}
+	return chain, nil
+}
+
+// readAll is the input for each directory a package starting from starts reads a staticcheck.conf in. The caller holds
+// the mutex.
+func (configurationInputs *staticcheckConfigurationInputs) readAll(starts []string) []string {
+	var inputs []string
+	for _, directory := range configurationDirectories(starts) {
+		inputs = append(inputs, configurationInputs.read(directory))
+	}
+	return inputs
+}
+
+// read is the input for the staticcheck.conf in one directory, read once. The caller holds the mutex.
+func (configurationInputs *staticcheckConfigurationInputs) read(directory string) string {
 	if input, read := configurationInputs.directories[directory]; read {
 		return input
 	}
@@ -59,19 +78,18 @@ func (configurationInputs *staticcheckConfigurationInputs) read(directory string
 	return input
 }
 
-// configurationDirectory is the directory the config analyzer starts from for keyed, found as it finds it:
-// staticcheck_configuration.Directory over the names its files' package clauses are at, `//line` directives followed,
-// which skips files in a build cache. Empty is a package the analyzer gives the default configuration without reading
-// any file.
-func configurationDirectory(keyed *packages.Package) string {
-	if len(keyed.Syntax) == 0 {
-		return staticcheck_configuration.Directory(keyed.CompiledGoFiles)
+// configurationDirectories are starts and every directory above each, up to the root of the file system, each once,
+// one start's whole chain before the next's.
+func configurationDirectories(starts []string) []string {
+	var directories []string
+	seen := map[string]bool{}
+	for _, start := range starts {
+		for directory := start; !seen[directory]; directory = filepath.Dir(directory) {
+			seen[directory] = true
+			directories = append(directories, directory)
+		}
 	}
-	names := make([]string, 0, len(keyed.Syntax))
-	for _, file := range keyed.Syntax {
-		names = append(names, keyed.Fset.PositionFor(file.Pos(), true).Filename)
-	}
-	return staticcheck_configuration.Directory(names)
+	return directories
 }
 
 // configurationInput is the staticcheck.conf in directory as the analyzer reads it: absent when there is no regular
