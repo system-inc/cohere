@@ -168,6 +168,35 @@ func TestAPathAbsentFromAProbedDirectoryKeepsItsEntry(test *testing.T) {
 	}
 }
 
+// A file only another build compiles is read for where its package clause says it is as the host's are, so the
+// staticcheck.conf beside a grammar that a platform's parser names is an input of the run, there or absent.
+func TestTheInputsRecordFollowsAnotherBuildsClauses(test *testing.T) {
+	test.Parallel()
+	root, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	if writeError := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/m\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	parser := filepath.Join(root, "parser", "parser_windows.go")
+	grammar := filepath.Join(root, "grammar")
+	described := describedAt(test, root)
+	described.contents = map[string][]byte{parser: []byte("//line " + grammar + "/grammar.y:1\npackage parser\n")}
+	pipeline := &pipeline{
+		request:   invocation{root: root},
+		described: described,
+		clauses:   newClauseFiles(described.contents, false),
+		buildRuns: []buildRun{{compiled: map[string]bool{parser: true}}},
+	}
+	record := pipeline.inputsRecord(&load.Loaded{Inputs: func() load.Inputs { return load.Inputs{} }})
+	if configuration := filepath.Join(grammar, "staticcheck.conf"); !slices.Contains(record.Absent, configuration) {
+		test.Errorf("the absent paths do not name %s, beside the grammar the windows file names: %q", configuration,
+			record.Absent)
+	}
+}
+
 // TestTheInputsRecordNamesAWorktreesSharedExclude: a root whose `.git` is a worktree's file names the info/exclude in
 // the common directory its git directory shares, there or absent, since the census reads it (#vdbcswp).
 func TestTheInputsRecordNamesAWorktreesSharedExclude(test *testing.T) {

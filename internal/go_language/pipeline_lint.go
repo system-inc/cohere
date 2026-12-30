@@ -536,13 +536,14 @@ func (pipeline *pipeline) cacheSession(
 	}
 	if caching == nil && cachingError == nil && pipeline.keepsForBuilds() {
 		// Nothing is stored or read from a store: the session keeps entries in memory for the extra builds alone.
-		caching = &check.Caching{ExtraInputs: newStaticcheckConfigurationInputs().inputs}
+		caching = &check.Caching{}
 	}
 	if caching == nil {
 		return nil
 	}
 	caching.Files = files
 	caching.Platform = platformOf(goEnvironment)
+	caching.ExtraInputs = newStaticcheckConfigurationInputs(pipeline.clauses).inputs
 	// The session's own work on every core runs under the run's one pool's slots, as its loads and checks do.
 	caching.Pool = pipeline.workPool()
 	// Every run keys the bytes it holds for a file in scope (held), the bytes its load parsed, rather than open the

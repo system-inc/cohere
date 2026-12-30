@@ -272,6 +272,10 @@ type pipeline struct {
 	// the host's last write must hand the build its walks, never have it read the field.
 	walks *load.PackageWalks
 
+	// clauses says where each Go file is by its package clause, which every build's keys and the inputs record read,
+	// each file read for it once. It starts over with the fingerprints (heldChanged).
+	clauses *clauseFiles
+
 	// moduleRootWalks are the walks of the module roots every load's inputs name, the host's and each extra build's,
 	// each root walked once for the run (#ybjbqm2): a walk reads directory entries alone, which no write of the run
 	// changes (reads' invariant), so the host's load may share them as the builds' do.
@@ -422,6 +426,10 @@ func newPipeline(
 	// The description's, opened before the go commands it started, with the shard stamps its store holds, as every
 	// store the run opens holds them (cache.Open).
 	systemCache, shardStamps := described.openedSystemCache(request)
+	var held map[string][]byte
+	if described != nil {
+		held = described.contents
+	}
 	return &pipeline{
 		request:       request,
 		described:     described,
@@ -439,6 +447,7 @@ func newPipeline(
 		reads:                     runSharedReads(request.standardLibrary),
 		fingerprints:              described.openedFingerprints(),
 		walks:                     load.NewPackageWalks(),
+		clauses:                   newClauseFiles(held, request.switches["single-threaded"]),
 		moduleRootWalks:           load.NewModuleRootWalks(),
 	}
 }
@@ -1076,10 +1085,12 @@ func (pipeline *pipeline) reread(file string) {
 
 // heldChanged starts the run's fingerprints over, since the bytes they were read from have changed: a load after it
 // reads every directory again from the bytes the change left, and keeps what it reads for the loads after it. The
-// pattern walks start over with them, so the builds take no walk a load made before the change (#vnb7btx).
+// pattern walks start over with them, so the builds take no walk a load made before the change (#vnb7btx), and so does
+// where each file's package clause says it is.
 func (pipeline *pipeline) heldChanged() {
 	pipeline.fingerprints = load.NewFingerprints()
 	pipeline.walks = load.NewPackageWalks()
+	pipeline.clauses = newClauseFiles(pipeline.described.contents, pipeline.request.switches["single-threaded"])
 }
 
 // held is the bytes the run holds for file, as load.Held asks: described.contents, every readable file in scope as it

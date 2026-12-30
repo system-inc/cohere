@@ -139,7 +139,6 @@ func lintCache(
 	_ = store.MarkIdentityUsed()
 	return &check.Caching{
 		Store:           store,
-		ExtraInputs:     newStaticcheckConfigurationInputs().inputs,
 		Context:         projectCacheContext(identity, values, enabled),
 		StandardLibrary: standardLibrary,
 		CgoToolchain:    cgoToolchain(values),

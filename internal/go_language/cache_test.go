@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_testing"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
@@ -335,6 +338,110 @@ func TestAStaticcheckConfAboveAPackageIsInItsKey(test *testing.T) {
 			test.Fatalf("%s: want ST1001 reported %t, got %t in\n%s", state.name, state.reported, reported,
 				cached.stream)
 		}
+	}
+}
+
+// The staticcheck.conf a package's findings are decided by is in its key when no file the load compiled is in the
+// directory it is read from. The config analyzer starts from where the package clauses say they are, `//line`
+// directives followed, and the key is made before any file is parsed. One package's every file imports "C", so all it
+// compiles is the cgo tool's output in the build cache, each naming the file it came from, and the other's one file
+// names a grammar beside it, as a generated parser does. Each starts under a staticcheck.conf allowing its dot import,
+// is restored whole by a second run, and has the file edited in place: the run after says what a run under
+// `--no-cache` says. Were the file outside the key, that run would restore the package as clean. The edit is one each
+// package can show: an emptied list reports the parser's dot import, and a list that does not parse fails the rules
+// that read it over the cgo package, whose own dot import they leave alone, since the cgo tool marks its output
+// generated.
+func TestAStaticcheckConfReadPastTheCompiledFilesIsInThePackagesKey(test *testing.T) {
+	test.Parallel()
+
+	const allowed = "dot_import_whitelist = [\"strings\"]\n"
+	for _, shape := range []struct {
+		name     string
+		needsCgo bool
+		files    map[string]string
+		// configuration is the staticcheck.conf the analyzer reads for the package, by its path from the root.
+		configuration string
+		// edited is what the file is edited to, and said what a run that reads it then says.
+		edited string
+		said   string
+	}{
+		{
+			name:     "a package whose every file imports C",
+			needsCgo: true,
+			files: map[string]string{
+				"project/native/native.go": "// Package native calls C.\npackage native\n\n" +
+					"// static int one(void) { return 1; }\nimport \"C\"\n\nimport . \"strings\"\n\n" +
+					"// Shout is the dot import's one use.\nfunc Shout(text string) string {\n" +
+					"\treturn Repeat(ToUpper(text), int(C.one()))\n}\n",
+			},
+			configuration: "native/staticcheck.conf",
+			edited:        "dot_import_whitelist = [\n",
+			said:          "error loading staticcheck.conf",
+		},
+		{
+			name: "a package whose file names a grammar elsewhere",
+			files: map[string]string{
+				"project/parser/parser.go": "//line ../grammar/grammar.y:1\npackage parser\n\n" +
+					"import . \"strings\"\n\n// Shout is the dot import's one use.\n" +
+					"func Shout(text string) string {\n\treturn ToUpper(text)\n}\n",
+				"project/grammar/grammar.y": "%%\n",
+			},
+			configuration: "grammar/staticcheck.conf",
+			edited:        "dot_import_whitelist = []\n",
+			said:          `"rule":"cohere-go/ST1001"`,
+		},
+	} {
+		test.Run(shape.name, func(test *testing.T) {
+			test.Parallel()
+			if shape.needsCgo {
+				cgo_testing.RequireTranslation(test)
+			}
+			shape.files["project/go.mod"] = "module example.com/configured\n\ngo 1.24\n"
+			shape.files["project/"+shape.configuration] = allowed
+			root, resolveError := filepath.EvalSymlinks(writtenFixture(test, shape.files))
+			if resolveError != nil {
+				test.Fatalf("resolving the fixture: %v", resolveError)
+			}
+			configuration := filepath.Join(root, filepath.FromSlash(shape.configuration))
+
+			loaded, loadError := load.Packages(root, []string{"./..."}, nil, nil)
+			if loadError != nil || len(loaded.Packages) != 1 {
+				test.Fatalf("want the fixture's one package, got %v, %v", loaded, loadError)
+			}
+			// As it is when its key is made: its files named and none of them parsed.
+			unparsed := &packages.Package{GoFiles: loaded.Packages[0].GoFiles,
+				CompiledGoFiles: loaded.Packages[0].CompiledGoFiles}
+			inputs, inputsError := newStaticcheckConfigurationInputs(nil).inputs(unparsed)
+			if inputsError != nil {
+				test.Fatalf("reading the key's inputs: %v", inputsError)
+			}
+			named := "staticcheck.conf at " + filepath.Dir(configuration) + ": "
+			if !slices.ContainsFunc(inputs, func(input string) bool { return strings.HasPrefix(input, named) }) {
+				test.Errorf("want %s among the key's inputs, compiled from %q, got %q", configuration,
+					unparsed.CompiledGoFiles, inputs)
+			}
+
+			isSaid := func(run cachedRun) bool { return strings.Contains(run.stream, shape.said) }
+			first := runCached(test, root)
+			second := runCached(test, root)
+			if first.exitCode != exitClean || isSaid(first) || second.counts.Hit == 0 || second.counts.Written != 0 {
+				test.Fatalf("want a clean run and the next restoring it, got %+v, then %+v, in\n%s", first.counts,
+					second.counts, first.stream)
+			}
+			if writeError := os.WriteFile(configuration, []byte(shape.edited), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+			cached := runCached(test, root)
+			uncached := runCached(test, root, "--no-cache")
+			if !isSaid(uncached) {
+				test.Fatalf("the edit proves nothing: want %q under --no-cache after it, got\n%s", shape.said,
+					uncached.stream)
+			}
+			if !isSaid(cached) || cached.exitCode != uncached.exitCode {
+				test.Fatalf("after the edit, cached, exit %d, %+v\n%s\nunder --no-cache, exit %d\n%s", cached.exitCode,
+					cached.counts, cached.withoutCounts, uncached.exitCode, uncached.withoutCounts)
+			}
+		})
 	}
 }
 
