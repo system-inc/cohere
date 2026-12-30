@@ -35,6 +35,9 @@ func newPackFixture(test *testing.T) *packFixture {
 
 func (fixture *packFixture) path(name string) string { return filepath.Join(fixture.files, name) }
 
+// anchor is that of the project the files are in, as a run's is.
+func (fixture *packFixture) anchor() PathAnchor { return NewPathAnchor(fixture.files) }
+
 func (fixture *packFixture) write(name string, contents string) {
 	fixture.test.Helper()
 	if writeError := os.WriteFile(fixture.path(name), []byte(contents), 0o644); writeError != nil {
@@ -45,7 +48,7 @@ func (fixture *packFixture) write(name string, contents string) {
 // run opens the pack, reads every name through it, saves, and returns what it read and the pack's counts.
 func (fixture *packFixture) run(names ...string) (map[string]string, int, int, int) {
 	fixture.test.Helper()
-	pack, openContentPackError := OpenContentPack(fixture.cache)
+	pack, openContentPackError := OpenContentPack(fixture.cache, fixture.anchor())
 	if openContentPackError != nil {
 		fixture.test.Logf("open: %v", openContentPackError)
 	}
@@ -262,7 +265,7 @@ func TestAContentPackTruncatedUnderItsMappingIsReadAround(test *testing.T) {
 	fixture := newPackFixture(test)
 	fixture.write("a.ts", strings.Repeat("export const a = 1;\n", 4096))
 	fixture.run("a.ts")
-	pack, openContentPackError := OpenContentPack(fixture.cache)
+	pack, openContentPackError := OpenContentPack(fixture.cache, fixture.anchor())
 	if openContentPackError != nil {
 		test.Fatal(openContentPackError)
 	}
@@ -334,7 +337,7 @@ func TestAFileChangedAtThePacksClockIsNotKept(test *testing.T) {
 			if !statted {
 				test.Fatal("a file just written could not be statted")
 			}
-			pack, openContentPackError := OpenContentPack(fixture.cache)
+			pack, openContentPackError := OpenContentPack(fixture.cache, fixture.anchor())
 			if openContentPackError != nil {
 				test.Fatal(openContentPackError)
 			}
@@ -362,7 +365,7 @@ func TestAFileWrittenAgainInTheTickItWasReadInIsServedAsTheDiskHoldsIt(test *tes
 	fixture := newPackFixture(test)
 	path := tspath.RootedFilePath(fixture.path("a.ts"))
 	for round := range 50 {
-		pack, openContentPackError := OpenContentPack(fixture.cache)
+		pack, openContentPackError := OpenContentPack(fixture.cache, fixture.anchor())
 		if openContentPackError != nil {
 			test.Fatal(openContentPackError)
 		}
@@ -391,7 +394,7 @@ func TestAServedFileIsAViewOfTheMappingThatOutlivesThePack(test *testing.T) {
 	fixture.write("a.ts", want)
 	fixture.run("a.ts")
 
-	pack, openContentPackError := OpenContentPack(fixture.cache)
+	pack, openContentPackError := OpenContentPack(fixture.cache, fixture.anchor())
 	if openContentPackError != nil {
 		test.Fatal(openContentPackError)
 	}

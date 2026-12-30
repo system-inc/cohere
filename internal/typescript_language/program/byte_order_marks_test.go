@@ -68,7 +68,7 @@ func TestThePackServesEachFileWithItsMark(test *testing.T) {
 				}
 			}
 			for index, run := range []string{"the first", "the second", "the third"} {
-				pack := openPackLater(test, cache)
+				pack := openPackLater(test, cache, PathAnchor{})
 				marks := &byteOrderMarks{}
 				disk := pack.wrap(&byteOrderMarkFileSystem{FS: osvfs.FS(), marks: marks}, marks)
 				text, ok := disk.ReadFile(tspath.RootedFilePath(file))
@@ -90,9 +90,9 @@ func TestThePackServesEachFileWithItsMark(test *testing.T) {
 
 // openPackLater opens the pack in directory with its clock moved on, so a file the test just wrote is old enough to
 // keep.
-func openPackLater(test *testing.T, directory string) *ContentPack {
+func openPackLater(test *testing.T, directory string, anchor PathAnchor) *ContentPack {
 	test.Helper()
-	pack, openError := OpenContentPack(directory)
+	pack, openError := OpenContentPack(directory, anchor)
 	if openError != nil {
 		test.Fatal(openError)
 	}
@@ -111,7 +111,7 @@ func TestAPackThatLostAMarkIsReadOnceMore(test *testing.T) {
 		filepath.Join(directory, "marked.ts"): rule.ByteOrderMarkText + text,
 		filepath.Join(directory, "plain.ts"):  text,
 	}
-	older := openPackLater(test, cache)
+	older := openPackLater(test, cache, PathAnchor{})
 	for file, contents := range files {
 		if writeError := os.WriteFile(file, []byte(contents), 0o644); writeError != nil {
 			test.Fatal(writeError)
@@ -123,7 +123,7 @@ func TestAPackThatLostAMarkIsReadOnceMore(test *testing.T) {
 		test.Fatal(saveError)
 	}
 	for _, wantHits := range []int{1, 2} {
-		pack := openPackLater(test, cache)
+		pack := openPackLater(test, cache, PathAnchor{})
 		marks := &byteOrderMarks{}
 		disk := pack.wrap(&byteOrderMarkFileSystem{FS: osvfs.FS(), marks: marks}, marks)
 		for file, contents := range files {

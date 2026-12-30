@@ -62,7 +62,8 @@ func TestTheProgramsCopyIsTheFilesBytesOnlyWithoutAByteOrderMark(test *testing.T
 			var pack *ContentPack
 			if withPack {
 				var openContentPackError error
-				if pack, openContentPackError = OpenContentPack(test.TempDir()); openContentPackError != nil {
+				pack, openContentPackError = OpenContentPack(test.TempDir(), PathAnchor{})
+				if openContentPackError != nil {
 					test.Fatal(openContentPackError)
 				}
 			}

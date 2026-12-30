@@ -76,11 +76,23 @@ import (
 // turned into a panic, so the run ends with a memory fault. That is loud and never a wrong answer, and the
 // pack lives in .cache/cohere, which only cohere writes, and only by appending and renaming.
 //
+// # Why a copy of a project shares its original's bytes
+//
+// A worktree is often made with a clone of its main checkout's cache, whose data file takes no disk while neither side
+// writes to it. Every file there has another stat, so the first run reads each from disk. An entry is therefore found
+// by its path from the project's root (PathAnchor), and a file whose bytes are the ones its entry holds keeps them and
+// has its stat alone renewed (#zvyhsr5). The bytes themselves are compared, never their checksums. An edit then appends
+// what it changed, and the rest stays shared.
+//
+// What a run reads is kept by the path it was asked for, and is put under its stored name only as it is saved. One file
+// can be read by two spellings of the root in one run, and written in between, and the stat of the second read says
+// nothing of the first one's text (readIdentity).
+//
 // # Layout
 //
 // contents.index names the data file it describes and lists each entry: path, offset, length, the stat it
 // was keyed on, and its checksum. The data file, contents-<generation>.pack, only ever grows: a run that
-// read files the pack lacked appends them and writes a new index by rename. When dead bytes outweigh live
+// read bytes the pack lacked appends them and writes a new index by rename. When dead bytes outweigh live
 // ones, or the index holds more than twice what a run used, the next writing run copies what it used into
 // a new data file of a new generation, and the old one is removed after the index names the new one. A
 // reader that mapped the old one keeps reading it, since an unlinked file stays whole under its mapping.
@@ -91,7 +103,8 @@ const (
 
 	// contentPackVersion is the index's format, and what its entries promise. 2: each last changed before its pack
 	// opened, where a format 1 entry could hold a file's text from earlier in the tick its stat names (#gg48fqt).
-	contentPackVersion = 2
+	// 3: each path is stored from the project's root (PathAnchor.Stable).
+	contentPackVersion = 3
 )
 
 // castagnoli is CRC-32C, which arm64 and amd64 compute in hardware.
@@ -123,11 +136,15 @@ type addedContent struct {
 type ContentPack struct {
 	directory string
 
+	// anchor names each entry by its path from the project's root.
+	anchor PathAnchor
+
 	// known is the run-cache check's stats, trusted in place of a stat of each file served. Nil when the run had
 	// no check, or the check ran before the pack was handed its snapshot. See StatSnapshot.
 	known *StatSnapshot
 
-	// dataName, mapped and entries are what was on disk when the pack was opened, read-only afterward.
+	// dataName, mapped and entries are what was on disk when the pack was opened, read-only afterward. entries is by
+	// each file's stored path (anchor), where used and added are by the path the run asked for.
 	dataName string
 	mapped   []byte
 	entries  map[string]contentPackEntry
@@ -148,12 +165,13 @@ type ContentPack struct {
 }
 
 // OpenContentPack reads the pack kept in directory, making the directory when there is none, and takes the clock what
-// this run reads is judged by. It always returns a usable pack: one with nothing in it when there is none yet, one with
-// nothing in it when there is one it cannot trust, and one that keeps nothing when no clock could be taken, the last
-// two alongside an error saying why.
-func OpenContentPack(directory string) (*ContentPack, error) {
+// this run reads is judged by. anchor is the project's, whose files the pack stores by their path from its root. It
+// always returns a usable pack: one with nothing in it when there is none yet, one with nothing in it when there is one
+// it cannot trust, and one that keeps nothing when no clock could be taken, the last two alongside an error saying why.
+func OpenContentPack(directory string, anchor PathAnchor) (*ContentPack, error) {
 	pack := &ContentPack{
 		directory: directory,
+		anchor:    anchor,
 		entries:   map[string]contentPackEntry{},
 		used:      map[string]bool{},
 		added:     map[string]addedContent{},
@@ -226,7 +244,7 @@ func (pack *ContentPack) wrap(inner vfs.FS, marks *byteOrderMarks) vfs.FS {
 // serve returns a file's recorded text, and the byte order mark it opened with, when its stat still matches the
 // entry's.
 func (pack *ContentPack) serve(path string) (string, rule.ByteOrderMark, bool) {
-	entry, found := pack.entries[path]
+	entry, found := pack.entries[pack.anchor.Stable(path)]
 	if !found || lacksItsMark(entry.identity.size-entry.length) {
 		return "", rule.ByteOrderMarkNone, false
 	}
@@ -286,7 +304,7 @@ func (pack *ContentPack) readIdentity(path string) (fileIdentity, bool) {
 		return added.identity, true
 	}
 	if pack.used[path] {
-		return pack.entries[path].identity, true
+		return pack.entries[pack.anchor.Stable(path)].identity, true
 	}
 	return fileIdentity{}, false
 }
@@ -310,9 +328,10 @@ func (pack *ContentPack) HasUnsaved() bool {
 	return len(pack.added) > 0 || pack.damaged > 0
 }
 
-// Save keeps what this run read from disk, appending it to the data file or, when that has grown too dead
-// or something in it was damaged, writing a new one. A run that read nothing new writes nothing. The caller
-// holds the cache directory's lock, so two runs never write at once.
+// Save keeps what this run read from disk, appending the bytes the data file lacks to it or, when that has grown too
+// dead or something in it was damaged, writing a new one. A run that read nothing new writes nothing, and one that read
+// only bytes the pack holds already writes the index alone. The caller holds the cache directory's lock, so two runs
+// never write at once.
 func (pack *ContentPack) Save() error {
 	pack.mutex.Lock()
 	defer pack.mutex.Unlock()
@@ -335,29 +354,38 @@ func (pack *ContentPack) Save() error {
 		}
 	}
 
+	// Of two reads of one file by two spellings of the root either is kept, since each is a stat with the bytes read
+	// under it.
+	read := make(map[string]readContent, len(pack.added))
+	for path, added := range pack.added {
+		read[pack.anchor.Stable(path)] = readContent{addedContent: added}
+	}
 	appendable := pack.damaged == 0 && currentData != "" && currentData == pack.dataName
 	if appendable {
-		// Live and dead as they would stand after the append: an entry this run read again is dead in the
-		// data file once its new copy is appended.
+		markHeld(filepath.Join(pack.directory, currentData), current, read)
+		// Live and dead as they would stand after the append: an entry this run read other bytes for is dead in the
+		// data file once those are appended, and one whose bytes are the same stays where it is.
 		live, size := int64(0), int64(0)
 		for path, entry := range current {
-			if _, replaced := pack.added[path]; !replaced {
+			if _, replaced := read[path]; !replaced {
 				live += entry.length
 			}
 		}
 		if information, statError := os.Stat(filepath.Join(pack.directory, currentData)); statError == nil {
 			size = information.Size()
 		}
-		for _, added := range pack.added {
+		for _, added := range read {
 			live += int64(len(added.contents))
-			size += int64(len(added.contents))
+			if !added.isHeld {
+				size += int64(len(added.contents))
+			}
 		}
 		appendable = size-live <= live && len(current) <= 2*(len(pack.used)+len(pack.added))
 	}
 	if appendable {
-		return pack.appendTo(currentData, current)
+		return pack.appendTo(currentData, current, read)
 	}
-	return pack.rewrite()
+	return pack.rewrite(read)
 }
 
 // dropMoved forgets each file read whose path leads by way of something put there since the pack's clock, whose bytes
@@ -372,13 +400,18 @@ func (pack *ContentPack) dropMoved() {
 	}
 }
 
-// appendTo adds this run's reads to the end of the current data file and writes an index naming them.
+// appendTo adds the bytes of read that the current data file lacks to its end and writes an index naming every file of
+// read.
 //
 // Mutates: entries gains an entry for each file this run read, as the index written here names them
-func (pack *ContentPack) appendTo(dataName string, entries map[string]contentPackEntry) error {
+func (pack *ContentPack) appendTo(
+	dataName string,
+	entries map[string]contentPackEntry,
+	read map[string]readContent,
+) error {
 	file, openError := os.OpenFile(filepath.Join(pack.directory, dataName), os.O_WRONLY|os.O_APPEND, 0)
 	if openError != nil {
-		return pack.rewrite()
+		return pack.rewrite(read)
 	}
 	information, statError := file.Stat()
 	if statError != nil {
@@ -388,8 +421,12 @@ func (pack *ContentPack) appendTo(dataName string, entries map[string]contentPac
 	}
 	offset := information.Size()
 	writer := newPackWriter(file, offset)
-	for path, added := range pack.added {
-		entries[path] = writer.add(added.identity, added.contents)
+	for path, added := range read {
+		if added.isHeld {
+			entries[path] = added.held
+		} else {
+			entries[path] = writer.add(added.identity, added.contents)
+		}
 	}
 	if finishError := writer.finish(); finishError != nil {
 		// Ignored: the write's error is the one to report, and the index never names what it left.
@@ -402,18 +439,20 @@ func (pack *ContentPack) appendTo(dataName string, entries map[string]contentPac
 	return writeContentPackIndex(pack.directory, dataName, entries)
 }
 
-// rewrite writes a new data file holding what this run used and read, names it in a new index, and removes
-// every older data file.
-func (pack *ContentPack) rewrite() error {
+// rewrite writes a new data file holding what this run was served and what it read, names it in a new index, and
+// removes every older data file.
+func (pack *ContentPack) rewrite(read map[string]readContent) error {
 	dataName := "contents-" + strconv.FormatInt(time.Now().UnixNano(), 36) + ".pack"
 	file, openError := os.OpenFile(filepath.Join(pack.directory, dataName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if openError != nil {
 		return openError
 	}
 	writer := newPackWriter(file, 0)
-	entries := make(map[string]contentPackEntry, len(pack.used)+len(pack.added))
-	for path := range pack.used {
-		if _, replaced := pack.added[path]; replaced {
+	entries := make(map[string]contentPackEntry, len(pack.used)+len(read))
+	for used := range pack.used {
+		path := pack.anchor.Stable(used)
+		_, replaced := read[path]
+		if _, isWritten := entries[path]; replaced || isWritten {
 			continue
 		}
 		entry := pack.entries[path]
@@ -423,7 +462,7 @@ func (pack *ContentPack) rewrite() error {
 		}
 		entries[path] = writer.add(entry.identity, contents)
 	}
-	for path, added := range pack.added {
+	for path, added := range read {
 		entries[path] = writer.add(added.identity, added.contents)
 	}
 	// A data file no index names is never read, so removing one on a failure below is tidying, and a removal that
