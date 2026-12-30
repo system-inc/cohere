@@ -602,6 +602,9 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		"and called by an exported one, after one that is handed a draft": added + step +
 			"inSteps(board, [(state) => added(state)]);\n" +
 			"export function put(state: BoardType): number { return added(state); }",
+		"as a method that a decorator may take the place of, and no library's": "declare function log(value: " +
+			"unknown, context: unknown): void;\nexport class Steps { @log private add(state: BoardType): number { " +
+			"return state.tasks.push(more); } run(plan: BoardType): number { return this.add(plan); } }",
 		"and called with a copy of a caller's own": added + step + planned + "added({ ...plan }); return plan; }",
 		"and called with what a callback is handed that's no draft": added + step +
 			"look(board, (state) => { added(state); });",
