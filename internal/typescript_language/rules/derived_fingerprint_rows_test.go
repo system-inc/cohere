@@ -126,8 +126,7 @@ func renamingAbove(name string) func(test *testing.T, root string) string {
 
 // realTemporaryDirectory is a temporary directory by its real path, as a run makes its root one before anything is
 // read (projectLocation.resolveRoot in internal/driver). The compiler names an installed package's file by its real
-// path, and macOS's temporary directory is a link, so under the link such a file would sit outside the root, and what a
-// rule kept that names it would be refused.
+// path, and macOS's temporary directory is a link, so under the link such a file would sit outside the root.
 func realTemporaryDirectory(test *testing.T) string {
 	test.Helper()
 	directory, linkError := filepath.EvalSymlinks(test.TempDir())
@@ -173,7 +172,6 @@ func withoutFiles(pattern string) string {
 // fingerprintRows are every row, each plugin's in a file of its own.
 var fingerprintRows = slices.Concat(
 	adamicFingerprintRows,
-	adamicCopyFingerprintRows,
 	adamicWideningFingerprintRows,
 	baseFingerprintRows,
 	nextFingerprintRows,
@@ -381,7 +379,7 @@ type fingerprintRowWalk struct {
 	judgedTypes    [sha256.Size]byte
 	judgedReplayed bool
 	commentable    []string
-	cache          *program.CacheTable
+	cache          *program.LintCache
 }
 
 // walkFingerprintRow walks the project at root with the row's rule alone, bound to its option as a config at root
@@ -395,7 +393,7 @@ func walkFingerprintRow(
 	row fingerprintRow,
 	root string,
 	cached bool,
-	previous *program.CacheTable,
+	previous *program.LintCache,
 ) fingerprintRowWalk {
 	test.Helper()
 	options := program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root}
@@ -452,13 +450,8 @@ func walkFingerprintRow(
 	graph.Shapes, _ = graph.FileShapes(nil)
 	var reuse *program.FindingsReuse
 	if cached {
-		table := previous
-		if table == nil {
-			table = program.NewCacheTable()
-		}
-		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), table.Findings,
+		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), previous,
 			program.NewPathAnchor(root))
-		reuse.KeepParts(func() *program.KeptPartsSection { return table.Parts })
 		graph.FindingsReuse = reuse
 	}
 	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), []rule.Entry{entry})
@@ -506,18 +499,19 @@ func walkFingerprintRow(
 		}
 	}
 	if cached {
-		walked.cache = program.NewCacheTable()
-		walked.cache.Findings, walked.cache.Parts = reuse.Recorded(), reuse.RecordedParts()
+		walked.cache = reuse.Recorded()
 	}
 	return walked
 }
 
-// carryFindings writes table as a run at from records it, with the parts a rule kept, and reads it back as a run at to
-// does, the one way a findings cache reaches the next run.
-func carryFindings(test *testing.T, table *program.CacheTable, from string, to string) *program.CacheTable {
+// carryFindings writes cache's table as a run at from records it, and reads it back as a run at to does, the one way
+// a findings cache reaches the next run.
+func carryFindings(test *testing.T, cache *program.LintCache, from string, to string) *program.LintCache {
 	test.Helper()
+	table := program.NewCacheTable()
+	table.Findings = cache
 	directory := test.TempDir()
-	sections := program.CacheTableSections{Findings: true, Parts: table.Parts != nil}
+	sections := program.CacheTableSections{Findings: true}
 	if writeError := program.WriteCacheTable(directory, table, fingerprintRowIdentity, sections,
 		program.NewPathAnchor(from)); writeError != nil {
 		test.Fatal(writeError)
@@ -526,7 +520,7 @@ func carryFindings(test *testing.T, table *program.CacheTable, from string, to s
 	if readError != nil || read.Findings == nil {
 		test.Fatalf("reading the table back: %v", readError)
 	}
-	return read
+	return read.Findings
 }
 
 // judgedFindings are the findings and notes among keys on the judged file.

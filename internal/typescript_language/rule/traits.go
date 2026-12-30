@@ -21,9 +21,6 @@ type Traits struct {
 	// before any options are decided.
 	HasProgramFingerprint bool
 
-	// KeepsParts is whether the rule declares AnswerKept, so the walk hands it what it kept (KeptParts).
-	KeepsParts bool
-
 	// FindsNothingIn is the rule's own, nil when it declares none (Rule.FindsNothingIn).
 	FindsNothingIn func(sourceFile *ast.SourceFile) bool
 }

@@ -1,7 +1,6 @@
 package program
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"slices"
 
@@ -47,9 +46,6 @@ type fileDispatcher struct {
 	// files: after each walk the kinds in used are emptied, and their backing arrays serve the next file.
 	listeners [][]listenerCall
 	used      []ast.Kind
-
-	// componentFingerprint answers rule.Context.ComponentFingerprint, made once like a slot's functions.
-	componentFingerprint func(sourceFile *ast.SourceFile) [sha256.Size]byte
 
 	// allowance is what a rule may ask of this worker's checker at each call into it.
 	allowance questionAllowance
@@ -110,8 +106,6 @@ func newFileDispatcher(graph *Graph, timings *Timings, catalog *ruleNameCatalog)
 
 		unrunRuleReferences: map[string]int{},
 		found:               func() []rule.Diagnostic { return nil },
-
-		componentFingerprint: graph.componentFingerprint,
 	}
 }
 
@@ -378,12 +372,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 			RecordNote:    slot.recordNote,
 			RuleSettings:  ruleSettings,
 			Asking:        &rules[ruleIndex].Traits,
-			KeptParts:     dispatcher.graph.keptParts.handed(boundIn(ruleOptions, subject)),
-
-			ComponentFingerprint: dispatcher.componentFingerprint,
-		}
-		if fileChecker != nil {
-			context.ReadFiles = slot.readFiles
+			ReadFiles:     slot.readFiles,
 		}
 
 		// Counted before Run rather than after, because the question this answers is whether anything

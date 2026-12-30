@@ -72,9 +72,6 @@ func TestTraitsCarryEveryRuleField(test *testing.T) {
 	test.Parallel()
 	subject := Rule[NoOptions]{
 		ProgramFingerprint: func(Program, Given[NoOptions]) [sha256.Size]byte { return [sha256.Size]byte{} },
-		AnswerKept: func(Context, Given[NoOptions], []byte) ([sha256.Size]byte, bool) {
-			return [sha256.Size]byte{}, false
-		},
 	}
 	subjectValue := reflect.ValueOf(&subject).Elem()
 	traitsType := reflect.TypeFor[Traits]()
@@ -82,7 +79,7 @@ func TestTraitsCarryEveryRuleField(test *testing.T) {
 	var carried []string
 	for index := range subjectValue.NumField() {
 		name := subjectValue.Type().Field(index).Name
-		if name == "Run" || name == "ProgramFingerprint" || name == "AnswerKept" {
+		if name == "Run" || name == "ProgramFingerprint" {
 			continue
 		}
 		if _, declared := traitsType.FieldByName(name); !declared {

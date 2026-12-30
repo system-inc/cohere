@@ -19,7 +19,6 @@ type lintCacheWire struct {
 	Entries          []lintCacheWireEntry
 
 	DesignSystem *DesignSystemKey
-	PartsKeys    map[string][][sha256.Size]byte
 }
 
 // cache resolves the interned lists. An index past its table is an error rather than an empty list: an
@@ -37,7 +36,6 @@ func (wire *lintCacheWire) cache() (*LintCache, error) {
 		KeyParts:     wire.KeyParts,
 		Entries:      make([]LintCacheEntry, 0, len(wire.Entries)),
 		DesignSystem: wire.DesignSystem,
-		PartsKeys:    wire.PartsKeys,
 	}
 	list := func(index int) ([]string, error) {
 		if index < 0 || index >= len(wire.Lists) {
@@ -64,8 +62,6 @@ func (wire *lintCacheWire) cache() (*LintCache, error) {
 			Withheld:   stored.Withheld,
 
 			Adamic: stored.Adamic,
-
-			Answers: stored.Answers,
 		}
 		var listError error
 		if entry.Rules, listError = list(stored.Rules); listError != nil {

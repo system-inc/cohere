@@ -92,7 +92,7 @@ func (graph *Graph) overOneChecker(single *compiler.Program) *Graph {
 }
 
 // judgeAs hands the graph what lint walks from under, which a caller may change between two walks. It keeps nothing for
-// the next run: no findings cache, no kept parts and no fingerprints.
+// the next run: no findings cache and no fingerprints.
 func (graph *Graph) judgeAs(from *Graph) {
 	graph.LintConfiguration = from.LintConfiguration
 	graph.RuleOptions = from.RuleOptions

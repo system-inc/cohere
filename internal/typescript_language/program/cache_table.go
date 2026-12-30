@@ -89,10 +89,6 @@ type CacheTable struct {
 	// Duplicates is each project file's functions as the duplicates report's hash read them. Nil until a run with
 	// `--duplicates` has hashed. See DuplicatesSection.
 	Duplicates *DuplicatesSection
-
-	// Parts is what the rules that keep parts kept. Nil until a run with one on has read the project. See
-	// KeptPartsSection.
-	Parts *KeptPartsSection
 }
 
 // FormatSection is the format record's section of the table. Key names the binary and root its entries
@@ -106,6 +102,8 @@ type FormatSection struct {
 // cacheTableVersion is the format, and it moves whenever the encoded shape or its meaning does. The shape
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
+//
+// 29: the table holds nothing that rules keep of a file, and a findings entry no answers to it (#h94amb4).
 //
 // 28: a withheld finding carries where it starts (#hkapggm).
 //
@@ -166,7 +164,7 @@ type FormatSection struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 28
+const cacheTableVersion = 29
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"
@@ -198,12 +196,12 @@ const (
 	cacheTableFormatSection     = "format"
 	cacheTableTypesSection      = "types"
 	cacheTableDuplicatesSection = "duplicates"
-	cacheTablePartsSection      = "parts"
 )
 
-// retiredCacheTableFiles are files the table no longer has, removed on sight: the single one it was until format 8, and
-// the one that held declaration signatures until format 20.
-var retiredCacheTableFiles = []string{"table.gob", "signatures.gob"}
+// retiredCacheTableFiles are files the table no longer has, removed on sight: the single one it was until format 8, the
+// one that held declaration signatures until format 20, and the one that held what rules kept of each file until format
+// 29.
+var retiredCacheTableFiles = []string{"table.gob", "signatures.gob", "parts.gob"}
 
 // cacheTableRunBody is a recorded run's file. Invocation is checked against the one the file is read for,
 // so a file never answers for an invocation it was not recorded under.
@@ -221,7 +219,6 @@ type cacheTableBodies struct {
 	Formatted  *FormatSection
 	Types      *TypesSection
 	Duplicates *DuplicatesSection
-	Parts      *KeptPartsSection
 }
 
 // CacheTableSections names the parts of a table a read loads or a write replaces. Runs names invocations;
@@ -234,7 +231,6 @@ type CacheTableSections struct {
 	Formatted  bool
 	Types      bool
 	Duplicates bool
-	Parts      bool
 }
 
 // EveryCacheTableSection is the whole table.
@@ -245,7 +241,6 @@ var EveryCacheTableSection = CacheTableSections{
 	Formatted:  true,
 	Types:      true,
 	Duplicates: true,
-	Parts:      true,
 }
 
 // cacheTableRunFile is the file a recorded run lives in: a hash of its invocation, since an invocation is
@@ -279,7 +274,6 @@ type lintCacheWireEntry struct {
 
 	DerivedRules        int
 	DerivedFingerprints int
-	Answers             []LintCacheAnswer
 
 	Notes []lintCacheWireNote
 
@@ -549,19 +543,6 @@ func readCacheTable(directory string, identity CacheTableIdentity, sections Cach
 			table.Duplicates = duplicates
 		}
 	}
-	if sections.Parts {
-		var parts *KeptPartsSection
-		if readCacheTableSection(read, cacheTableFile(cacheTablePartsSection), cacheTablePartsSection, &parts) &&
-			parts != nil {
-			if packsError := parts.readPacks(directory); packsError != nil {
-				read.onlyAnotherCommit = false
-				read.dropped = append(read.dropped,
-					fmt.Sprintf("%s (%v)", cacheTableFile(cacheTablePartsSection), packsError))
-			} else {
-				table.Parts = parts
-			}
-		}
-	}
 
 	switch {
 	case len(read.dropped) == 0 && !read.found:
@@ -669,17 +650,6 @@ func WriteCacheTable(
 			return writeCacheTableSectionError
 		}
 	}
-	if sections.Parts && anchored.Parts != nil {
-		// The packs first, so a table never names one that isn't there.
-		if writePacksError := anchored.Parts.writePacks(directory); writePacksError != nil {
-			return writePacksError
-		}
-		if writeCacheTableSectionError := writeCacheTableSection(directory, cacheTableFile(cacheTablePartsSection),
-			cacheTablePartsSection, anchored.Parts, identity); writeCacheTableSectionError != nil {
-			return writeCacheTableSectionError
-		}
-		anchored.Parts.removeOtherPacks(directory)
-	}
 	return nil
 }
 
@@ -706,8 +676,8 @@ func (table *CacheTable) spell(anchor PathAnchor) {
 }
 
 // mapPaths is a copy of the table with path applied to every file path a section keys on: each recorded run's
-// inputs, each findings entry's, the shapes', the format record's, the types section's, the duplicates section's and
-// the kept parts'. Sections it does not hold stay nil.
+// inputs, each findings entry's, the shapes', the format record's, the types section's and the duplicates section's.
+// Sections it does not hold stay nil.
 func (table *CacheTable) mapPaths(path func(string) string) *CacheTable {
 	mapped := *table
 	if table.Runs != nil {
@@ -777,7 +747,6 @@ func (table *CacheTable) mapPaths(path func(string) string) *CacheTable {
 		}
 		mapped.Duplicates = &duplicates
 	}
-	mapped.Parts = table.Parts.mapPaths(path)
 	return &mapped
 }
 

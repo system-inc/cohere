@@ -378,6 +378,18 @@ func javaScriptProject(test *testing.T, checkers int) *program.Graph {
 	return graph
 }
 
+// constantsOf is each constant a file declares at its top level.
+func constantsOf(sourceFile *ast.SourceFile) []*ast.Node {
+	var constants []*ast.Node
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind == ast.KindVariableStatement {
+			list := statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList()
+			constants = append(constants, list.Declarations.Nodes...)
+		}
+	}
+	return constants
+}
+
 // askForProperties asks the type of each property of what a name holds, and says how many it asked.
 func askForProperties(typeChecker *checker.Checker, name *ast.Node) int64 {
 	properties := typeChecker.GetPropertiesOfType(typeChecker.GetTypeAtLocation(name))

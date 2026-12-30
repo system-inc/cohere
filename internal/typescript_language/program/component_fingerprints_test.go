@@ -15,13 +15,11 @@ type componentState struct {
 	graph   *Graph
 }
 
-// componentsOf builds the tree and reads its component fingerprints, over shapes where withShapes says so.
-func componentsOf(tree *shapeTree, withShapes bool) componentState {
+// componentsOf builds the tree and reads its component fingerprints.
+func componentsOf(tree *shapeTree) componentState {
 	tree.test.Helper()
 	graph := tree.graph()
-	if withShapes {
-		graph.Shapes, _ = graph.FileShapes(nil)
-	}
+	graph.Shapes, _ = graph.FileShapes(nil)
 	fingerprints := graph.ComponentFingerprints()
 	state := componentState{byName: map[string][sha256.Size]byte{}, outside: fingerprints.Outside, graph: graph}
 	for _, sourceFile := range graph.ProjectFiles() {
@@ -68,9 +66,9 @@ func TestAComponentFingerprintMovesWithWhatTypesDependOn(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			tree := newShapeTree(test, files)
-			before := componentsOf(tree, true)
+			before := componentsOf(tree)
 			tree.write(map[string]string{row.edited: row.text})
-			names, outside := before.moved(componentsOf(tree, true))
+			names, outside := before.moved(componentsOf(tree))
 			if outside != row.outside || len(names) != len(row.moved) {
 				test.Errorf("moved %v and the outside: %t, not %v and %t", names, outside, row.moved, row.outside)
 			}
@@ -95,18 +93,17 @@ func TestTheOutsideHoldsItsLoadOrder(test *testing.T) {
 		"second.d.ts": "interface Merged { call(value: string): 2 }\n",
 	})
 	tree.write(configuration(`"first.d.ts","second.d.ts"`))
-	before := componentsOf(tree, true)
-	if _, outside := before.moved(componentsOf(tree, true)); outside {
+	before := componentsOf(tree)
+	if _, outside := before.moved(componentsOf(tree)); outside {
 		test.Fatal("the outside's fingerprint moved with nothing changed")
 	}
 	tree.write(configuration(`"second.d.ts","first.d.ts"`))
-	if _, outside := before.moved(componentsOf(tree, true)); !outside {
+	if _, outside := before.moved(componentsOf(tree)); !outside {
 		test.Error("two files that merge one global changed places and the outside's fingerprint held")
 	}
 }
 
-// Files that import each other share a fingerprint, a library's is the outside's, and a graph with no shapes stands
-// each file's text in for its shape, so a comment moves the fingerprint rather than passing unseen.
+// Files that import each other share a fingerprint, and a library's is the outside's.
 func TestWhichFingerprintAFileHas(test *testing.T) {
 	test.Parallel()
 	const left = "import type { Right } from \"./right\";\nexport type Left = { right?: Right };\n"
@@ -114,7 +111,7 @@ func TestWhichFingerprintAFileHas(test *testing.T) {
 		"left.ts":  left,
 		"right.ts": "import type { Left } from \"./left\";\nexport type Right = { left?: Left };\n",
 	})
-	state := componentsOf(tree, true)
+	state := componentsOf(tree)
 	if state.byName["left.ts"] != state.byName["right.ts"] {
 		test.Error("two files that import each other have fingerprints of their own")
 	}
@@ -127,13 +124,7 @@ func TestWhichFingerprintAFileHas(test *testing.T) {
 	if library == nil {
 		test.Fatal("the program holds no library file")
 	}
-	if state.graph.componentFingerprint(library) != state.outside {
+	if state.graph.ComponentFingerprints().Of(library) != state.outside {
 		test.Error("a library file's fingerprint is not the outside's")
-	}
-
-	before := componentsOf(tree, false)
-	tree.write(map[string]string{"left.ts": "// a note\n" + left})
-	if names, _ := before.moved(componentsOf(tree, false)); !names["left.ts"] {
-		test.Error("with no shapes, an edit to a file's text left its fingerprint where it was")
 	}
 }

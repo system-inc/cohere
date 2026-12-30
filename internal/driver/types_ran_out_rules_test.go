@@ -310,7 +310,7 @@ func TestACheckersCrashIsNamedAndFailsTheRun(test *testing.T) {
 }
 
 // expectingProject writes a project tsc passes: each of its files that use a type too deep for the checker expects the
-// error, and as many plain files hold a spread the copy rule reads the whole program for.
+// error, and as many plain files hold a spread.
 func expectingProject(test *testing.T, count int) string {
 	test.Helper()
 	files := map[string]string{"Cohere.ts": templateSettings(), "source/Deep.ts": deepType}
@@ -329,7 +329,7 @@ func expectingProject(test *testing.T, count int) string {
 
 // No rule is stopped for a type the project's own check gives up on and the project expects it to, whichever checker a
 // file is judged on: with one, with many, where a free worker would take another's file, with one plain file named,
-// where a read of the whole program reaches files nobody checked, and with no type check at all. Each run that judged
+// and with no type check at all. Each run that judged
 // one of those files says its types ran out, so the green isn't read as whole. Run many times over, since who asks
 // first is a matter of timing. A rule stopped and then cleared by a second look (#yrws4jw) counts as stopped.
 func TestNoRuleIsStoppedForAnErrorTheProjectExpects(test *testing.T) {

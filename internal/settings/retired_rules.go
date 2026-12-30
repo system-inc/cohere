@@ -27,6 +27,9 @@ const networkServiceGraphQlWhy = "it judged GraphQL calls through Structure's Ne
 // A project named the rule when it was there and did nothing wrong, so its settings load without it and the run says
 // so (RetiredRule). A name that was never a rule is a typo, which is still refused (refuseKeysReachingNoRule).
 var retiredRules = map[string]retirement{
+	"adamic/no-prototype-member-copy": {
+		why: "it reported copies that lose nothing",
+	},
 	"base/boundary-no-global-container": {
 		why: "it judged tsyringe's global container, which Base no longer uses",
 	},

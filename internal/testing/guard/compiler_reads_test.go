@@ -287,7 +287,6 @@ var compilerReads = map[string]compilerRead{
 	"checker.Checker.TypeToString": {readsSyntax, "a type as the checker prints it, with comments stripped; the one " +
 		"text it copies is a " +
 		"declaration's name as written, and a shape keeps that whole (isSpelledOutName)"},
-	"checker.Checker.TypeToStringEx":      {readsSyntax, "what TypeToString prints, with the caller's flags and place"},
 	"checker.IntrinsicType.IntrinsicName": {readsSyntax, "`string`, `any` and the like"},
 	"checker.TemplateLiteralType.Texts": {
 		readsSyntax,
@@ -430,7 +429,6 @@ var unreadPackages = map[string]unreadPackage{
 	"bytes":                         {why: "words"},
 	"crypto/sha256":                 {why: "a hash of words"},
 	"encoding/binary":               {why: "numbers, written as bytes"},
-	"encoding/hex":                  {why: "bytes, written as letters"},
 	"encoding/json":                 {why: "a rule's options"},
 	"errors":                        {why: "words"},
 	"fmt":                           {why: "words, and any method of ours it calls to print a value is followed"},
@@ -454,7 +452,6 @@ var unreadPackages = map[string]unreadPackage{
 	"io":                                                               {why: "words written to a hash"},
 	"math":                                                             {why: "numbers"},
 	"math/big":                                                         {why: "numbers"},
-	"math/bits":                                                        {why: "numbers"},
 	"os": {
 		why: "the disk, which isDiskRead refuses at every call",
 	},

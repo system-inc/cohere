@@ -76,14 +76,7 @@ import (
 //   - what a ProgramFingerprint leaves behind in a variable for the rule to read;
 //   - a method of ours the compiler calls by an interface of its own, as its JSON writer does;
 //   - a comparison of places, in this file and another: compilerReads names the calls that give one (readsPlace), and
-//     the rows below and the harness hold them;
-//   - a part a rule keeps (rule.KeptParts) made of the judged file's own text, or of a place in a file. The file's text
-//     is in the key of its findings, so the scan leaves it out of every question, and it is not in the key of its part.
-//     The rule's own fixtures hold that, each part read twice, the second time with comments added: expectSteadyParts
-//     does for adamic/no-prototype-member-copy;
-//   - a part made from the nodes of a file other than the one it is kept for, whose key may not hold that file. The
-//     scan refuses such a file's text and not its nodes, and the store can't tell where a part came from.
-//     adamic/no-prototype-member-copy reads each file for its own part.
+//     the rows below and the harness hold them.
 //
 // It reads the overlay `GOFLAGS` names, if any (guardOverlay), never the one `go test -overlay` names.
 func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
@@ -164,7 +157,6 @@ func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 			test.Errorf("unreadPackages answers for %s, and no rule calls into it; take it out", path)
 		}
 	}
-	requireKeptPartsAnswers(test, loaded, scan.askedKept)
 	requireShapesClaimRows(test, scan)
 }
 
@@ -264,11 +256,10 @@ type typeReachScan struct {
 	// answer, by name: each such read with the way there.
 	unanswered map[string]map[string]string
 
-	// answered is every entry of compilerReads some rule that claims Shapes makes, called every package of
-	// unreadPackages some rule calls into, and askedKept every method of rule.KeptParts some rule asks.
-	answered  map[string]bool
-	called    map[string]bool
-	askedKept map[string]bool
+	// answered is every entry of compilerReads some rule that claims Shapes makes, and called every package of
+	// unreadPackages some rule calls into.
+	answered map[string]bool
+	called   map[string]bool
 
 	// readsOutsideTheKey is each rule that asks one of keyedReaders while judging, and whose program fingerprint
 	// doesn't hold what it reads, by name, with its rule file and the way there.
@@ -393,9 +384,6 @@ var ownFileTextReaders = map[string]bool{
 //
 //   - rule.InstalledPackageVersion reads an installed package's version from its package.json, which is no file of the
 //     program;
-//   - rule.InstalledPackageDependencies reads the packages a package.json depends on, and
-//     rule.InstalledPackageManifestsFingerprint hashes the package.json of every installed package the program loaded a
-//     file of;
 //   - module_roots.PackageEntries reads the files a package.json starts, whose names a fingerprint holds;
 //   - mapped_module.CanImport asks whether a file is where the program's `paths` map a module's name, in the program or
 //     on disk, and mapped_module.CanImportFingerprint holds the answer;
@@ -407,9 +395,8 @@ var keyedReaders = map[string]string{
 
 	"mapped_module.CanImport": "mapped_module.CanImportFingerprint",
 
-	"rule.InstalledPackageVersion":      "rule.InstalledPackageVersion",
-	"rule.InstalledPackageDependencies": "rule.InstalledPackageManifestsFingerprint",
-	"module_roots.PackageEntries":       "module_roots.PackageEntries",
+	"rule.InstalledPackageVersion": "rule.InstalledPackageVersion",
+	"module_roots.PackageEntries":  "module_roots.PackageEntries",
 }
 
 // shapesDiskReaders read files off the disk whose bytes a key holds already, each with where. Nothing else a rule on
@@ -619,14 +606,13 @@ func isDeclarationSource(subject types.Type) bool {
 }
 
 // otherFileProgramMethods are rule.Program's methods that hand a rule another file, or the file system the
-// program read it from: each needs ReadsOtherFiles. Moved is rule.KeptParts', and hands over files of the project.
+// program read it from: each needs ReadsOtherFiles.
 var otherFileProgramMethods = map[string]bool{
 	"GetSourceFileForResolvedModule": true,
 	"SourceFiles":                    true,
 	"GetSourceFile":                  true,
 	"FileSystem":                     true,
 	"Augmentations":                  true,
-	"Moved":                          true,
 }
 
 // isOtherFileProgramRead reports a call of one of otherFileProgramMethods on rule.Program, or on any type
@@ -941,9 +927,7 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		}
 		switch typed := object.(type) {
 		case *types.Func:
-			// One of rule.KeptParts' with no answer is said by requireKeptPartsAnswers, whether or not a rule asks it.
-			return keptPartsMethodOf(typed) == "" && !isProgramMethod(typed) &&
-				(!isInterfaceMethod(typed) || len(declared.answersTo(typed)) == 0)
+			return !isProgramMethod(typed) && (!isInterfaceMethod(typed) || len(declared.answersTo(typed)) == 0)
 		case *types.Var:
 			_, isFunction := typed.Type().Underlying().(*types.Signature)
 			return isFunction && !typed.IsField() && typed.Parent() == typed.Pkg().Scope()
@@ -1194,13 +1178,10 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 	// or a node only where all the package does is hold it. An interface's method is read as every method that could
 	// answer it, and is one of these only when none is declared. rule.Program's are admitted by hand:
 	// otherFileProgramMethods are looked for by name, FileResolutions is another way to reach a file, and FileShape is
-	// the shape. rule.KeptParts' are answered for one by one (keptPartsMethods).
-	called, askedKept := map[string]bool{}, map[string]bool{}
+	// the shape.
+	called := map[string]bool{}
 	reachesUnread := reaches(func(object types.Object) bool {
 		declared := declaredObject(object)
-		if method := keptPartsMethodOf(declared); method != "" {
-			askedKept[method] = true
-		}
 		if !isUnread(declared) {
 			return false
 		}
@@ -1263,7 +1244,6 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		readsDisk:           map[string]string{},
 		answered:            map[string]bool{},
 		called:              called,
-		askedKept:           askedKept,
 
 		readsDeclarationsOnShapes: map[string]string{},
 	}

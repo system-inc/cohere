@@ -65,23 +65,6 @@ func (caches *programCaches) isKeyOf(graph *program.Graph) bool {
 	return optionsError == nil && caches.options != nil && slices.Equal(options, caches.options)
 }
 
-// readParts is what the rules that keep parts kept of this program last time, read from the table when a rule first
-// needs it. Only a project that turns one on pays for it. A section that can't be read is one nobody kept, said when
-// the rest of the table was read.
-func (caches *programCaches) readParts(invocation *cohereInvocation) *program.KeptPartsSection {
-	release := invocation.readTable(caches.directory)
-	defer release()
-	// Ignored: the parts are read again from the files they came from, and why they were dropped was said with the
-	// rest.
-	table, _ := program.ReadCacheTable(
-		caches.directory,
-		cacheTableIdentity(invocation),
-		program.CacheTableSections{Parts: true},
-		caches.anchor,
-	)
-	return table.Parts
-}
-
 // recorded is the findings, with their key parts, and the types this program records, each nil when it has none to
 // write. Shapes are the caller's to add, since a recorded run writes them whenever it has them and one nothing
 // records only when it computed any.
@@ -98,8 +81,8 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 	return findings, types
 }
 
-// recordsFindings is whether this program's findings, and the parts rules kept beside them, are written for the next
-// run. None of a run in which the checker gave up on a type are (program.FindingsReuse.IsRefused).
+// recordsFindings is whether this program's findings are written for the next run. None of a run in which the checker
+// gave up on a type are (program.FindingsReuse.IsRefused).
 func (caches *programCaches) recordsFindings() bool {
 	return caches.findings != nil && !caches.findingsReadOnly && !caches.findings.IsRefused()
 }
@@ -120,10 +103,6 @@ func (caches *programCaches) write(invocation *cohereInvocation) {
 	var sections program.CacheTableSections
 	table.Findings, table.Types = caches.recorded()
 	sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
-	if caches.recordsFindings() {
-		table.Parts = caches.findings.RecordedParts()
-		sections.Parts = table.Parts != nil
-	}
 	if caches.computedShapes > 0 {
 		table.Shapes = caches.shapes
 		sections.Shapes = true
@@ -218,7 +197,6 @@ func reuseFindings(
 			parts.Changed(previous.KeyParts)
 	}
 	caches.findings = program.NewFindingsReuse(key, caches.table.Findings, caches.anchor)
-	caches.findings.KeepParts(func() *program.KeptPartsSection { return caches.readParts(invocation) })
 	graph.FindingsReuse = caches.findings
 	// An entry recorded by a run that did not measure readiness was never measured, so a run that does must
 	// miss on it rather than replay it as clean (#drbrp8c).

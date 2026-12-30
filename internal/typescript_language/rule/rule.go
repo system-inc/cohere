@@ -263,21 +263,6 @@ type Rule[Options any] struct {
 	// ReadsOtherFiles without one is walked on every file, as before: the default is always the sound one.
 	ProgramFingerprint func(program Program, options Given[Options]) [sha256.Size]byte
 
-	// AnswerKept, on a rule that has a ProgramFingerprint and claims TypeReachShapes, says the rule keeps parts between
-	// runs (Context.KeptParts), and answers from their index the questions a file asked when it was last judged, as the
-	// digest KeptParts.WhenJudged gave of them. The findings cache replays the file while the digest is the same,
-	// beside what it asks of any derived rule, so the fingerprint leaves out what the questions cover. False says they
-	// can't be answered this run, and the file is judged again.
-	//
-	// The walk calls it on whichever worker has the file, before it decides to judge it. So the Context has the file,
-	// the program and ReadEachFile, and no checker and nothing to report to, and the function holds nothing another
-	// worker can wait on while it reads.
-	AnswerKept func(
-		ruleContext Context,
-		options Given[Options],
-		asked []byte,
-	) (digest [sha256.Size]byte, isAnswered bool)
-
 	// FindsNothingIn, on a rule the findings cache keeps nothing of, or one whose ProgramFingerprint an edit elsewhere
 	// moves for every file, says of a file, from its own text and parse alone, that the rule finds nothing in it
 	// whatever the rest of the program holds. The walk then doesn't hand the rule a file whose other rules all replay,

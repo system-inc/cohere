@@ -16,13 +16,11 @@ import (
 // why. Every other is handed over, by overOneChecker with the program or by judgeAs at each walk.
 var ownToAGraphInOrder = map[string]string{
 	"Program": "it has one of its own", "isInOrder": "it is one",
-	"FindingsReuse": "it keeps nothing for the next run", "keptParts": "it keeps nothing for the next run",
-	"askedLast":     "only the findings cache asks about a file before its walk",
+	"FindingsReuse": "it keeps nothing for the next run",
 	"typeGraphOnce": "made on first ask", "typeGraphParts": "made on first ask",
 	"shapeFingerprintsOnce": "made on first ask", "shapeFingerprints": "made on first ask",
-	"shapeComponents": "made on first ask", "textComponentsOnce": "made on first ask",
-	"textComponents": "made on first ask",
-	"typesPlan":      "it replays no types", "typesReplayed": "it replays no types",
+	"shapeComponents": "made on first ask",
+	"typesPlan":       "it replays no types", "typesReplayed": "it replays no types",
 	"WalkOnForeignCheckers": "it has one checker", "FusedCheck": "it checks for itself",
 	"ruleSettings": "RuleSettingsFrom answers", "JudgesOnce": "it is the second judgment",
 	"ReportsTypes": "asked of the graph it judges for",
