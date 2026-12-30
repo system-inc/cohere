@@ -482,6 +482,10 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, row.source, row.want...)
 	}
 	// The overload that's chosen says that it hands over a list, so what the other one does isn't asked.
+	// A rest parameter gathers what it's handed, the draft among it, and which of it is the draft isn't followed.
+	callerDataMutationRunDraftRow(test, "all that a named step is handed", callerDataMutationDraftPackage,
+		"function added(...states: BoardType[]): number { return states[0]!.tasks.push(more); }\n"+
+			"inSteps(board, [added]);", "states[0]!.tasks.push")
 	callerDataMutationRunDraftRow(test, "a list, where another overload hands over a draft",
 		callerDataMutationDraftPackage, "function added(state: TaskType[]): number { return state.push(more); }\n"+
 			"bounds.listTaking(added);", "state.push")
@@ -591,6 +595,12 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		"and called by a function that is handed a caller's own": added + step +
 			"function put(state: BoardType): number { return added(state); }\ninSteps(board, [put]);\n" +
 			planned + "put(plan); return plan; }",
+		"and called by one that is handed a caller's own, before one that isn't": added + step +
+			"function put(state: BoardType): number { return added(state); }\n" + planned + "put(plan); return plan; }\n" +
+			"inSteps(board, [(state) => added(state)]);",
+		"and called by one that is handed a caller's own, after one that isn't": added + step +
+			"inSteps(board, [(state) => added(state)]);\n" +
+			"function put(state: BoardType): number { return added(state); }\n" + planned + "put(plan); return plan; }",
 		"and called with a copy of a caller's own": added + step + planned + "added({ ...plan }); return plan; }",
 		"and called with what a callback is handed that's no draft": added + step +
 			"look(board, (state) => { added(state); });",
@@ -649,6 +659,11 @@ func TestARecipeCalledWithinAnother(test *testing.T) {
 		"by itself, down a tree": {
 			tree + "function shut(node: TreeType): number { node.open = false; " +
 				"for(const kid of node.kids) shut(kid); return 1; }\nchange(tree, shut);", nil,
+		},
+		"by one that it calls itself": {
+			tree + "function shut(node: TreeType): number { node.open = false; return flip(node); }\n" +
+				"function flip(node: TreeType): number { return node.kids.length ? shut(node) : 0; }\n" +
+				"change(tree, shut);", nil,
 		},
 		"by itself, by its name": {
 			tree + "function shut(node: TreeType): number { node.open = false; node.kids.forEach(shut); " +
@@ -739,6 +754,39 @@ func TestReducersKeptInAnObject(test *testing.T) {
 		},
 	} {
 		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, row.source, row.want...)
+	}
+}
+
+// TestReducersInAScript: a script's names are every file's, so reducers in an object there may be named by another file
+// and are reported (#90sahcq). The same file is a module once it exports anything.
+func TestReducersInAScript(test *testing.T) {
+	test.Parallel()
+	const library = `declare namespace Board {
+    type Draft<S> = { -readonly [K in keyof S]: S[K] };
+    function slice<S>(options: { state: S; reducers: Record<string, (state: Draft<S>) => number> }): S;
+}
+`
+	const script = "interface PlanType { tasks: string[] }\ndeclare const plan: PlanType;\n" +
+		"const reducers = { added(state: PlanType): number { return state.tasks.push(''); } };\n" +
+		"Board.slice({ state: plan, reducers });\n"
+	for name, row := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"a script": {script, []string{"state.tasks.push"}},
+		"a module": {script + "export {};\n", nil},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := contractMarkerProgram(map[string]string{
+				correctnessNoCallerDataMutationFile:     row.source,
+				correctnessNoCallerDataMutationHostFile: correctnessNoCallerDataMutationHost,
+				"/repository/source/Board.d.ts":         library,
+			})
+			result := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, files,
+				correctnessNoCallerDataMutationFile)
+			correctnessNoCallerDataMutationExpect(test, result, row.want...)
+		})
 	}
 }
 
