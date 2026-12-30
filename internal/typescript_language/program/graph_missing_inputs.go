@@ -74,7 +74,7 @@ func (graph *Graph) MissingInputs(generated func(target string) bool) []MissingI
 
 	var missing []MissingInput
 	add := func(sourceFile *ast.SourceFile, position int, kind MissingInputKind, specifier string, target string) {
-		line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, position)
+		line, character := scanner.GetLineAndCharacterOfPosition(sourceFile, position)
 		missing = append(missing, MissingInput{
 			Kind:      kind,
 			Importer:  sourceFile.FileName().AsString(),

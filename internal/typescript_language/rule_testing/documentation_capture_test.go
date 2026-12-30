@@ -122,8 +122,8 @@ func TestDocsCaptureRecordsOnlyAssertedCases(test *testing.T) {
 			record.Outcome != capture.OutcomeFindings || record.Unparsed {
 			test.Errorf("record %+v", record)
 		}
-		// The statement opens line 2 at its third byte, and its range ends after the semicolon, so the end
-		// column is the twelfth: one past the last byte, as a range end is.
+		// The statement opens line 2 at its third character, and its range ends after the semicolon, so
+		// the end column is the twelfth: one past the last character, as a range end is.
 		want := capture.Finding{
 			Line:      2,
 			Column:    3,

@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -285,11 +288,9 @@ func tokenSpan(file *ast.SourceFile, node *ast.Node) core.TextRange {
 
 // offsetOf converts a 1-based line and column into a byte offset.
 //
-// Columns are counted in bytes rather than in runes, which matches how every range in this tool is
-// expressed and how the source text is indexed. A caller pasting a column from an editor that
-// counts runes will be off on a line containing non-ASCII text before the identifier; that is a
-// real limitation and it is written down rather than papered over, because the failure is a
-// resolution error the user sees rather than a silent wrong rename.
+// The column counts UTF-16 units, as an editor, tsc and cohere's own findings do, so a position copied from
+// any of them names the identifier it was copied from. It is lineColumnOf backward, and the two count alike:
+// a bare name is resolved by handing lineColumnOf's answer to this.
 func offsetOf(text string, line int, column int) (int, bool) {
 	currentLine := 1
 	index := 0
@@ -301,9 +302,14 @@ func offsetOf(text string, line int, column int) (int, bool) {
 		index = newline + 1
 		currentLine++
 	}
-	offset := index + column - 1
-	if offset > len(text) {
-		return 0, false
+	offset := index
+	for units := 1; units < column; {
+		if offset >= len(text) {
+			return 0, false
+		}
+		character, size := utf8.DecodeRuneInString(text[offset:])
+		units += utf16.RuneLen(character)
+		offset += size
 	}
 	return offset, true
 }
@@ -317,20 +323,9 @@ func indexByteFrom(text string, from int, character byte) int {
 	return -1
 }
 
-// lineColumnOf converts a byte offset into a 1-based line and column.
+// lineColumnOf converts a byte offset into a 1-based line and column, the column in UTF-16 units.
 func lineColumnOf(text string, offset int) (int, int) {
-	line, column := 1, 1
-	limit := offset
-	if limit > len(text) {
-		limit = len(text)
-	}
-	for index := 0; index < limit; index++ {
-		if text[index] == '\n' {
-			line++
-			column = 1
-			continue
-		}
-		column++
-	}
-	return line, column
+	before := text[:min(offset, len(text))]
+	lineStart := strings.LastIndexByte(before, '\n') + 1
+	return strings.Count(before, "\n") + 1, int(core.UTF16Len(before[lineStart:])) + 1
 }

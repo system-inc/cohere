@@ -176,7 +176,7 @@ type Candidate struct {
 	Kind     string
 }
 
-// Position names a source location the way an editor does: file, 1-based line, 1-based column.
+// Position names a source location the way an editor does: file, 1-based line, 1-based column in UTF-16 units.
 type Position struct {
 	FileName string
 	Line     int

@@ -281,9 +281,10 @@ reports on the files it could.
 ```
 
 - `source` is `compiler`, `rule`, or `format`.
-- `line` and `column` are 1-based. Columns count UTF-8 bytes, which is what the TypeScript printer
-  already prints (`GetECMALineAndByteOffsetOfPosition`) and what swift-syntax, sourcekitd and the
-  compiler's serialized diagnostics all use. `endLine` and `endColumn` are exclusive and optional.
+- `line` and `column` are 1-based. Columns count UTF-8 bytes, as swiftc and `go vet` print them and
+  as swift-syntax, sourcekitd and the compiler's serialized diagnostics count. The driver prints
+  them as they are. A TypeScript finding is no record of a child's, and its column counts UTF-16
+  units, as tsc's does. `endLine` and `endColumn` are exclusive and optional.
 - `severity` is `error` or `warning`. Both are findings: both count toward the exit code. The
   severity is kept so the line can say which one the compiler called it.
 - `fixes` hold edits as `{"start":<byte>,"end":<byte>,"text":"…"}`, using 0-based UTF-8 byte

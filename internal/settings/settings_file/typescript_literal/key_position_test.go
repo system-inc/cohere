@@ -21,6 +21,18 @@ func TestKeyPositionIsWhereTheKeyIsWritten(test *testing.T) {
 	}
 }
 
+// A key's column counts UTF-16 units, as an editor does: an accented letter before it is one, and an emoji two.
+func TestKeyPositionCountsUtf16Units(test *testing.T) {
+	test.Parallel()
+	for before, want := range map[string]int{"eeeee": 30, "ééééé": 30, "😀😀😀😀😀": 35} {
+		text := "export default { /* " + before + " */ rules: {} };\n"
+		if line, column, found := KeyPosition(text, "rules"); !found || line != 1 || column != want {
+			test.Errorf("behind %q, rules sits at line %d, column %d (found %t), want line 1, column %d", before, line,
+				column, found, want)
+		}
+	}
+}
+
 // WithoutKey takes the key, its comma, its own-line comments above and its comment after it, wherever it sits, and
 // leaves every other comment and a key's name inside a string or a comment alone.
 func TestWithoutKeyTakesTheKeyAndItsComments(test *testing.T) {

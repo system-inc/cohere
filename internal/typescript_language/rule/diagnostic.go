@@ -43,12 +43,13 @@ func (diagnostic Diagnostic) Words() string {
 }
 
 // Location is where a finding is, as every view of it names the place: the file's name, and the 1-based
-// line and byte column of the range's start. Empty and zero for a finding with no file. cohere's own
-// printers and the in-process runner (rule_runner) both read it, so the two name one place one way.
+// line and column of the range's start, the column in UTF-16 units as tsc counts it. Empty and zero for a finding
+// with no file. cohere's own printers and the in-process runner (rule_runner) both read it, so the two name one
+// place one way.
 func (diagnostic Diagnostic) Location() (fileName string, line int, column int) {
 	if diagnostic.SourceFile == nil {
 		return "", 0, 0
 	}
-	line, character := scanner.GetECMALineAndByteOffsetOfPosition(diagnostic.SourceFile, diagnostic.Range.Pos())
+	line, character := scanner.GetLineAndCharacterOfPosition(diagnostic.SourceFile, diagnostic.Range.Pos())
 	return diagnostic.SourceFile.FileName().AsString(), line + 1, character + 1
 }

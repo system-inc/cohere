@@ -256,6 +256,5 @@ func (hasher *fileHasher) relative(fileName string) string {
 // lineOf is the 1-based line a function starts on, past its leading comments.
 func lineOf(sourceFile *ast.SourceFile, node *ast.Node) int {
 	position := scanner.GetTokenPosOfNode(node, sourceFile, false)
-	line, _ := scanner.GetLineAndCharacterOfPosition(sourceFile, position)
-	return line + 1
+	return scanner.GetECMALineOfPosition(sourceFile, position) + 1
 }

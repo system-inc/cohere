@@ -2,25 +2,18 @@ package scanner
 
 import (
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
-	"github.com/microsoft/TypeScript/tsc/internal/core"
 )
 
-// GetLineAndCharacterOfPosition turns a byte offset into a zero-based line and column.
+// GetLineAndCharacterOfPosition turns a byte offset into the zero-based line and column a person is told: the column
+// counts UTF-16 code units, as tsc and editors do, so an emoji before a place is two of them and an accented letter
+// one.
 //
-// This is hand-written rather than generated because upstream no longer has a function of this
-// shape. `microsoft/TypeScript` split the old one-call helper into two primitives (a line-start
-// table for the file, and a binary search over it), so that a caller converting many positions in
-// one file builds the table once instead of per lookup.
+// It is GetECMALineAndUTF16CharacterOfPosition with a plain int for the column, since our callers print it or keep it
+// in a record. It is hand-written, since upstream has no function of this shape.
 //
-// We keep the old signature because our callers convert one position at a time, at the moment a
-// finding is printed, and the table for a file is cheap next to the work that produced the finding.
-// A caller in a loop over many positions in the same file should reach for the two primitives
-// directly rather than paying for the table on every iteration.
-//
-// The returned column is a UTF-8 byte offset from the line start, which is what upstream's
-// PositionToLineAndByteOffset produces and what the old function returned for ASCII source. It is
-// not a UTF-16 code unit count, so a line containing characters outside the BMP will report a column
-// that differs from what an editor shows.
+// Counting the column reads the line up to the position. A caller that wants the line alone asks GetECMALineOfPosition,
+// and one that slices the line's text by the column asks GetECMALineAndByteOffsetOfPosition.
 func GetLineAndCharacterOfPosition(sourceFile ast.SourceFileLike, position int) (line int, character int) {
-	return core.PositionToLineAndByteOffset(position, GetECMALineStarts(sourceFile))
+	line, units := GetECMALineAndUTF16CharacterOfPosition(sourceFile, position)
+	return line, int(units)
 }

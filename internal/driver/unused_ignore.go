@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -44,9 +45,9 @@ func unusedIgnoreFinding(account ignoreAccount, occurrence int) runFinding {
 	}
 }
 
-// entryPosition finds an entry in its settings file, 1-based: the occurrence-th time the pattern is written as a
-// JSON string after the `ignorePatterns` key, or the file's first character when it cannot be found, so the
-// finding still names the file.
+// entryPosition finds an entry in its settings file, 1-based, the column in UTF-16 units: the occurrence-th time the
+// pattern is written as a JSON string after the `ignorePatterns` key, or the file's first character when it cannot be
+// found, so the finding still names the file.
 func entryPosition(file string, pattern string, occurrence int) (int, int) {
 	contents, readFileError := os.ReadFile(file)
 	if readFileError != nil {
@@ -72,7 +73,8 @@ func entryPosition(file string, pattern string, occurrence int) (int, int) {
 		offset += len(quoted)
 	}
 	line := 1 + bytes.Count(contents[:offset], []byte("\n"))
-	column := offset - bytes.LastIndexByte(contents[:offset], '\n')
+	lineStart := bytes.LastIndexByte(contents[:offset], '\n') + 1
+	column := int(core.UTF16Len(string(contents[lineStart:offset]))) + 1
 	return line, column
 }
 

@@ -121,7 +121,7 @@ func (silenced *silencedCode) holding(transform edit.Transform) edit.Transform {
 		}
 		held := &edit.HeldError{Reason: partedReason}
 		for _, comment := range program.DescribeParted(layout, parted, covered) {
-			line, column := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, comment.Position)
+			line, column := scanner.GetLineAndCharacterOfPosition(sourceFile, comment.Position)
 			held.Holds = append(held.Holds, edit.TransformHold{
 				Line: line + 1, Column: column + 1, Words: comment.Words,
 			})

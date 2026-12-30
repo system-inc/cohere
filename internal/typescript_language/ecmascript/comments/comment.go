@@ -24,7 +24,8 @@ type Comment struct {
 	// StartLine, StartColumn, and EndLine are zero-based positions. The run-detecting rule needs
 	// them to answer two questions no range can: whether two comments sit on adjacent lines, and
 	// whether they start at the same column, which is what separates a stacked passage from a
-	// trailing comment that happens to follow another.
+	// trailing comment that happens to follow another. StartColumn counts bytes, since rules slice the
+	// line's text by it, so it is never the column a person is told.
 	StartLine   int
 	StartColumn int
 	EndLine     int
