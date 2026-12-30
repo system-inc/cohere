@@ -100,7 +100,7 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 		`export function closed(order: OrderInterface) { blank({ ...order }); return 1; }`,
 		"`blank` changes `lines`, which a copy still shares with `order`, and `order` belongs to this function's " +
 			"caller: copy `lines` as well. If the change is meant, keep the copy and mark `order`'s parameter " +
-			"`MutatedType<...>`.",
+			"`MutatedType<...>`. `type MutatedType<Value> = Value` is all the declaration it needs.",
 		[]string{
 			`export function closed(order: OrderInterface) { blank({ ...order, lines: [...order.lines] }); return 1; }`,
 			`export function closed(order: MutatedType<OrderInterface>) { blank({ ...order }); return 1; }`,
@@ -111,7 +111,7 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 		`export function closed(lines: LineInterface[]) { const top = lines.slice(0, 2); clear(top); return top; }`,
 		"`clear` changes elements that a copy still shares with `lines`, which belongs to this function's caller: " +
 			"copy each one as well. If the change is meant, keep the copy and mark `lines`'s parameter " +
-			"`MutatedType<...>`.",
+			"`MutatedType<...>`. `type MutatedType<Value> = Value` is all the declaration it needs.",
 		[]string{
 			`export function closed(lines: LineInterface[]) {
 				const top = lines.slice(0, 2).map((line) => ({ ...line })); clear(top); return top;
@@ -126,7 +126,7 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 		`export function closed(table: Record<string, LineInterface>) { clear(Object.values(table)); return 1; }`,
 		"`clear` changes elements that a copy still shares with `table`, which belongs to this function's caller: " +
 			"copy each one as well. If the change is meant, keep the copy and mark `table`'s parameter " +
-			"`MutatedType<...>`.",
+			"`MutatedType<...>`. `type MutatedType<Value> = Value` is all the declaration it needs.",
 		[]string{
 			`export function closed(table: Record<string, LineInterface>) {
 				clear(Object.values(table).map((line) => ({ ...line }))); return 1;

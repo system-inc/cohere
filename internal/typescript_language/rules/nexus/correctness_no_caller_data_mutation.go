@@ -128,6 +128,9 @@ var correctnessNoCallerDataMutationContractTags = []struct {
 //     is itself the caller's:
 //     `Object.entries(byGroup).map(function([group, items]) { return items.sort(...); })` reorders the
 //     caller's arrays, and is not reported.
+//   - A library's draft, which Redux Toolkit hands to a reducer and Immer to a recipe. It's known by its type as it's
+//     written, one that takes `readonly` off in a declaration file, and by no library's name
+//     (callerDataMutationDraftReader).
 //   - A setter. `param.value = x` through a project class's `set value()` calls code the class wrote to
 //     be called that way, which is an API rather than a write into data. So does an assignment or an
 //     update of a property whose decorator installs an accessor on it (below).

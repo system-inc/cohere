@@ -33,6 +33,8 @@ type callerDataMutationHelpers struct {
 	acts      map[*ast.Node]callerDataMutationActs
 	doingMore map[*ast.Node]bool
 	changing  map[*ast.Node]bool
+	// drafts is what each parameter asked about so far was found to be. A long function may write to one many times.
+	drafts map[*ast.Node]bool
 	// walked are the changes whose callers have been judged, and findings what is to be reported.
 	walked   map[callerDataMutationChange]bool
 	findings callerDataMutationFindings
@@ -70,6 +72,7 @@ func callerDataMutationHelpersOf(
 				acts:         map[*ast.Node]callerDataMutationActs{},
 				doingMore:    map[*ast.Node]bool{},
 				changing:     map[*ast.Node]bool{},
+				drafts:       map[*ast.Node]bool{},
 				walked:       map[callerDataMutationChange]bool{},
 				findings:     findings,
 				mayHoldState: callerDataMutationMayHoldState(ruleContext),
@@ -107,7 +110,8 @@ func callerDataMutationJudgeWrite(
 				ruleContext.Note("helper " + callerDataMutationHelperName(parameter.Parent) + " in " +
 					ruleContext.SourceFile.FileName().AsString())
 			}
-		case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at):
+		case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at) &&
+			!helpers.isDraft(ruleContext, parameter):
 			findings.add(parameter, write.at, callerDataMutationWrittenMessage(ruleContext, &reached))
 		}
 	}
@@ -174,6 +178,9 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 						continue
 					}
 					owner = correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
+					if helpers.isDraft(ruleContext, owner) {
+						continue
+					}
 				}
 				helpers.findings.add(owner, call, callerDataMutationHandedMessage(
 					ruleContext, change.helper, handed.expression, &reached, len(sources) == 1,
@@ -181,6 +188,28 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 			}
 		}
 	}
+}
+
+// isDraft says whether a parameter is a library's draft, there to be written to, and notes it. It's asked only of a
+// change that would be reported, so a helper that takes a draft is judged at its calls all the same: a caller may hand
+// it a real one.
+func (helpers *callerDataMutationHelpers) isDraft(ruleContext rule.Context, parameter *ast.Node) bool {
+	isDraft, isKnown := helpers.drafts[parameter]
+	if !isKnown {
+		var mentions []*ast.Node
+		if name := callerDataMutationNameOf(parameter.Parent); name != nil && helpers.graph.holds(parameter.Parent) &&
+			callerDataMutationIsReferenceName(name) && helpers.graph.isKeptInFile(ruleContext, parameter.Parent) {
+			mentions = callerDataMutationMentionsOf(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(name))
+		}
+		isDraft = callerDataMutationIsDraft(ruleContext, helpers.markers, parameter, mentions)
+		helpers.drafts[parameter] = isDraft
+	}
+	if !isDraft {
+		return false
+	}
+	ruleContext.Note("draft " + rule.TokenSpelling(parameter.Name()) + " in " +
+		ruleContext.SourceFile.FileName().AsString())
+	return true
 }
 
 // sourcesHanded is everything a value that a call hands over is reached from: React's state, where the file may hold
