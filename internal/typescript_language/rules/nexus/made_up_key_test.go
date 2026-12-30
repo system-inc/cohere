@@ -30,11 +30,11 @@ new Holder({ extra: true });`,
 		},
 		{
 			name: "handed to a view of an unconstrained type parameter, as an equality check takes its two sides",
-			source: madeUpKeyCalls + `type ViewType<Value, Depth extends readonly unknown[] = []> = Depth['length'] extends 8
+			source: madeUpKeyCalls + `type ViewType<Value, Depth extends readonly 1[] = []> = Depth['length'] extends 8
     ? Value
     : Value extends Date
       ? Value
-      : { readonly [Key in keyof Value]: ViewType<Value[Key], [...Depth, unknown]> };
+      : { readonly [Key in keyof Value]: ViewType<Value[Key], [...Depth, 1]> };
 declare function equal<Value>(actual: ViewType<Value>, expected: ViewType<Value>): void;
 declare function seal<Value>(value: Readonly<Value>): void;
 equal({ kind: 'tick', extra: guard.isValid(1) }, { kind: 'tick', extra: true });

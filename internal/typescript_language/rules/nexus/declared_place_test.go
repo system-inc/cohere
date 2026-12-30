@@ -648,8 +648,10 @@ func TestAKeyWhatAMethodIsCalledOnDeclares(test *testing.T) {
 		{"a key it lacks", asked + "shelf.ask({ claimed: true, ...{ stopped: true } });", []string{"stopped"}},
 		{"on one made from a literal", asked + "from({ claimed: true }).ask({ claimed: false });",
 			[]string{"claimed", "claimed"}},
-		{"with nothing it is called on", asked + "declare function alone<This, Input>(this: This, input: Input): void; " +
-			"alone({ claimed: true });", claimed},
+		{
+			"with nothing it is called on",
+			"declare function alone<This, Input>(this: This, input: Input): void; alone({ claimed: true });", claimed,
+		},
 	})
 }
 
