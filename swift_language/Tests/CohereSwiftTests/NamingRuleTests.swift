@@ -61,7 +61,8 @@ struct NamingRuleTests {
         #expect(
             vocabulary.allowedSegments == [
                 "InnoDb", "innoDb", "MongoDb", "mongoDb", "DynamoDb", "dynamoDb", "RocksDb", "rocksDb", "MariaDb",
-                "mariaDb", "CouchDb", "couchDb", "DuckDb", "duckDb", "IndexedDb", "indexedDb", "oAuth", "BigInt", "bigInt",
+                "mariaDb", "CouchDb", "couchDb", "DuckDb", "duckDb", "IndexedDb", "indexedDb", "oAuth", "BigInt",
+                "bigInt",
                 "Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt", "ToInt32", "toInt32",
             ]
         )
