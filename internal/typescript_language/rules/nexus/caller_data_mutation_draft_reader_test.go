@@ -596,8 +596,8 @@ func TestAReducerPutInByItsName(test *testing.T) {
 			"function put(state: BoardType): number { return added(state); }\ninSteps(board, [put]);\n" +
 			planned + "put(plan); return plan; }",
 		"and called by one that is handed a caller's own, before one that isn't": added + step +
-			"function put(state: BoardType): number { return added(state); }\n" + planned + "put(plan); return plan; }\n" +
-			"inSteps(board, [(state) => added(state)]);",
+			"function put(state: BoardType): number { return added(state); }\n" + planned +
+			"put(plan); return plan; }\ninSteps(board, [(state) => added(state)]);",
 		"and called by one that is handed a caller's own, after one that isn't": added + step +
 			"inSteps(board, [(state) => added(state)]);\n" +
 			"function put(state: BoardType): number { return added(state); }\n" + planned + "put(plan); return plan; }",
@@ -653,6 +653,9 @@ func TestARecipeCalledWithinAnother(test *testing.T) {
 		"by its name for each of its items": {
 			shut + "change(tree, (draft) => { draft.kids.forEach(shut); });", nil,
 		},
+		"by its name for some of its items": {
+			shut + "change(tree, (draft) => { draft.kids.filter((kid) => kid.open).forEach(shut); });", nil,
+		},
 		"from another named recipe": {
 			shut + "function reset(node: TreeType): number { return shut(node); }\nchange(tree, reset);", nil,
 		},
@@ -676,8 +679,16 @@ func TestARecipeCalledWithinAnother(test *testing.T) {
 			shut + "export function closed(nodes: TreeType[]) { nodes.forEach((node) => shut(node)); return nodes; }",
 			written,
 		},
+		"by its name for some of a caller's own": {
+			shut + "export function closed(nodes: TreeType[]) { " +
+				"nodes.filter((node) => node.open).forEach(shut); return nodes; }", written,
+		},
 		"by its name for each of a caller's own": {
 			shut + "export function closed(nodes: TreeType[]) { nodes.forEach(shut); return nodes; }", written,
+		},
+		"on what React holds": {
+			shut + "import { useState } from 'react';\nexport function Page(): string { " +
+				"const [held, setHeld] = useState<TreeType>(tree); shut(held); setHeld(held); return ''; }", written,
 		},
 		"by itself, and never by a library": {
 			tree + "function shut(node: TreeType): number { node.open = false; use(shut); " +

@@ -294,7 +294,7 @@ func (helpers *callerDataMutationHelpers) giversOf(
 			return anything
 		}
 		for _, reached := range sources {
-			if reached.state != nil || reached.isCopy {
+			if reached.state != nil {
 				return anything
 			}
 			givers.parameters = append(givers.parameters,
