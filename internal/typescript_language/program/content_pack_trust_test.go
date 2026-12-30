@@ -30,7 +30,7 @@ func TestAPackTrustsTheCheckStatsAndTheRunClockRefusesAChangeAfterThem(test *tes
 	if !statted {
 		test.Skip("this platform gives the content pack no identity, so it serves nothing")
 	}
-	recording, openRecordingError := OpenContentPack(cache)
+	recording, openRecordingError := OpenContentPack(cache, PathAnchor{})
 	if openRecordingError != nil {
 		test.Fatal(openRecordingError)
 	}
@@ -68,7 +68,7 @@ func TestAPackTrustsTheCheckStatsAndTheRunClockRefusesAChangeAfterThem(test *tes
 		test.Fatal(writeError)
 	}
 
-	trusting, openTrustingError := OpenContentPack(cache)
+	trusting, openTrustingError := OpenContentPack(cache, PathAnchor{})
 	if openTrustingError != nil {
 		test.Fatal(openTrustingError)
 	}
@@ -76,7 +76,7 @@ func TestAPackTrustsTheCheckStatsAndTheRunClockRefusesAChangeAfterThem(test *tes
 	if served, _, ok := trusting.serve(file); !ok || served != "export const a = 1;\n" {
 		test.Errorf("a pack trusting the check served %q (%v), want the bytes the check saw", served, ok)
 	}
-	statting, openStattingError := OpenContentPack(cache)
+	statting, openStattingError := OpenContentPack(cache, PathAnchor{})
 	if openStattingError != nil {
 		test.Fatal(openStattingError)
 	}

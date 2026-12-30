@@ -1,8 +1,10 @@
 package driver
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -100,6 +102,71 @@ func TestAProjectCopiedWithItsCacheReplaysItsTypeChecks(test *testing.T) {
 	if diagnosticBlocks(warm) != diagnosticBlocks(cold) || warmExit != coldExit {
 		test.Fatalf("a copy's warm run disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s", warm, cold)
 	}
+}
+
+// A copy of a project taken with its cache writes none of its files' contents again, though its first run reads them
+// all, so a worktree whose cache is a clone goes on sharing its main checkout's (#zvyhsr5). A file edited in it adds
+// its own text and no more.
+func TestAProjectCopiedWithItsCacheWritesNoContentsAgain(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	fixture.write(fixtureBinary, "an installed build\n")
+	fixture.write("source/typed.ts", "export const typed: number = 1;\n")
+	fixture.commit()
+	fixture.runInstalled(fixture.root, "--types", "--no-fix")
+	kept := contentPacksBelow(test, fixture.root)
+	if len(kept) != 1 {
+		test.Fatalf("the original's run left %d content packs, want one, so this proves nothing", len(kept))
+	}
+
+	copied := filepath.Join(test.TempDir(), "elsewhere", "deeper")
+	copyTree(test, fixture.root, copied)
+	fixture.runInstalled(copied, "--types", "--no-fix")
+	if now := contentPacksBelow(test, copied); !maps.Equal(now, kept) {
+		test.Errorf("a copy's first run left other contents than it was taken with: %d packs, of %d bytes from %d",
+			len(now), packBytes(now), packBytes(kept))
+	}
+
+	const edited = "export const typed: number = 2;\n"
+	writeTree(test, copied, map[string]string{"source/typed.ts": edited})
+	fixture.runInstalled(copied, "--types", "--no-fix")
+	for path, contents := range contentPacksBelow(test, copied) {
+		if contents != kept[path]+edited {
+			test.Errorf("after an edit %s is %d bytes, want the %d it had and the edit's %d", path, len(contents),
+				len(kept[path]), len(edited))
+		}
+	}
+}
+
+// contentPacksBelow is the bytes of every content pack below root, by its path from there.
+func contentPacksBelow(test *testing.T, root string) map[string]string {
+	test.Helper()
+	packs := map[string]string{}
+	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil || entry.IsDir() {
+			return pathError
+		}
+		if !strings.HasPrefix(entry.Name(), "contents-") {
+			return nil
+		}
+		contents, readError := os.ReadFile(path)
+		relative, relativeError := filepath.Rel(root, path)
+		packs[relative] = string(contents)
+		return errors.Join(readError, relativeError)
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	return packs
+}
+
+// packBytes is how many bytes packs hold together.
+func packBytes(packs map[string]string) int {
+	total := 0
+	for _, contents := range packs {
+		total += len(contents)
+	}
+	return total
 }
 
 // A copy whose tsconfig's paths reach a library outside the project, which differs where the copy sits, reports what

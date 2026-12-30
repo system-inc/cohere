@@ -71,7 +71,8 @@ func speculationFormatsTheProgramsCopyOnlyWhileItIsStillTheFiles(test *testing.T
 	var pack *program.ContentPack
 	if withPack {
 		var openContentPackError error
-		if pack, openContentPackError = program.OpenContentPack(test.TempDir()); openContentPackError != nil {
+		pack, openContentPackError = program.OpenContentPack(test.TempDir(), program.PathAnchor{})
+		if openContentPackError != nil {
 			test.Fatal(openContentPackError)
 		}
 	}
