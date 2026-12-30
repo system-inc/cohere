@@ -175,8 +175,6 @@ func TestConsistencyOrganizeImportsKeepsACommentBehindAnyBlank(test *testing.T) 
 		"a no-break space":         "\u00a0",
 		"an ideographic space":     "\u3000",
 		"a byte order mark within": "\ufeff",
-		"a zero width space":       "\u200b",
-		"a next line character":    "\u0085",
 		"two of them":              "\u00a0 \u2003",
 	} {
 		for _, source := range []string{

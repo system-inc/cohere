@@ -23,7 +23,7 @@ func TestOfWalksPastEveryBlankTheScannerDoes(test *testing.T) {
 			blanks = append(blanks, character)
 		}
 	}
-	for _, expected := range " \t\n\u0085\u00a0\u200b\u2028\u3000\ufeff" {
+	for _, expected := range " \t\n\u00a0\u2028\u3000\ufeff" {
 		if !slices.Contains(blanks, expected) {
 			test.Errorf("the scanner stops at %U, so this row asks it the wrong way", expected)
 		}

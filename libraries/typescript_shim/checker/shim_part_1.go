@@ -105,6 +105,7 @@ const AssignmentKindNone = checker.AssignmentKindNone
 
 type AssignmentReducedKey = checker.AssignmentReducedKey
 type AssignmentTarget = checker.AssignmentTarget
+type AssumedVariances = checker.AssumedVariances
 type CacheHashKey = checker.CacheHashKey
 type CachedSignatureKey = checker.CachedSignatureKey
 type CachedTypeKey = checker.CachedTypeKey
@@ -303,13 +304,6 @@ func CheckerGetSignatureInstantiation(
 //
 //go:linkname CheckerGetOrCreateTypeFromSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getOrCreateTypeFromSignature
 func CheckerGetOrCreateTypeFromSignature(*checker.Checker, *checker.Signature) *checker.Type
-
-// Unsafe: binds upstream's unexported method Checker.getCanonicalSignature, which extra-shim.json lists under
-// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
-// since a declaration with no body reads none. Upstream names them, after the receiver: signature.
-//
-//go:linkname CheckerGetCanonicalSignature github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getCanonicalSignature
-func CheckerGetCanonicalSignature(*checker.Checker, *checker.Signature) *checker.Signature
 
 // Unsafe: binds upstream's unexported method Checker.instantiateSignatureInContextOf, which extra-shim.json lists under
 // ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
@@ -698,7 +692,7 @@ type mirrorChecker struct {
 	_           map[checker.ReverseMappedTypeKey]*checker.Type           // reverseHomomorphicMappedCache
 	_           map[checker.IterationTypesKey]checker.IterationTypes     // iterationTypesCache
 	_           map[checker.CacheHashKey]*checker.MemberLayout           // memberLayoutCache
-	_           map[*checker.Type][]*ast.Symbol                          // markerTypes
+	_           map[*checker.Type]*ast.Symbol                            // markerTypes
 	_           collections.Set[*ast.Symbol]                             // resolvingExplicitTypeOfSymbol
 	_           collections.Set[*ast.Symbol]                             // constructorOrFunctionChecked
 	_           *ast.Symbol                                              // undefinedSymbol
@@ -848,9 +842,7 @@ type mirrorChecker struct {
 	_             *checker.Type                    // noConstraintType
 	_             *checker.Type                    // circularConstraintType
 	_             *checker.Type                    // resolvingDefaultType
-	_             *checker.Type                    // markerSuperType
-	_             *checker.Type                    // markerSubType
-	_             *checker.Type                    // markerOtherType
+	_             []*ast.Symbol                    // markerTypeSymbols
 	_             *checker.Type                    // markerSuperTypeForCheck
 	_             *checker.Type                    // markerSubTypeForCheck
 	_             *checker.TypePredicate           // noTypePredicate
@@ -876,37 +868,37 @@ type mirrorChecker struct {
 	_                    *checker.Type                 // globalNumberType
 	_                    *checker.Type                 // globalBooleanType
 	globalRegExpType     *checker.Type
-	_                    *checker.Type                           // globalThisType
-	_                    *checker.Type                           // anyArrayType
-	_                    *checker.Type                           // autoArrayType
-	_                    *checker.Type                           // anyReadonlyArrayType
-	_                    *checker.Type                           // deferredGlobalImportMetaExpressionType
-	_                    []*ast.Node                             // contextualBindingPatterns
-	_                    *checker.Type                           // emptyStringType
-	_                    *checker.Type                           // zeroType
-	_                    *checker.Type                           // zeroBigIntType
-	_                    *checker.Type                           // typeofType
-	_                    []checker.TypeResolution                // typeResolutions
-	_                    int                                     // resolutionStart
-	_                    []checker.VarianceStackEntry            // varianceStack
-	_                    uint64                                  // varianceSerial
-	_                    []checker.VarianceStackEntry            // varianceProvisional
-	_                    []checker.VarianceRelationEntry         // varianceRelationLog
-	_                    []*ast.Symbol                           // varianceRestarts
-	_                    map[*ast.Symbol][]checker.VarianceFlags // varianceAssumed
-	_                    *ast.Symbol                             // varianceSettling
-	_                    []*ast.Node                             // callResolutionStack
-	_                    *int                                    // apparentArgumentCount
-	_                    *ast.Node                               // lastGetCombinedNodeFlagsNode
-	_                    ast.NodeFlags                           // lastGetCombinedNodeFlagsResult
-	_                    *ast.Node                               // lastGetCombinedModifierFlagsNode
-	_                    ast.ModifierFlags                       // lastGetCombinedModifierFlagsResult
-	_                    *checker.InferenceState                 // freeinferenceState
-	_                    *checker.FlowState                      // freeFlowState
-	_                    map[checker.FlowLoopKey]*checker.Type   // flowLoopCache
-	_                    []checker.FlowLoopInfo                  // flowLoopStack
-	_                    []checker.SharedFlow                    // sharedFlows
-	_                    []*checker.Type                         // antecedentTypes
+	_                    *checker.Type                            // globalThisType
+	_                    *checker.Type                            // anyArrayType
+	_                    *checker.Type                            // autoArrayType
+	_                    *checker.Type                            // anyReadonlyArrayType
+	_                    *checker.Type                            // deferredGlobalImportMetaExpressionType
+	_                    []*ast.Node                              // contextualBindingPatterns
+	_                    *checker.Type                            // emptyStringType
+	_                    *checker.Type                            // zeroType
+	_                    *checker.Type                            // zeroBigIntType
+	_                    *checker.Type                            // typeofType
+	_                    []checker.TypeResolution                 // typeResolutions
+	_                    int                                      // resolutionStart
+	_                    []checker.VarianceStackEntry             // varianceStack
+	_                    uint64                                   // varianceSerial
+	_                    []checker.VarianceStackEntry             // varianceProvisional
+	_                    []checker.VarianceRelationEntry          // varianceRelationLog
+	_                    []*ast.Symbol                            // varianceRestarts
+	_                    map[*ast.Symbol]checker.AssumedVariances // varianceAssumed
+	_                    *checker.VarianceSettling                // varianceSettling
+	_                    []*ast.Node                              // callResolutionStack
+	_                    *int                                     // apparentArgumentCount
+	_                    *ast.Node                                // lastGetCombinedNodeFlagsNode
+	_                    ast.NodeFlags                            // lastGetCombinedNodeFlagsResult
+	_                    *ast.Node                                // lastGetCombinedModifierFlagsNode
+	_                    ast.ModifierFlags                        // lastGetCombinedModifierFlagsResult
+	_                    *checker.InferenceState                  // freeinferenceState
+	_                    *checker.FlowState                       // freeFlowState
+	_                    map[checker.FlowLoopKey]*checker.Type    // flowLoopCache
+	_                    []checker.FlowLoopInfo                   // flowLoopStack
+	_                    []checker.SharedFlow                     // sharedFlows
+	_                    []*checker.Type                          // antecedentTypes
 	flowAnalysisDisabled bool
 	_                    int                            // flowInvocationCount
 	_                    map[*ast.Node]*checker.Type    // flowTypeCache

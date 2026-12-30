@@ -458,7 +458,7 @@ func TestABlankBesideADeadDirectiveHidesNoTypeError(test *testing.T) {
 	const bad = "export const a: number = 'a';\n"
 	const line = "// eslint-disable-next-line test-quiet\n"
 	const block = "/* eslint-disable-next-line test-quiet */"
-	for _, blank := range []string{"\u00a0", "\u3000", "\f", "\ufeff", "\u200b", "\u0085", " \u00a0\t"} {
+	for _, blank := range []string{"\u00a0", "\u3000", "\f", "\ufeff", " \u00a0\t"} {
 		for _, fixture := range []struct {
 			name, between string
 			// outlivesFormatting is whether the error is still reported once the formatter has been over the file. The

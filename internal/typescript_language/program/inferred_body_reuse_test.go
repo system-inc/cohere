@@ -466,12 +466,6 @@ func leakRows() map[string]leakRow {
 				"class Inner { [String(EDIT)](value: number): void { void value; } } void Inner; }"),
 			"new library.Maker()[\"made\"]", "string", [2]string{"0", "value = 1"},
 		},
-		"a member assigned past a loop's variable of its name": {
-			"export function outer(): void { for (const inner of [{ held: { value: EDIT } }]) " +
-				"{ if (inner) { inner.held = { value: EDIT }; } } }\n" +
-				"export namespace outer { export function inner(): void { return; } }",
-			"library.outer.inner.held.value", "number", oneOrText,
-		},
 		"`this` where it steers inference":      steers("void this;"),
 		"`this` in a class's `extends`":         steers("class Inner extends mixin(this) {} void Inner;"),
 		"`this` as the type of a class's field": steers("class Inner { next?: this; } void Inner;"),

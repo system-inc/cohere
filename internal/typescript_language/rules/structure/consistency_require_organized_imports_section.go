@@ -277,7 +277,7 @@ func trailingCommentsFor(sourceText string, fileComments []comments.Comment, end
 		if comment.Range.Pos() < end {
 			continue
 		}
-		// The compiler says what is blank here, since it counts a zero width space as one and JavaScript doesn't.
+		// The compiler says what is blank here, so a blank outside ASCII counts as it did when the file was parsed.
 		isBesideCode := scanner.SkipTrivia(sourceText, lineReached) < comment.Range.Pos()
 		if isBesideCode || strings.ContainsAny(sourceText[lineReached:comment.Range.Pos()], "\n\r") {
 			break

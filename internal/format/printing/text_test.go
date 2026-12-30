@@ -183,7 +183,7 @@ func isAsciiOnly(text string) bool {
 // space and a tab.
 func TestTheQuestionsAboutLinesStepEveryBlank(test *testing.T) {
 	test.Parallel()
-	for _, blank := range []string{" ", "\t", "\u00a0", "\u0085", "\u200b", "\u3000", "\ufeff"} {
+	for _, blank := range []string{" ", "\t", "\u00a0", "\u3000", "\ufeff"} {
 		text := "a" + blank + "\n" + blank + "\n" + blank + "b"
 		last := len(text) - 1
 		if !HasNewline(text, 1, false) || !HasNewline(text, last, true) || !IsPreviousLineEmpty(text, last) {
@@ -193,7 +193,7 @@ func TestTheQuestionsAboutLinesStepEveryBlank(test *testing.T) {
 			test.Errorf("%q: HasNewlinePastSpaces answers %t", text, !isAscii)
 		}
 	}
-	for _, character := range []string{"\n", "\r", "\u2028", "\u2029", "a"} {
+	for _, character := range []string{"\n", "\r", "\u2028", "\u2029", "\u0085", "\u200b", "a"} {
 		if at := SkipBlanks(character, 0, false); at != 0 {
 			test.Errorf("%q is stepped as a blank", character)
 		}

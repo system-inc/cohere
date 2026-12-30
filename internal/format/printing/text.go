@@ -90,12 +90,8 @@ var (
 )
 
 // isBlankWithinLine is whether character is a blank that ends no line: JavaScript's whitespace without its line
-// terminators, and the two more that TypeScript's scanner steps, a next line character and a zero width space.
+// terminators.
 func isBlankWithinLine(character rune) bool {
-	switch character {
-	case '\u0085', '\u200b':
-		return true
-	}
 	return ecmascripttext.IsWhitespace(character) && !isNewlineCharacter(character)
 }
 
