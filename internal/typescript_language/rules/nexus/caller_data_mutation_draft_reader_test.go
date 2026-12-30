@@ -82,6 +82,28 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
         <S>(step: (state: Draft<S>) => number): (state: S) => S;
         <S>(step: (state: S) => number, name?: string): (state: S) => S;
     };
+    export const twiceBound: {
+        <F extends (...given: any[]) => any>(step: F): F;
+        <F extends (...given: any[]) => any>(step: F, name?: string): F;
+        <S>(step: (state: Draft<S>) => number): S;
+    };
+    export const orNothing: {
+        <F extends (...given: any[]) => any>(step: F): F;
+        <S>(step: (state: Draft<S>) => number): S;
+        (step: () => number): void;
+    };
+    export const listTaking: {
+        <F extends (given: any[]) => any>(step: F): F;
+        <S>(step: (state: Draft<S>) => number): S;
+    };
+    export const untypedTaking: {
+        <F extends (...given) => any>(step: F): F;
+        <S>(step: (state: Draft<S>) => number): S;
+    };
+    export const shaped: {
+        <F extends (...given: { tasks: unknown[] }[]) => any>(step: F): F;
+        <S>(step: (state: Draft<S>) => number): S;
+    };
     export function change<S, D = Draft<S>>(state: S, step: (state: D) => void): S;
     export function look<S>(state: S, step: (state: S) => void): S;
     export function bounded<F extends (...given: any[]) => any>(step: F): F;
@@ -106,6 +128,7 @@ const callerDataMutationDraftPackage = `declare module 'drafts' {
 const callerDataMutationDraftImports = `import { createSlice, inOrder, reducersOf, Slice, oneOf } from 'drafts';
 import { inSteps, named, mixed, Store } from 'drafts';
 import { merged, returned, heard, paged, curried, plainly, mostly, bounded, change, look, build, tied } from 'drafts';
+import * as bounds from 'drafts';
 import { answers, beside, usually, begun, madeBy, bound, itself, untold } from 'drafts';
 import { either, eitherStep, listed, all, held, frozen, again, many } from 'drafts';
 import type { CaseReducer, Draft, PayloadAction, Producer, SliceCaseReducers, Taking, Writable } from 'drafts';
@@ -434,6 +457,10 @@ func TestWhatIsNoDraftIsStillReported(test *testing.T) {
 	} {
 		callerDataMutationRunDraftRow(test, name, callerDataMutationDraftPackage, row.source, row.want...)
 	}
+	// The overload that's chosen says that it hands over a list, so what the other one does isn't asked.
+	callerDataMutationRunDraftRow(test, "a list, where another overload hands over a draft",
+		callerDataMutationDraftPackage, "function added(state: TaskType[]): number { return state.push(more); }\n"+
+			"bounds.listTaking(added);", "state.push")
 	callerDataMutationRunDraftRow(test, "a list of every draft", callerDataMutationDraftPackage,
 		"all({ state: board, step: (...states) => { states[0]!.tasks.push(more); return 1; } "+
 			"});", "states[0]!.tasks.push")
@@ -495,6 +522,7 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		"in options, by its name":                             added + "named('board', board, { step: added });",
 		"where a type parameter stands for the draft":         added + "usually({ state: board, step: added });",
 		"where only another overload says what it hands over": added + "curried(added);",
+		"where two overloads take any function":               added + "bounds.twiceBound(added);",
 		"among reducers, under its name": reducer +
 			"createSlice({ name: 'board', initialState: board, reducers: { added } });",
 		"among reducers, under another one": "const added = " +
@@ -548,6 +576,9 @@ func TestAReducerPutInByItsName(test *testing.T) {
 		"where another overload hands over the state itself": added + "plainly(added);",
 		"where one of two other overloads does":              added + "mostly(added);",
 		"where nothing says what it's handed":                added + "bounded(added);",
+		"where another overload hands over nothing":          added + "bounds.orNothing(added);",
+		"where the overload takes functions of one shape":    added + "bounds.shaped(added);",
+		"where the overload doesn't say what it takes":       added + "bounds.untypedTaking(added);",
 		"to a library that hands over the state itself":      added + "answers({ state: board, step: added });",
 		"one that is wanted nowhere": "export default (state: BoardType): number => " +
 			"state.tasks.push(more);",
