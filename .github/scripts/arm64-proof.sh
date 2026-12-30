@@ -5,7 +5,7 @@
 #     arm64-proof.sh prove <run id> [--post]   on an Apple silicon Mac: proves the package that release run built, and
 #                                              with --post says so on its commit, which lets the run publish it
 #     arm64-proof.sh wait <tar>                in release.yml: waits for that word about this very file
-#     arm64-proof.sh check                     the wait's cases, each against a stand-in GitHub
+#     arm64-proof.sh check                     the cases of both, each against a stand-in GitHub and Apple
 #
 # GitHub's Apple silicon Macs run short, and a release that got none published nothing: on Dec 23, 25 of 57 asks were
 # refused. Its Intel Macs build the same package, sign it and have Apple notarize it, but can't run it, and a binary
@@ -20,6 +20,9 @@
 # and names its version, commit, Go and profile, both binaries speak one contract, and Go and Swift are each checked
 # with a planted finding. It reads the signature and Apple's notarization too. It needs gh, jq, Xcode, and the Go the
 # release is built with, first on PATH.
+#
+# A failure it posts ends the release, so it posts one only for a package that is wrong. When Apple or GitHub couldn't
+# be asked, it says so, posts nothing and exits 3, and the release goes on waiting for somebody to prove it again.
 set -euo pipefail
 
 repository=${GITHUB_REPOSITORY:-system-inc/cohere}
@@ -79,8 +82,75 @@ wait_for_proof() {
     return 1
 }
 
+# signed_here says whether a binary's own signature holds, by a Developer ID certificate. It asks nobody.
+# Replaced in check.
+signed_here() {
+    codesign --verify --strict "$1" && [[ "$(codesign -dvv "$1" 2>&1)" == *"Authority=Developer ID Application: "* ]]
+}
+
+# gatekeeper_accepts says whether this Mac takes a binary as notarized. It asks Apple, and says "rejected" both of one
+# Apple never notarized and of one it couldn't ask about. Replaced in check.
+gatekeeper_accepts() {
+    [[ "$(spctl -a -vv -t install "$1" 2>&1)" == *"source=Notarized Developer ID"* ]]
+}
+
+# ticket_answer prints what Apple's notary service says of a binary's ticket, from where Apple's own stapler reads it,
+# or nothing when it couldn't be asked. Replaced in check.
+ticket_answer() {
+    local hash
+    hash=$(codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p')
+    curl -s --fail --max-time 20 -H 'Content-Type: application/json' \
+        --data "{\"records\":[{\"recordName\":\"2/2/$hash\"}]}" \
+        https://api.apple-cloudkit.com/database/1/com.apple.gk.ticket-delivery/production/public/records/lookup || true
+}
+
+# notarization_of returns 0 for a binary that is signed and that this Mac takes as notarized, 1 for one that isn't
+# signed or that Apple still holds no ticket for at the third look, and 3 when three looks couldn't tell. Only
+# Gatekeeper's yes is a pass: Apple's record says no more than whether its refusal means anything. One look without a
+# ticket refuses nothing, since a package is proven within minutes of Apple accepting it, and its ticket can come after.
+notarization_of() {
+    local binary=$1 name attempt ticket
+    name=$(basename "$binary")
+    if ! signed_here "$binary"; then
+        echo "FAIL $name is not signed by a Developer ID certificate"
+        return 1
+    fi
+    for attempt in 1 2 3; do
+        [ "$attempt" -eq 1 ] || pause 20
+        if gatekeeper_accepts "$binary"; then
+            echo "PASS $name is signed, and notarized by Apple"
+            return 0
+        fi
+        ticket=$(ticket_answer "$binary")
+    done
+    if [[ "$ticket" == *NOT_FOUND* ]]; then
+        echo "FAIL $name is signed, and Apple holds no notarization of it"
+        return 1
+    fi
+    echo "UNKNOWN $name is signed, and this Mac couldn't learn from Apple whether it is notarized"
+    return 3
+}
+
+# fetch_commit fetches one commit of the repository into a checkout. Replaced in check.
+fetch_commit() {
+    # A connection that stands still for 30 seconds is dead, and git would wait on it for good.
+    GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=30 \
+        git -C "$1" fetch -q --depth 1 "https://github.com/$repository" "$2"
+}
+
+# fetch_patiently fetches a commit, three tries in all, and returns 3 when none finished.
+fetch_patiently() {
+    local attempt
+    for attempt in 1 2 3; do
+        [ "$attempt" -eq 1 ] || pause 10
+        ! fetch_commit "$1" "$2" || return 0
+    done
+    echo "UNKNOWN $2 couldn't be fetched from GitHub in three tries"
+    return 3
+}
+
 prove() {
-    local run=$1 post=${2:-} scripts scratch commit version tar sum package status=0
+    local run=$1 post=${2:-} scripts scratch commit version tar sum package status=0 unknown=0 answer
     if [ "$(uname -sm)" != "Darwin arm64" ]; then
         echo "this is $(uname -sm), and the package must be run on an Apple silicon Mac"
         exit 1
@@ -107,22 +177,26 @@ prove() {
     mv "$scratch/unpacked/dist/cohere-darwin-arm64" "$package"
     version=$(jq -r .version "$package/package.json")
     git init -q "$scratch/tagged"
-    git -C "$scratch/tagged" fetch -q --depth 1 "https://github.com/$repository" "$commit"
+    fetch_patiently "$scratch/tagged" "$commit" || exit 3
     git -C "$scratch/tagged" checkout -q FETCH_HEAD
 
     for binary in cohere cohere-swift; do
-        if codesign --verify --strict "$package/bin/$binary" &&
-            [[ "$(spctl -a -vv -t install "$package/bin/$binary" 2>&1)" == *"source=Notarized Developer ID"* ]]; then
-            echo "PASS $binary is signed, and notarized by Apple"
-        else
-            echo "FAIL $binary is not signed and notarized"
-            status=1
-        fi
+        answer=0
+        notarization_of "$package/bin/$binary" || answer=$?
+        case "$answer" in
+            0) ;;
+            3) unknown=1 ;;
+            *) status=1 ;;
+        esac
     done
     # With a home of its own, so nothing this Mac's user keeps stands in for what a new user has.
     HOME=$scratch/home bash "$scripts/check-installed-mac.sh" "$version" darwin-arm64 "$scratch/project" \
         "$scratch/tagged" || status=1
 
+    if [ "$status" -eq 0 ] && [ "$unknown" -ne 0 ]; then
+        echo "nothing here is wrong, and not all of it could be asked, so nothing is posted: prove it again"
+        return 3
+    fi
     if [ "$post" = --post ]; then
         local state=success
         [ "$status" -eq 0 ] || state=failure
@@ -168,12 +242,69 @@ check() {
     expect "a second proof that failed, after one that passed" 1 1 "failure\t0.2.9 $sum\nsuccess\t0.2.9 $sum\n"
     expect "a proof still being made" 0 2 "pending\t0.2.9 $sum\n" "success\t0.2.9 $sum\n"
     expect "no proof at all" 1 4 ""
+
+    # expect_notarization <case> <exit> <signed here: true or false> <looks> <Gatekeeper and Apple at each look, as
+    # yes, no:<Apple's answer>, the last one repeated>...
+    expect_notarization() {
+        local name=$1 wanted=$2 signed=$3 looks=$4 got=0
+        shift 4
+        : > "$scratch/reads"
+        (
+            answers=("$@")
+            look=""
+            pause() { :; }
+            signed_here() { "$signed"; }
+            gatekeeper_accepts() {
+                echo look >> "$scratch/reads"
+                local n
+                n=$(wc -l < "$scratch/reads")
+                [ "$n" -le "${#answers[@]}" ] || n=${#answers[@]}
+                look=${answers[$((n - 1))]}
+                [ "$look" = yes ]
+            }
+            ticket_answer() { echo "${look#no:}"; }
+            notarization_of "$scratch/cohere"
+        ) > "$scratch/log" || got=$?
+        if [ "$got" -ne "$wanted" ] || [ "$(wc -l < "$scratch/reads")" -ne "$looks" ]; then
+            echo "arm64-proof: $name exited $got after $(wc -l < "$scratch/reads") looks, want $wanted after $looks" >&2
+            failed=1
+        fi
+    }
+    expect_notarization "a notarized binary" 0 true 1 yes
+    expect_notarization "a binary with no signature of ours" 1 false 0 yes
+    expect_notarization "one Apple never notarized" 1 true 3 'no:"serverErrorCode" : "NOT_FOUND"'
+    expect_notarization "one whose ticket came after the first look" 0 true 2 'no:"serverErrorCode" : "NOT_FOUND"' yes
+    expect_notarization "one with no ticket yet when the line dropped" 3 true 3 'no:"serverErrorCode" : "NOT_FOUND"' no:
+    expect_notarization "one Apple couldn't be asked about once" 0 true 2 no: yes
+    expect_notarization "one Apple never could be asked about" 3 true 3 no:
+    expect_notarization "one with a ticket this Mac never read" 3 true 3 'no:"recordType" : "DeveloperIDTicket"'
+
+    # expect_fetch <case> <exit> <tries> <the try that finishes, or 0 for none>
+    expect_fetch() {
+        local name=$1 wanted=$2 tries=$3 finishes=$4 got=0
+        : > "$scratch/reads"
+        (
+            pause() { :; }
+            fetch_commit() {
+                echo fetch >> "$scratch/reads"
+                [ "$(wc -l < "$scratch/reads")" -eq "$finishes" ]
+            }
+            fetch_patiently "$scratch" abc
+        ) > "$scratch/log" || got=$?
+        if [ "$got" -ne "$wanted" ] || [ "$(wc -l < "$scratch/reads")" -ne "$tries" ]; then
+            echo "arm64-proof: $name exited $got after $(wc -l < "$scratch/reads") tries, want $wanted after $tries" >&2
+            failed=1
+        fi
+    }
+    expect_fetch "a fetch that finishes" 0 1 1
+    expect_fetch "a fetch that stalled once" 0 2 2
+    expect_fetch "a fetch that never finishes" 3 3 0
     rm "$scratch/tar" "$scratch/reads" "$scratch/log"
     rmdir "$scratch"
     if [ "$failed" -ne 0 ]; then
         exit 1
     fi
-    echo "arm64-proof: only a proof of the very file lets it through"
+    echo "arm64-proof: only a proof of the very file lets it through, and only a package that is wrong is refused"
 }
 
 case ${1:-} in
