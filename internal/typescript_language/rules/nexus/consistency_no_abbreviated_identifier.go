@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -477,19 +478,23 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 		if ruleContext.TypeChecker == nil {
 			return true
 		}
-		contextual := contextualTypeApartFrom(ruleContext.TypeChecker, owner)
+		place := declaredPlaceOf(ruleContext, owner)
 		// Alternatives that disagree about whose the key is leave it ours, whatever either one says alone.
-		if abbreviatedContextOwnersDisagree(ruleContext, contextual, name.Text(), owner) {
+		if abbreviatedContextOwnersDisagree(ruleContext, place, name.Text()) {
 			return true
 		}
-		if abbreviatedExternalContextKey(ruleContext, contextual, name.Text()) {
+		if slices.ContainsFunc(place.types, func(contextual *checker.Type) bool {
+			return abbreviatedExternalContextKey(ruleContext, contextual, name.Text())
+		}) {
 			return false
 		}
-		if (contextual == nil || contextual.Flags()&checker.TypeFlagsAny != 0) &&
+		if !slices.ContainsFunc(place.types, func(contextual *checker.Type) bool {
+			return contextual.Flags()&checker.TypeFlagsAny == 0
+		}) &&
 			abbreviatedUnderUnresolvedContract(ruleContext, owner) {
 			return false
 		}
-		return !abbreviatedContextDeclaresProperty(ruleContext, contextual, name.Text(), owner)
+		return !abbreviatedContextDeclaresProperty(ruleContext, place, name.Text())
 	}
 	for current := member; current != nil; current = current.Parent {
 		if current.Kind == ast.KindModuleDeclaration &&
@@ -573,28 +578,18 @@ func abbreviatedInheritedContract(
 // A contextual type may be a union whose alternatives do not share the property, read as
 // type_checking.ContextualAlternatives reads it, so `NoInfer<Value | Matcher>` offers Value's members. A named
 // declaration in any alternative still owns that spelling; a synthetic index/mapped property without a declaration of
-// this name does not. Inferred self-context is not an earlier declaration.
-func abbreviatedContextDeclaresProperty(
-	ruleContext rule.Context,
-	contextual *checker.Type,
-	name string,
-	literal *ast.Node,
-) bool {
+// this name does not, and neither does a key of the call's own literals (declaredPlace).
+func abbreviatedContextDeclaresProperty(ruleContext rule.Context, place declaredPlace, name string) bool {
 	// A missing contract has no declaration from which to infer ownership.
-	if rule.IsUnresolvedType(contextual) {
-		return true
-	}
-	for _, alternative := range type_checking.ContextualAlternatives(ruleContext.TypeChecker, contextual) {
-		if rule.IsUnresolvedType(alternative) {
+	for _, contextual := range slices.Concat(place.types, place.bounds) {
+		alternatives := type_checking.ContextualAlternatives(ruleContext.TypeChecker, contextual)
+		if rule.IsUnresolvedType(contextual) || slices.ContainsFunc(alternatives, rule.IsUnresolvedType) {
 			return true
 		}
-		symbol := ruleContext.TypeChecker.GetPropertyOfType(alternative, name)
-		if symbol == nil {
-			continue
-		}
+	}
+	for _, symbol := range place.properties(ruleContext.TypeChecker, name) {
 		for _, declaration := range symbol.Declarations() {
-			key := declaration.Name()
-			if abbreviatedPropertyMember(key) == declaration && declaration.Parent != literal {
+			if abbreviatedPropertyMember(declaration.Name()) == declaration && place.isDeclaration(declaration) {
 				return true
 			}
 		}
@@ -608,50 +603,29 @@ func abbreviatedContextDeclaresProperty(
 // decides whether its spelling is ours, so the key fails closed and is judged as the literal's own rather than left to
 // either. An intersection is one alternative, its members combined into one property, owned outside when any member's
 // declaration is, as abbreviatedCombinedContract reads a type that restates a contract's member. An alternative the
-// checker couldn't resolve gives no owner, and neither does a property only literal itself declares, as the
-// checker's inference from the literal does: a tuple a callback returns, `[row.tags, { at: row.seenAt }]`, is
-// contextually typed by the union of its own elements' types, so its key `at` meets the literal's own property beside
-// lib's `Array.prototype.at`, and the literal is no owner of its own key. A primitive element, `[row.id, ...]`, offers
-// nothing at all, since ContextualUnionAlternatives drops a primitive.
-func abbreviatedContextOwnersDisagree(
-	ruleContext rule.Context,
-	contextual *checker.Type,
-	name string,
-	literal *ast.Node,
-) bool {
+// checker couldn't resolve gives no owner, and neither does a property only the call's own literals declare
+// (declaredPlace). A primitive offers nothing at all, since ContextualUnionAlternatives drops it.
+func abbreviatedContextOwnersDisagree(ruleContext rule.Context, place declaredPlace, name string) bool {
 	outside := false
 	ours := false
-	for _, alternative := range type_checking.ContextualUnionAlternatives(ruleContext.TypeChecker, contextual) {
-		if rule.IsUnresolvedType(alternative) {
-			continue
-		}
-		symbol := ruleContext.TypeChecker.GetPropertyOfType(alternative, name)
-		if symbol == nil || abbreviatedDeclaredOnlyBy(symbol, literal) {
-			continue
-		}
-		if rule.IsDeclaredByAContract(ruleContext.Program, symbol) ||
-			abbreviatedExternalContextKey(ruleContext, alternative, name) {
-			outside = true
-		} else {
-			ours = true
+	for _, contextual := range place.types {
+		for _, alternative := range type_checking.ContextualUnionAlternatives(ruleContext.TypeChecker, contextual) {
+			if rule.IsUnresolvedType(alternative) {
+				continue
+			}
+			symbol := ruleContext.TypeChecker.GetPropertyOfType(alternative, name)
+			if !place.isGiven(symbol) {
+				continue
+			}
+			if rule.IsDeclaredByAContract(ruleContext.Program, symbol) ||
+				abbreviatedExternalContextKey(ruleContext, alternative, name) {
+				outside = true
+			} else {
+				ours = true
+			}
 		}
 	}
 	return outside && ours
-}
-
-// abbreviatedDeclaredOnlyBy reports a property every declaration of which is a member of literal, as a property the
-// checker infers from the literal itself is, which no earlier declaration gives.
-func abbreviatedDeclaredOnlyBy(symbol *ast.Symbol, literal *ast.Node) bool {
-	declarations := symbol.Declarations()
-	if len(declarations) == 0 {
-		return false
-	}
-	for _, declaration := range declarations {
-		if declaration.Parent != literal {
-			return false
-		}
-	}
-	return true
 }
 
 // abbreviatedUnderUnresolvedContract reports whether literal, an object literal with no contextual type or only
@@ -685,9 +659,8 @@ func abbreviatedUnderUnresolvedContract(ruleContext rule.Context, literal *ast.N
 				}
 				outer = parent.Parent
 			}
-			contextual := contextualTypeApartFrom(ruleContext.TypeChecker, outer)
-			if contextual != nil {
-				return rule.IsUnresolvedType(contextual)
+			if place := declaredPlaceOf(ruleContext, outer); len(place.types) != 0 {
+				return slices.ContainsFunc(place.types, rule.IsUnresolvedType)
 			}
 			current = outer
 		case ast.KindCallExpression, ast.KindNewExpression:
