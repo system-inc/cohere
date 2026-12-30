@@ -167,7 +167,11 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 	if isMarked {
 		byteOrderMark = rule.ByteOrderMarkUtf8
 	}
-	sourceFile := parsedAsProgram(fileName, contents)
+	sensitivity := tspath.CaseSensitive
+	if asked.graph.Program != nil && !asked.graph.Program.UseCaseSensitiveFileNames() {
+		sensitivity = tspath.CaseInsensitive
+	}
+	sourceFile := parsedUnderKey(fileName, contents, sensitivity)
 	if sourceFile == nil {
 		return nil, fmt.Errorf("re-parsing %s produced nothing", fileName)
 	}
@@ -291,8 +295,16 @@ func (asked *relinter) proposals(fileName string, contents string) ([]edit.Propo
 	return edit.ProposalsFrom(diagnostics), nil
 }
 
-// parsedAsProgram parses what a file would hold as the program would, without its byte order mark.
+// parsedAsProgram parses what a file would hold as the program would, without its byte order mark. Its key is its name
+// as it's written, so it's no file to ask the program about (parsedUnderKey).
 func parsedAsProgram(fileName string, contents string) *ast.SourceFile {
+	return parsedUnderKey(fileName, contents, tspath.CaseSensitive)
+}
+
+// parsedUnderKey is parsedAsProgram with the key a program holds the file by, which is in lowercase where the disk
+// takes two spellings of a name for one, as sensitivity says. The program answers where a file's imports lead, and
+// what module format it has, by that key.
+func parsedUnderKey(fileName string, contents string, sensitivity tspath.CaseSensitivity) *ast.SourceFile {
 	text, _ := rule.CutByteOrderMark(contents)
 	rooted := fileName
 	if !tspath.IsRootedDiskPath(rooted) {
@@ -304,7 +316,7 @@ func parsedAsProgram(fileName string, contents string) *ast.SourceFile {
 	// (#6mhafvb). Unknown, which the bare name gives, is a parser panic.
 	return parser.ParseSourceFile(ast.SourceFileParseOptions{
 		FileName: tspath.RootedFilePath(rooted),
-		PathKey:  tspath.PathKey(rooted),
+		PathKey:  sensitivity.PathKey(tspath.RootedPath(rooted)),
 	}, text, core.GetScriptKindFromFileName(tspath.RootedFilePath(source_name.TreatedAs(rooted))))
 }
 

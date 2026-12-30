@@ -3,6 +3,7 @@ package rule
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
@@ -94,6 +95,21 @@ func (view *programView) ResolveModule(file ast.HasFileName, specifier *ast.Stri
 		view.require(ReadsModuleResolution, "ResolveModule")
 	}
 	resolved := view.program.GetResolvedModuleFromModuleSpecifier(file, specifier)
+	if resolved == nil && view.isOwnImport(file, specifier) {
+		// Asked as the program asked for the file's other imports, by its module format and its project reference. It
+		// reads the disk through the program, so what it finds and doesn't is on the run's record of its inputs. The
+		// error is always nil in the compiler's own resolver, whose failed lookup answers an unresolved module.
+		var resolveError error
+		resolved, _, resolveError = compiler.ProgramNewResolver(view.program).ResolveModuleName(
+			specifier.Text(),
+			file.FileName(),
+			view.program.GetModeForUsageLocation(file, specifier),
+			view.program.GetRedirectForResolution(file),
+		)
+		if resolveError != nil {
+			return ResolvedModule{}
+		}
+	}
 	if resolved == nil || !resolved.IsResolved() {
 		return ResolvedModule{}
 	}
@@ -102,6 +118,14 @@ func (view *programView) ResolveModule(file ast.HasFileName, specifier *ast.Stri
 		IsExternalLibraryImport: resolved.IsExternalLibraryImport,
 		PackageName:             resolved.PackageId.Name,
 	}
+}
+
+// isOwnImport is whether specifier is an import of the rule's own file. The program looks up every import of its files,
+// so one it has no answer for is in a text that was parsed again, and a fix wrote its module's name. The name in a
+// `require` call of a TypeScript file is no import, and leads nowhere in any program.
+func (view *programView) isOwnImport(file ast.HasFileName, specifier *ast.StringLiteralLike) bool {
+	return view.sourceFile != nil && file == ast.HasFileName(view.sourceFile) && specifier.Text() != "" &&
+		slices.Contains(view.sourceFile.Imports(), specifier) && !ast.IsSourcePhaseImport(specifier.Parent)
 }
 
 func (view *programView) ResolveModuleNameInPlaceOf(

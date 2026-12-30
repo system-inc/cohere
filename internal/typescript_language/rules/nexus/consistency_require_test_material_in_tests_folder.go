@@ -129,7 +129,8 @@ var consistencyRequireFakeInTestsFolderText = policy.MessageOf(
 // so neither message carries a fix.
 //
 // The verdict is a fact about the whole program, built once per run (test_material_folders.go), and each test's reaches
-// are kept from it, so a test's walk only looks them up. It reads every file's imports and their resolutions, this
+// are kept from it, so a test's walk only looks them up. A test a fix has rewritten has its reaches found again, in the
+// new text. It reads every file's imports and their resolutions, this
 // file's among them, and the files of the folders it judges through the program's file system, which is
 // ReadsModuleResolution and ReadsOtherFiles; its fingerprint names the reported folders and files relative to the
 // run's directory, which is ReadsCompilerOptions. A test's verdict is its own reaches, from its bytes and its own
@@ -218,8 +219,14 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 				}),
 			}
 		}
+		reaches := folders.reaches[fileName]
+		if ruleContext.Program.GetSourceFile(fileName) != ruleContext.SourceFile {
+			// A fix has rewritten the file, so the reaches kept from the program sit where its text was before.
+			reaches = testMaterialReachesOf(strings.TrimSuffix(projectRoot, "/"), ruleContext.SourceFile,
+				testMaterialImportReachesOf(ruleContext.Program, ruleContext.SourceFile))
+		}
 		reported := map[string]bool{}
-		for _, reach := range folders.reaches[fileName] {
+		for _, reach := range reaches {
 			folder, inside := folders.folderOf(reach.target)
 			if !inside || reported[folder] {
 				continue
