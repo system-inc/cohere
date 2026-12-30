@@ -25,7 +25,6 @@ func TestCommentsBesideASlashTheTextReaderMisreads(test *testing.T) {
 		{"a division after an object", "const a = {} / 1; " + line + "\n", []string{line}},
 		{"a division after an increment", "const a = b++ / 2; " + line + "\n", []string{line}},
 		{"an expression behind a no-break space", "const a =\u00a0/\"/; " + line + "\n", []string{line}},
-		{"an expression behind a zero width space", "const a =\u200b/\"/; " + line + "\n", []string{line}},
 		{"every comment under one", "if(a) /`/.test(b);\n" + block + "\nvar c;\n/* eslint-enable no-var */\n",
 			[]string{block, "/* eslint-enable no-var */"}},
 

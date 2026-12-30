@@ -53,6 +53,7 @@ type ExtendedConfigCacheEntry = tsoptions.ExtendedConfigCacheEntry
 
 var ForEachCompilerOptionAffectingBuildInfo = tsoptions.ForEachCompilerOptionAffectingBuildInfo
 var GetCallbackForFindingPropertyAssignmentByValue = tsoptions.GetCallbackForFindingPropertyAssignmentByValue
+var GetContentMapperDiagnosticLocation = tsoptions.GetContentMapperDiagnosticLocation
 var GetContentMapperOptionDiagnosticLocation = tsoptions.GetContentMapperOptionDiagnosticLocation
 var GetDefaultLibFileName = tsoptions.GetDefaultLibFileName
 var GetLibFileName = tsoptions.GetLibFileName

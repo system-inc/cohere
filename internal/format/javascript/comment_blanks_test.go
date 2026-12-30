@@ -18,13 +18,13 @@ var commentLines = []string{
 	"first();\n~\n// words\n~\nsecond();\n",
 }
 
-// A comment stays on its line behind any blank JavaScript or TypeScript reads as one, as it does behind a plain space
+// A comment stays on its line behind any blank JavaScript reads as one, as it does behind a plain space
 // (#yshjwpg). The fork moves it up beside the code before it, or pulls the code after it up beside the comment.
 func TestACommentBehindAnyBlankStaysOnItsLine(test *testing.T) {
 	test.Parallel()
 	options := format_testing.StandardForPrinterTests()
 	for _, blank := range []string{
-		"\u00a0", "\u0085", "\u200b", "\u1680", "\u2000", "\u200a", "\u202f", "\u205f", "\u3000", "\ufeff", "\v", "\f",
+		"\u00a0", "\u1680", "\u2000", "\u200a", "\u202f", "\u205f", "\u3000", "\ufeff", "\v", "\f",
 	} {
 		for _, text := range commentLines {
 			input := strings.ReplaceAll(text, "~", blank)

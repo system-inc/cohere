@@ -1014,12 +1014,12 @@ func (walker *Walker) writeTypesOf(part Pair, sourceProperty *ast.Symbol, proper
 
 /*
  * inContextOf is two signatures as tsc relates them (compareSignaturesRelated, #bbtfx99): a source with type
- * parameters of its own is instantiated in the context of the target's canonical signature, its type arguments
- * inferred from the target's parameters and return. Each signature's parts are otherwise in its own type
- * parameters, and pairing them as they stand paired one `T` with an unrelated other: Promise's
- * `then<TResult1, TResult2>` seen under two promises was thousands of findings on the consumers, the shape #53w68gt
- * measured for `clone<T>`, and a generic function's `Promise<RowType[]>` reached `then` with two unrelated
- * `RowType`s. A target alone with type parameters is compared as it stands, as tsc compares it.
+ * parameters of its own is instantiated in the context of the target, its type arguments inferred from the target's
+ * parameters and return. Each signature's parts are otherwise in its own type parameters, and pairing them as they
+ * stand paired one `T` with an unrelated other: Promise's `then<TResult1, TResult2>` seen under two promises was
+ * thousands of findings on the consumers, the shape #53w68gt measured for `clone<T>`, and a generic function's
+ * `Promise<RowType[]>` reached `then` with two unrelated `RowType`s. A target alone with type parameters is compared as
+ * it stands, as tsc compares it.
  *
  * One declared function seen under two types is matched to itself instead, type parameter for type parameter
  * (matchedTo), wherever its bounds hold or the walk is offered those that fail, which then come with it to be judged.
@@ -1036,15 +1036,14 @@ func (walker *Walker) inContextOf(
 	if matched, bounds := walker.matchedTo(source, target); matched != nil {
 		return matched, target, bounds
 	}
-	canonicalTarget := checker.CheckerGetCanonicalSignature(walker.typeChecker, target)
 	// No inference context and no comparer, as tsc's relater passes: the comparer is then assignability.
 	return checker.CheckerInstantiateSignatureInContextOf(
 		walker.typeChecker,
 		source,
-		canonicalTarget,
+		target,
 		nil,
 		nil,
-	), canonicalTarget, nil
+	), target, nil
 }
 
 // failedBound is a type parameter two views of one function share, whose bound in the target isn't assignable to its

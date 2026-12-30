@@ -43,10 +43,10 @@ type ExtraShim struct {
 	// and fails at the caller. Before landing a sync, find each name on the new pin
 	// (`git grep '^func (c \*Checker) <name>('`) and read its callers if the signature moved. The
 	// newest, for lint's adamic rules: getNonMissingTypeOfSymbol (#sp4xwtj), instantiateType and
-	// newTypeMapper (#ncheh9w), getCanonicalSignature and instantiateSignatureInContextOf (#bbtfx99), each
-	// checked on d92d9bfee, and getSignatureInstantiation (#v3jnc6w) and getPermissiveInstantiation (#nxbvnaz), checked
-	// on 4c947079567. A sync that moves the pin also runs the stage 0 probe again over adamic/no-type-predicate's
-	// fixtures, whose verdicts testdata/no_type_predicate/stage0.md holds at the commit it names.
+	// newTypeMapper (#ncheh9w), instantiateSignatureInContextOf (#bbtfx99), getSignatureInstantiation
+	// (#v3jnc6w) and getPermissiveInstantiation (#nxbvnaz). A sync that moves the pin also runs the stage 0
+	// probe again over adamic/no-type-predicate's fixtures, whose verdicts
+	// testdata/no_type_predicate/stage0.md holds at the commit it names.
 	ExtraFunctions []string
 	ExtraMethods   map[string]([]string)
 

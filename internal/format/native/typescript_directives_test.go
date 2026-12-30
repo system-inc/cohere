@@ -25,8 +25,8 @@ var freedDirectives = []struct {
 		"@ts-ignore", 1, 1},
 	{"a line that holds only a no-break space", "// @ts-ignore\n\u00a0\nexport const a: number = 'a';\n",
 		"@ts-ignore", 1, 1},
-	{"a zero width space before a line comment",
-		"// @ts-expect-error: soon\n\u200b// words\nexport const a: number = 'a';\n", "@ts-expect-error", 1, 1},
+	{"an ideographic space before a line comment",
+		"// @ts-expect-error: soon\n\u3000// words\nexport const a: number = 'a';\n", "@ts-expect-error", 1, 1},
 	{"the second directive of two", "// @ts-ignore\nfirst('a');\nif(a) {\n    // @ts-ignore\n    \u00a0// words\n" +
 		"    second('b');\n}\n", "@ts-ignore", 4, 5},
 	{"two block comments on one line of arguments",
