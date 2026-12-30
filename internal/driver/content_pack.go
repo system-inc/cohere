@@ -22,7 +22,7 @@ func openContentPack(invocation *cohereInvocation, root string) *program.Content
 	}
 	// Created before anything is read, for the reason prepareCacheDirectory gives.
 	prepareCacheDirectory(invocation, root)
-	pack, openContentPackError := program.OpenContentPack(invocation.cacheDirectory(root))
+	pack, openContentPackError := program.OpenContentPack(invocation.cacheDirectory(root), program.NewPathAnchor(root))
 	if openContentPackError != nil {
 		// A fact about this invocation, never about the tree, so a replay never says it again.
 		printInvocation(

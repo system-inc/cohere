@@ -185,7 +185,7 @@ func TestNothingIsKeptOfAPathThatLedElsewhere(test *testing.T) {
 			tree := newRepointedTree(test)
 			moved.before(test, tree)
 			readSince := tree.clock(test)
-			pack, openError := OpenContentPack(tree.path("cache"))
+			pack, openError := OpenContentPack(tree.path("cache"), PathAnchor{})
 			if openError != nil {
 				test.Fatal(openError)
 			}
@@ -220,7 +220,7 @@ func TestNothingIsKeptOfAPathThatLedElsewhere(test *testing.T) {
 			if saveError := pack.Save(); saveError != nil {
 				test.Fatal(saveError)
 			}
-			kept, reopenError := OpenContentPack(tree.path("cache"))
+			kept, reopenError := OpenContentPack(tree.path("cache"), PathAnchor{})
 			if reopenError != nil {
 				test.Fatal(reopenError)
 			}
