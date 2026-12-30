@@ -37,6 +37,9 @@ var tsDecisionsAllowed = map[string]string{
 	// one names its `.a`.
 	"internal/settings/settings_file/detection.go: .ts": "the extensions an extensionless import of a library's module is tried with, as module resolution tries them",
 
+	// What Node loads by itself, which strips types from these endings alone and refuses any it doesn't know.
+	"internal/typescript_language/rules/nexus/nexus_file_before_loader.go: .ts": "the endings Node resolves in an import with no loader, and Node loads no `.a` file",
+
 	// One file, by its name in our trees: a pinned file is that file, never an Adamic one.
 	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /BaseError.ts":        "Base's own BaseError.ts",
 	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /CreateBaseErrors.ts": "Base's own CreateBaseErrors.ts",

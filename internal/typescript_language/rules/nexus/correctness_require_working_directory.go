@@ -113,6 +113,9 @@ var (
 // aliases resolve (Next issue 74140) and before any environment is entered, so nexus's Process can't be reached there,
 // and the machine's own process is the one it runs in. The closure is read from the program, so its members' paths
 // join the program fingerprint.
+//
+// Nor is a file of nexus's own that Node loads before the loader that resolves aliases (isNexusFileBeforeLoader), as
+// the runtime that installs that loader is: nexus's Process is reached through an alias, so it can't be imported there.
 var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-working-directory",
 
@@ -145,8 +148,9 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 				workingDirectoryCapabilityModule,
 				workingDirectoryCapabilityName,
 			),
-			isLoadedByConfiguration: func() bool {
-				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile)
+			isLoadedBeforeNexus: func() bool {
+				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile) ||
+					isNexusFileBeforeLoader(ruleContext.Program, ruleContext.SourceFile)
 			},
 		}
 		return rule.Listeners{

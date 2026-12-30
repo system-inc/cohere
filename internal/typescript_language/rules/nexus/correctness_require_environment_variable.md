@@ -51,6 +51,14 @@ reached there and the machine's own variables are the ones it runs with, so a co
 build settings from `process.env`. The closure is read from the program, never from a list of file names.
 A file next.config imports for types alone, or names through an alias, isn't loaded there and is judged.
 
+## Files of nexus's that Node loads first
+
+A file of nexus's own that runs before the loader that resolves aliases is never judged, as the runtime that installs
+that loader is, since `EnvironmentVariables` is reached through an alias. It is told by how it imports: it names at
+least one of nexus's files by a relative path with its ending, `'./TestFileSeals.ts'`, the one form Node finds by
+itself, and it imports no value through an alias. A file that imports nothing is judged, and so is a project's own file
+whatever its imports look like, since it runs under nexus.
+
 ## Names the build writes in
 
 A bundler replaces some reads with literals as it builds. For those, the exact spelling `process.env.NAME` is what

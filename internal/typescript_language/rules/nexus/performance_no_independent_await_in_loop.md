@@ -76,6 +76,12 @@ two members.
 The finding spans the loop header, so `// cohere-disable-next-line
 nexus/performance-no-independent-await-in-loop -- <why it is sequential>` goes above the loop.
 
+## Test files
+
+No loop in test material is judged: a `.Test` name before a script extension, a scenes file, or any file under a
+folder named `tests` below the project root. In a test one after another is nearly always meant, for a clock every
+round moves, a store every round writes, or a failure that names its round, and the code shows none of it.
+
 ## Why this exists
 
 Upstream `no-await-in-loop` reports hundreds of sites on a large project, and roughly three quarters

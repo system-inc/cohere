@@ -46,15 +46,16 @@ var environmentVariableWriters = map[string]map[string]bool{
 }
 
 // environmentVariableCapabilityJudgment is one file's state: nexus's EnvironmentVariables, read of the program on the
-// first use of a `process`-shaped name's `env`, since most files have none, and whether next.config loads the file,
-// asked on its first reach.
+// first use of a `process`-shaped name's `env`, since most files have none, and whether the file is loaded before
+// nexus can be, asked on its first reach.
 type environmentVariableCapabilityJudgment struct {
 	capability *capabilityJudgment
-	// isLoadedByConfiguration asks whether next.config loads the file, the rule's own read of its program, and
-	// configurationRead and loadedByConfiguration are whether it was asked yet and its answer.
-	isLoadedByConfiguration func() bool
-	configurationRead       bool
-	loadedByConfiguration   bool
+	// isLoadedBeforeNexus asks whether the file is loaded where nothing of nexus's can be imported yet, by next.config
+	// or before the loader that resolves aliases, the rule's own read of its program, and loadedBeforeRead and
+	// loadedBeforeNexus are whether it was asked yet and its answer.
+	isLoadedBeforeNexus func() bool
+	loadedBeforeRead    bool
+	loadedBeforeNexus   bool
 	// buildInlinedNames are the names the project's build replaces with literals, from the rule's option.
 	buildInlinedNames []string
 	// program is the rule's own, asked whether it is a Next program, its file list a read beyond the file.
@@ -76,8 +77,8 @@ type environmentVariableCapabilityJudgment struct {
 }
 
 // checkPropertyAccess reports a use of `process.env`: one variable read, assigned or deleted through it, or the whole
-// object used. In a file next.config loads it reports nothing, asked here, before any reach is judged, so a declined
-// file records none of the notes a reach's missing fix would.
+// object used. In a file loaded before nexus can be it reports nothing, asked here, before any reach is judged, so a
+// declined file records none of the notes a reach's missing fix would.
 func (judgment *environmentVariableCapabilityJudgment) checkPropertyAccess(node *ast.Node) {
 	name := node.Name()
 	if name == nil || name.Kind != ast.KindIdentifier || name.Text() != "env" {
@@ -86,11 +87,11 @@ func (judgment *environmentVariableCapabilityJudgment) checkPropertyAccess(node 
 	if !judgment.capability.isGlobal(ast.SkipParentheses(node.Expression()), environmentVariableGlobal) {
 		return
 	}
-	if !judgment.configurationRead {
-		judgment.loadedByConfiguration = judgment.isLoadedByConfiguration()
-		judgment.configurationRead = true
+	if !judgment.loadedBeforeRead {
+		judgment.loadedBeforeNexus = judgment.isLoadedBeforeNexus()
+		judgment.loadedBeforeRead = true
 	}
-	if judgment.loadedByConfiguration {
+	if judgment.loadedBeforeNexus {
 		return
 	}
 	holder := ast.WalkUpParenthesizedExpressions(node.Parent)

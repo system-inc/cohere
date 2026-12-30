@@ -171,6 +171,10 @@ var (
 // aliases resolve (Next issue 74140) and before any environment is entered, so nexus's EnvironmentVariables can't be
 // reached there, and the machine's own variables are the ones it runs with. The closure is read from the program, so
 // its members' paths join the program fingerprint.
+//
+// Nor is a file of nexus's own that Node loads before the loader that resolves aliases (isNexusFileBeforeLoader), as
+// the runtime that installs that loader is: nexus's EnvironmentVariables is reached through an alias, so it can't be
+// imported there.
 var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironmentVariableOptions]{
 	Name: "nexus/correctness-require-environment-variable",
 
@@ -211,8 +215,9 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 				environmentVariableCapabilityModule,
 				environmentVariableCapabilityName,
 			),
-			isLoadedByConfiguration: func() bool {
-				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile)
+			isLoadedBeforeNexus: func() bool {
+				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile) ||
+					isNexusFileBeforeLoader(ruleContext.Program, ruleContext.SourceFile)
 			},
 		}
 		return rule.Listeners{

@@ -2908,6 +2908,11 @@
                             "package": "@types/react",
                             "version": "19.3.4",
                             "declaration": "React.FunctionComponent.displayName"
+                        },
+                        {
+                            "package": "@types/react",
+                            "version": "19.3.4",
+                            "declaration": "React.UntrackedReactPromise.status"
                         }
                     ]
                 }
@@ -3143,7 +3148,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 190,
+            "written": 192,
             "consumers": [
                 {
                     "chain": "the Structure chain",
