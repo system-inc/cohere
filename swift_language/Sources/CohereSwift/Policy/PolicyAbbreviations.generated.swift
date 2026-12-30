@@ -49,6 +49,7 @@ enum PolicyAbbreviations {
                 {
                     "abbreviation": "ref",
                     "expansions": ["reference"],
+                    "reason": "Referee is sport's own meaning, so it stays out, as `val`'s validation does: none of 2,180 names (#km58hdb).",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -126,6 +127,7 @@ enum PolicyAbbreviations {
                 {
                     "abbreviation": "val",
                     "expansions": ["value"],
+                    "reason": "Validation is machine learning's own meaning, so it stays out: a search of the 1,012 names holding the word in 505 public Go modules found none that means it (#km58hdb).",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -134,6 +136,7 @@ enum PolicyAbbreviations {
                 {
                     "abbreviation": "arr",
                     "expansions": ["array"],
+                    "reason": "Arrival is travel's own meaning, so it stays out, as `val`'s validation does: none of 93 names (#km58hdb).",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -229,14 +232,16 @@ enum PolicyAbbreviations {
                 },
                 {
                     "abbreviation": "db",
-                    "expansions": ["database"],
+                    "expansions": ["database", "decibels"],
+                    "reason": "A database, or a level in decibels, as Google's text-to-speech `VolumeGainDb` and a radio link's `pathLossDb` hold it (#km58hdb).",
                     "whole": { "style": "plain" },
                     "prefix": { "phase": "early" },
                     "segment": {}
                 },
                 {
                     "abbreviation": "tx",
-                    "expansions": ["transaction"],
+                    "expansions": ["transaction", "transmit"],
+                    "reason": "A transaction, or a link's transmit side, as a network interface's `TxPackets` and `TxErrors` hold it (#km58hdb).",
                     "whole": { "style": "plain" },
                     "prefix": { "phase": "early" },
                     "segment": {}
@@ -252,7 +257,8 @@ enum PolicyAbbreviations {
                 },
                 {
                     "abbreviation": "cur",
-                    "expansions": ["current"],
+                    "expansions": ["current", "cursor"],
+                    "reason": "The current one, or a cursor, as `cur inspector.Cursor` is throughout Go's own tools (#km58hdb). Currency is payments' own: a search of the 250 names holding `cur` in 505 public Go modules found none that means it.",
                     "whole": { "style": "plain" },
                     "prefix": { "phase": "early" },
                     "segment": {}
@@ -316,7 +322,8 @@ enum PolicyAbbreviations {
                 },
                 {
                     "abbreviation": "dst",
-                    "expansions": ["destination"],
+                    "expansions": ["destination", "daylightSavingTime"],
+                    "reason": "Where something is copied or sent, or daylight saving time, as `isDst` and `dstOffset` hold it (#km58hdb).",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
@@ -406,8 +413,8 @@ enum PolicyAbbreviations {
                 },
                 {
                     "abbreviation": "succ",
-                    "expansions": ["successor"],
-                    "reason": "The census found it naming a block's successor in all of its findings. `Success` and `Succeed` never read as it.",
+                    "expansions": ["successor", "success"],
+                    "reason": "A block's successor, in all of a first census's findings, or success, as in `succ, ok := failure.(succeededError)`, in 2 of the 14 public Go modules that use the word (#km58hdb). `Success` and `Succeed` never read as it.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
@@ -607,8 +614,8 @@ enum PolicyAbbreviations {
                 },
                 {
                     "abbreviation": "min",
-                    "expansions": ["minimum"],
-                    "reason": "Its segment form (#p8vappq) judges `Min` between two words, as `getMinAgeInMilliseconds` holds it, which the whole name, the prefix and the suffix never reached. It needs a word boundary after it, so `Minute`, `Minimum`, `Mint` and `Admin` never read as it. It sits after `sync`, with `max`, so a name holding an earlier segment word as well, `MinLen`, still reports that word.",
+                    "expansions": ["minimum", "minutes"],
+                    "reason": "Its segment form (#p8vappq) judges `Min` between two words, as `getMinAgeInMilliseconds` holds it, which the whole name, the prefix and the suffix never reached. It needs a word boundary after it, so `Minute`, `Minimum`, `Mint` and `Admin` never read as it. It sits after `sync`, with `max`, so a name holding an earlier segment word as well, `MinLen`, still reports that word. It means a minimum or minutes (#km58hdb): Go's own `hour, min, sec := t.Clock()` reads minutes, as `cookMin` and `etaMin` do.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -773,6 +780,66 @@ enum PolicyAbbreviations {
                 {
                     "segment": "InnoDb",
                     "reason": "MySQL's storage engine, a proper noun. The `Db` in it stands in for nothing, and `InnoDatabase` names a thing that does not exist. Matched as a segment because it appears inside longer names like `InnoDbMaximumIndexKeyBytes`."
+                },
+                {
+                    "segment": "innoDb",
+                    "reason": "`InnoDb` spelled as a name's first word, `innoDbLimit` (#km58hdb)."
+                },
+                {
+                    "segment": "MongoDb",
+                    "reason": "The product MongoDB, a proper noun as `InnoDb` is (#km58hdb). `LevelDb` and `DocumentDb` are no entries: the first is a level in decibels too, and the second any database of documents, so both are asked about."
+                },
+                {
+                    "segment": "mongoDb",
+                    "reason": "`MongoDb` spelled as a name's first word (#km58hdb)."
+                },
+                {
+                    "segment": "DynamoDb",
+                    "reason": "The product DynamoDB, a proper noun as `InnoDb` is (#km58hdb)."
+                },
+                {
+                    "segment": "dynamoDb",
+                    "reason": "`DynamoDb` spelled as a name's first word (#km58hdb)."
+                },
+                {
+                    "segment": "RocksDb",
+                    "reason": "The product RocksDB, a proper noun as `InnoDb` is (#km58hdb)."
+                },
+                {
+                    "segment": "rocksDb",
+                    "reason": "`RocksDb` spelled as a name's first word (#km58hdb)."
+                },
+                {
+                    "segment": "MariaDb",
+                    "reason": "The product MariaDB, a proper noun as `InnoDb` is (#km58hdb)."
+                },
+                {
+                    "segment": "mariaDb",
+                    "reason": "`MariaDb` spelled as a name's first word (#km58hdb)."
+                },
+                {
+                    "segment": "CouchDb",
+                    "reason": "The product CouchDB, a proper noun as `InnoDb` is (#km58hdb)."
+                },
+                {
+                    "segment": "couchDb",
+                    "reason": "`CouchDb` spelled as a name's first word (#km58hdb)."
+                },
+                {
+                    "segment": "DuckDb",
+                    "reason": "The product DuckDB, a proper noun as `InnoDb` is (#km58hdb)."
+                },
+                {
+                    "segment": "duckDb",
+                    "reason": "`DuckDb` spelled as a name's first word (#km58hdb)."
+                },
+                {
+                    "segment": "IndexedDb",
+                    "reason": "The browser's IndexedDB, a proper noun as `InnoDb` is (#km58hdb)."
+                },
+                {
+                    "segment": "indexedDb",
+                    "reason": "`IndexedDb` spelled as a name's first word (#km58hdb)."
                 },
                 {
                     "segment": "oAuth",

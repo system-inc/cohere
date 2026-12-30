@@ -99,10 +99,12 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 			"auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
 			"certs", "cert", "temps", "temp", "ints", "int", "sig", "ext", "avg", "btn",
 		}},
-		// The two proper nouns, then the platform's whole names that hold `int` (#hgf0d5c).
+		// The proper nouns, each database product in both spellings (#km58hdb), then the platform's whole names that
+		// hold `int` (#hgf0d5c).
 		{"allowed segment", vocabulary.AllowedSegments, []string{
-			"InnoDb", "oAuth", "BigInt", "bigInt", "Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt",
-			"ToInt32", "toInt32",
+			"InnoDb", "innoDb", "MongoDb", "mongoDb", "DynamoDb", "dynamoDb", "RocksDb", "rocksDb", "MariaDb",
+			"mariaDb", "CouchDb", "couchDb", "DuckDb", "duckDb", "IndexedDb", "indexedDb", "oAuth", "BigInt", "bigInt",
+			"Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt", "ToInt32", "toInt32",
 		}},
 	}
 	for _, testCase := range cases {
@@ -347,7 +349,7 @@ func TestAbbreviationVocabularyOrderIsObservableWhereItMatters(test *testing.T) 
 	}{
 		{"themeVarsVar", "abbreviatedWordSegment", `abbreviates "Vars".`},
 		{"timeoutMsRef", "millisecondSuffix", `Use "timeoutInMillisecondsRef"`},
-		{"dbVal", "abbreviatedIdentifier", `Use "databaseVal".`},
+		{"dbVal", "abbreviatedIdentifier", `Use "databaseVal" or "decibelsVal", whichever it means.`},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
