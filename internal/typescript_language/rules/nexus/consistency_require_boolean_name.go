@@ -109,6 +109,8 @@ const (
 //
 //	valid:   interface PanelStateInterface { hasItems: boolean; canEdit?: boolean }
 //	valid:   interface PostInterface { allowsVotes: boolean; requiresMembership: boolean }
+//	valid:   interface RouteInterface { changesCurrentIdentity: boolean }   (it says what it changes)
+//	invalid: interface DraftInterface { changesPending: boolean }           (the changes are a thing here)
 //	valid:   interface CopyOptionsInterface { recursive: boolean }
 //	valid:   interface PanelProperties { showHeader?: boolean }   (what a component is told to do)
 //	invalid: interface PanelProperties { open: boolean; onOpenChange(open: boolean): void }
@@ -137,7 +139,9 @@ const (
 // key of an object literal nothing types are state, and open with is, has or can as a whole word, read by the house's
 // word split (file_name_words.WordsOf), so `isolated`, `hash` and `cancel` are no questions. State may open with
 // allows, owns or requires too, with another word after it, `ownsFile`, and wherever this says a question, either will
-// do. A member of a type whose own declared name ends in Options or Settings, before its role suffix, is an option, and
+// do. It may open with changes as well where what it changes follows, `changesCurrentIdentity` (saysWhatItChanges).
+// An option's name is never read for that word, since `changesSummary` in a bag may mean the summary of the changes.
+// A member of a type whose own declared name ends in Options or Settings, before its role suffix, is an option, and
 // so is a member of a parameter's inline object type; either opens with none of the six. The type's own declaration is
 // read, climbing only through type syntax as rule.IsInExternalContractType climbs, so a type literal nested in a bag's
 // member is the bag's, and an alias naming a bag's type makes nothing a bag. A lone parameter may be plain or a
@@ -527,12 +531,26 @@ func booleanNameFinding(name string, kind booleanKind) (booleanFinding, bool) {
 	first := strings.ToLower(words[0])
 	opensAsState := booleanQuestionWords[first] || (len(words) > 1 && booleanStateVerbs[first])
 	switch {
-	case kind == booleanState && !opensAsState:
+	case kind == booleanState && !opensAsState && !saysWhatItChanges(words):
 		return booleanFinding{text: booleanStateQuestionText}, true
 	case kind == booleanOption && opensAsState:
 		return booleanFinding{text: booleanOptionPlainText, word: first}, true
 	}
 	return booleanFinding{}, false
+}
+
+// saysWhatItChanges reports a name that opens with the verb changes and goes on to what it acts on,
+// `changesCurrentIdentity`. The word names a thing too, and there the name is a state like any other: where its last
+// word says how the changes went or stand, `changesPending` and `changesNotSaved`, or its second is one of
+// booleanAfterThings, `changesOnly`. Any last word in -ed is taken for the first, so `changesFeed` is asked for a
+// question.
+func saysWhatItChanges(words []string) bool {
+	if len(words) < 2 || !strings.EqualFold(words[0], "changes") {
+		return false
+	}
+	last := strings.ToLower(words[len(words)-1])
+	saysHowTheyWent := booleanOutcomeWords[last] || strings.HasSuffix(last, "ed")
+	return !saysHowTheyWent && !booleanAfterThings[strings.ToLower(words[1])]
 }
 
 // isBooleanNameType reports a type the rule judges a name of: boolean, true or false, alone or in a union with
