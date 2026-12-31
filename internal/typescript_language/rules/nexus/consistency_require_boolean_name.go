@@ -540,8 +540,8 @@ func booleanNameFinding(name string, kind booleanKind) (booleanFinding, bool) {
 }
 
 // saysWhatItChanges reports a name that opens with the verb changes and goes on to what it acts on,
-// `changesCurrentIdentity`. The word names a thing too, and there the name is a state like any other: where its last word
-// says how the changes went or stand, `changesPending` and `changesNotSaved`, or its second is one of
+// `changesCurrentIdentity`. The word names a thing too, and there the name is a state like any other: where its last
+// word says how the changes went or stand, `changesPending` and `changesNotSaved`, or its second is one of
 // booleanAfterThings, `changesOnly`. Any last word in -ed is taken for the first, so `changesFeed` is asked for a
 // question.
 func saysWhatItChanges(words []string) bool {
@@ -549,7 +549,8 @@ func saysWhatItChanges(words []string) bool {
 		return false
 	}
 	last := strings.ToLower(words[len(words)-1])
-	return !booleanAfterThings[strings.ToLower(words[1])] && !booleanOutcomeWords[last] && !strings.HasSuffix(last, "ed")
+	saysHowTheyWent := booleanOutcomeWords[last] || strings.HasSuffix(last, "ed")
+	return !saysHowTheyWent && !booleanAfterThings[strings.ToLower(words[1])]
 }
 
 // isBooleanNameType reports a type the rule judges a name of: boolean, true or false, alone or in a union with
