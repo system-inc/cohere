@@ -185,11 +185,11 @@ export class Attachment { requires = false; }`,
 			name: "changes as the things and not the verb",
 			source: `export interface DraftStateInterface {
     changes: boolean; changesPending: boolean; changesNotSaved: boolean; changesOnly: boolean; changesSinceSave: boolean;
-    changed: boolean; exchangesKeys: boolean }`,
+    changesSaved: boolean; changed: boolean; exchangesKeys: boolean }`,
 			want: []string{
 				"stateQuestion changes", "stateQuestion changesPending", "stateQuestion changesNotSaved",
-				"stateQuestion changesOnly", "stateQuestion changesSinceSave", "stateQuestion changed",
-				"stateQuestion exchangesKeys",
+				"stateQuestion changesOnly", "stateQuestion changesSinceSave", "stateQuestion changesSaved",
+				"stateQuestion changed", "stateQuestion exchangesKeys",
 			},
 		},
 		{
