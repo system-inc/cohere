@@ -182,6 +182,17 @@ export class Attachment { requires = false; }`,
 			},
 		},
 		{
+			name: "changes as the things and not the verb",
+			source: `export interface DraftStateInterface {
+    changes: boolean; changesPending: boolean; changesNotSaved: boolean; changesOnly: boolean; changesSinceSave: boolean;
+    changed: boolean; exchangesKeys: boolean }`,
+			want: []string{
+				"stateQuestion changes", "stateQuestion changesPending", "stateQuestion changesNotSaved",
+				"stateQuestion changesOnly", "stateQuestion changesSinceSave", "stateQuestion changed",
+				"stateQuestion exchangesKeys",
+			},
+		},
+		{
 			name:     "a test's untyped payload",
 			fileName: "Verifier.test.ts",
 			source:   `export const cases = [{ input: 'a', valid: true }];`,
@@ -221,6 +232,14 @@ func TestConsistencyRequireBooleanNameLeavesQuestionsAndOtherNames(test *testing
     allowsVotes: boolean; requiresMembership?: boolean; allows_replies: boolean }
 export class Attachment { ownsFile = true; get requiresReview(): boolean { return this.ownsFile; } }
 export const model = { requiresMembership: true };`,
+			want: []string{},
+		},
+		{
+			name: "changes, with what it changes",
+			source: `export interface RouteInterface {
+    changesCurrentIdentity: boolean; changesOwner?: boolean; changes_price: boolean }
+export class Action { changesSession = true; }
+export const route = { changesCurrentIdentity: true };`,
 			want: []string{},
 		},
 		{
@@ -334,6 +353,11 @@ func TestConsistencyRequireBooleanNameLeavesPlainOptions(test *testing.T) {
 		{
 			name:   "a plain member of a parameter's inline type",
 			source: `export function copy(options: { overwrite: boolean }): boolean { return options.overwrite; }`,
+			want:   []string{},
+		},
+		{
+			name:   "an option about changes, the things or the verb",
+			source: `export interface ReportOptionsInterface { changesSummary: boolean; changesOnly: boolean; changesOwner: boolean }`,
 			want:   []string{},
 		},
 		{

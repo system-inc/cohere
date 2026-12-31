@@ -77,6 +77,12 @@ var (
 	`)
 )
 
+// booleanAfterThings follow a word that names things and never a verb, so `changesOnly` and `changesSinceSave` speak of
+// the changes (saysWhatItChanges).
+var booleanAfterThings = booleanVerbSet(`
+	after are available before exist found from have in left made not of only outstanding per remain since to were
+`)
+
 // isBooleanCommand reports a name that says what to do and to what, one of booleanCommandVerbs and at least one more
 // word, unless the two together say how something went, `loadFailed`. One that opens with `even if` and at least one
 // more word, `evenIfShipped`, is a command too.
